@@ -93,11 +93,11 @@ class PartyS {
         'ustoz' => _('aziz ustozim', 'мой дорогой учитель'),
         _ => _('bugun sening kuning', 'сегодня твой день'),
       };
-  String age(int n) => ru ? '${_plural(n, 'год', 'года', 'лет')}! Поздравляю' : 'yosh muborak!';
+  String age(int n) => ru ? '${_plural(n, 'год', 'года', 'лет')}! Поздравляю' : _by('yoshing muborak!', 'yoshingiz muborak!', '', '');
   String daysOld(int n) {
     final days = '$n'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => '\u00A0');
-    return _by('Dunyoga kelganingga $days kun bo‘ldi', 'Dunyoga kelganingizga $days kun bo‘ldi',
-        'Ты с нами уже $days ${_plural(n, 'день', 'дня', 'дней')}', 'Вы с нами уже $days ${_plural(n, 'день', 'дня', 'дней')}');
+    return _by('Dunyo sen bilan $days kundan beri go‘zal', 'Dunyo siz bilan $days kundan beri go‘zal',
+        'Мир прекрасен с тобой уже $days ${_plural(n, 'день', 'дня', 'дней')}', 'Мир прекрасен с вами уже $days ${_plural(n, 'день', 'дня', 'дней')}');
   }
 
   static String _plural(int n, String one, String few, String many) {

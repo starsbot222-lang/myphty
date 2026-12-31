@@ -298,7 +298,10 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
         return _tapToSkip(_bottom([
           _title(t.age(_age), 38),
           const SizedBox(height: 14),
-          Text(t.daysOld(daysBetween(g.since!, DateTime.now())), textAlign: TextAlign.center, style: TextStyle(color: p.pale, fontSize: 18)),
+          FittedBox(
+            fit: BoxFit.scaleDown, // on one line
+            child: Text(t.daysOld(daysBetween(g.since!, DateTime.now())), style: TextStyle(color: p.pale, fontSize: 18)),
+          ),
           const SizedBox(height: 44),
         ]));
       case _Step.letter:

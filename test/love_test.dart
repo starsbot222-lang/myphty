@@ -94,7 +94,7 @@ void main() {
     expect(ageTurned(born, DateTime(2026, 12, 1)), 21);
     expect(ageTurned(born, DateTime(2027, 12, 1)), 22);
     expect(ageTurned(DateTime(2026, 6, 1), DateTime(2027, 1, 1)), 0);
-    expect(PartyS(false).daysOld(7670), 'Dunyoga kelganingga 7\u00A0670 kun bo‘ldi');
+    expect(PartyS(false).daysOld(7670), 'Dunyo sen bilan 7\u00A0670 kundan beri go‘zal');
     expect(PartyS(true).age(22), startsWith('года'));
   });
 
@@ -398,10 +398,10 @@ void main() {
     await run(t, 300);
     expect(find.text('Puflash'), findsNothing);
     await pinch(t);
-    expect(find.text('yosh muborak!'), findsNothing);
+    expect(find.text('yoshing muborak!'), findsNothing);
     await t.tapAt(const Offset(300, 300));
     await run(t, 800);
-    expect(find.text('yosh muborak!'), findsOneWidget);
+    expect(find.text('yoshing muborak!'), findsOneWidget);
     expect(find.textContaining('9\u00A0000 kun'), findsOneWidget);
     await t.tapAt(const Offset(300, 300));
     await run(t, 800);
