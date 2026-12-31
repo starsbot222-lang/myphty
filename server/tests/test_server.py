@@ -324,13 +324,32 @@ async def test_receipts_do_not_flood_the_admin(world):
     assert len(world.sent(ADMIN, "sendPhoto")) == 3
 
 
-async def test_link_expires(world):
+async def test_link_waits_to_be_opened_and_then_lasts_a_day(world):
     order = await world.api("POST", "orders", ADMIN, json=GREETING)
     token, shop = order["link"].split("=")[1], world.client.app[main.SHOP]
-    [row] = await shop.db.run("SELECT expires - created AS life FROM orders")
-    assert row["life"] == 24 * 3600
+    path = "greetings/" + token
+
+    async def ends():
+        return (await shop.db.run("SELECT expires FROM orders WHERE token = $1", token))[0]["expires"]
+
+    # However long the sender keeps it and looks at it, through the button in the chat.
+    assert world.sent(ADMIN)[-1]["reply_markup"]["inline_keyboard"][0][0]["web_app"]["url"] == order["link"]
+    await shop.db.run("UPDATE orders SET created = $1", int(time.time()) - 90 * 24 * 3600)
+    assert await world.api("GET", path, ADMIN) == GREETING
+    assert await ends() is None
+    assert (await world.api("GET", "me", ADMIN))["order"]["link"] == order["link"]
+
+    # The first other person to open it starts the clock, and nobody restarts it.
+    assert await world.api("GET", path, 7) == GREETING
+    first = await ends()
+    assert 24 * 3600 - 5 <= first - time.time() <= 24 * 3600
+    await shop.db.run("UPDATE orders SET expires = $1", first - 3600)
+    assert await world.api("GET", path) == GREETING
+    assert await ends() == first - 3600
+
     await shop.db.run("UPDATE orders SET expires = $1", int(time.time()) - 1)
-    assert await world.api("GET", "greetings/" + token, status=410) == {"error": "expired", "theme": "tun", "lang": "uz"}
+    for viewer in None, ADMIN:
+        assert await world.api("GET", path, viewer, status=410) == {"error": "expired", "theme": "tun", "lang": "uz"}
     sent = len(world.sent(ADMIN))
     await world.api("POST", f"greetings/{token}/yes")
     assert len(world.sent(ADMIN)) == sent

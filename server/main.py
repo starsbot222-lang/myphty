@@ -23,9 +23,14 @@ PUBLIC = Path(__file__).resolve().parent.parent / "public"
 SHOP, BOT, TOKEN, READY = (web.AppKey(k) for k in ("shop", "bot", "token", "ready"))
 
 
+def telegram_user(request):
+    """The Telegram user behind a request, as signed by Telegram, or None."""
+    return check_init_data(request.headers.get("Authorization", "").removeprefix("tma "), request.app[TOKEN])
+
+
 def user_of(request):
-    """The Telegram user behind a request, as signed by Telegram."""
-    user = check_init_data(request.headers.get("Authorization", "").removeprefix("tma "), request.app[TOKEN])
+    """The same where there has to be one."""
+    user = telegram_user(request)
     if not user:
         raise web.HTTPUnauthorized(text='{"error": "telegram"}', content_type="application/json")
     return user
@@ -71,7 +76,8 @@ async def receipt(request):
 
 
 async def greeting(request):
-    found = await request.app[SHOP].find(request.match_info["token"])
+    viewer = telegram_user(request)  # nobody, for most who are sent a link
+    found = await request.app[SHOP].find(request.match_info["token"], viewer and viewer["id"])
     if not found:
         return web.json_response({"error": "no_link"}, status=404)
     data, valid = found

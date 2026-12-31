@@ -41,9 +41,10 @@ class S {
   String get theme => _('Rang', 'Цвет');
   String get preview => _('Ko‘rib chiqish', 'Посмотреть');
   String get ready => _('Havola tayyor', 'Ссылка готова');
-  String get lasts => _('Havola 1 kun amal qiladi', 'Ссылка действует 1 день');
+  String get lasts => _('Xohlagan paytingiz yuboring. Havola birinchi marta ochilgandan keyin 1 kun ishlaydi.',
+      'Отправьте, когда захотите. Ссылка проработает 1 день с первого открытия.');
   String get expired => _('Havola muddati tugagan', 'Срок действия ссылки истёк');
-  String get expiredSub => _('Havola faqat 1 kun ishlaydi. Yangisini yuborishni so‘rang.', 'Ссылка работает только 1 день. Попросите прислать новую.');
+  String get expiredSub => _('Havola ochilgandan keyin 1 kun ishlaydi. Yangisini yuborishni so‘rang.', 'Ссылка работает 1 день после открытия. Попросите прислать новую.');
   String get copy => _('Nusxa olish', 'Скопировать');
   String get copied => _('Nusxa olindi', 'Скопировано');
   String get copyFail => _('Nusxa olinmadi, havolani belgilab oling', 'Не удалось скопировать, выделите ссылку вручную');

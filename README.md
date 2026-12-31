@@ -9,7 +9,7 @@ The arrow at the bottom of the first page turns it to birthdays: a present to op
 1. The app shows the price and the card number; the bot sends the same to the chat.
 2. The customer transfers the money and sends the receipt (picture or PDF), in the app or in the chat.
 3. The admin gets the receipt with **✅ Ha / ❌ Yo'q**.
-4. After "Ha" the link appears in the app and in the chat. It works for one day from then.
+4. After "Ha" the link appears in the app and in the chat. It waits to be sent for as long as one likes, and works for one day from when the recipient first opens it. The sender's own look through the bot's button does not count.
 
 The admin sets everything with `/admin` in the bot: price (0 makes it free for all), card, and who gets links for free for life, by Telegram ID. Customers find their ID with `/id`.
 

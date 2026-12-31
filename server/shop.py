@@ -11,7 +11,7 @@ from urllib.parse import quote
 from telegram import TelegramError
 from texts import card_text, money, texts
 
-LINK_LIFE = 24 * 3600  # seconds, counted from the moment the link is handed out
+LINK_LIFE = 24 * 3600  # seconds, counted from when the recipient first opens the link; it waits for that as long as need be
 REMEMBER = 60  # seconds for which settings are not asked of the database again
 MAX_ANSWERS = 5  # so that nobody can flood a sender through an open link
 MAX_WISH = 1000
@@ -108,7 +108,7 @@ class Shop:
 
     async def account(self, user_id):
         rows, free = await asyncio.gather(self.db.run(
-            "SELECT * FROM orders WHERE user_id = $1 AND (status <> 'done' OR expires > $2) ORDER BY id DESC LIMIT 1", user_id, int(time.time())),
+            "SELECT * FROM orders WHERE user_id = $1 AND (status <> 'done' OR expires IS NULL OR expires > $2) ORDER BY id DESC LIMIT 1", user_id, int(time.time())),
             self.is_free(user_id))
         return {
             "free": free,
@@ -125,8 +125,8 @@ class Shop:
         now, text = int(time.time()), json.dumps(greeting, ensure_ascii=False)
         if await self.is_free(user_id):
             order = (await self.db.run(
-                "INSERT INTO orders (user_id, greeting, price, status, token, created, expires) VALUES ($1, $2, 0, 'done', $3, $4, $5) RETURNING *",
-                user_id, text, secrets.token_urlsafe(9), now, now + LINK_LIFE))[0]
+                "INSERT INTO orders (user_id, greeting, price, status, token, created) VALUES ($1, $2, 0, 'done', $3, $4) RETURNING *",
+                user_id, text, secrets.token_urlsafe(9), now))[0]
             await self.send_link(order)
             return order
         price, (card, _) = await self.price(), await self.card()
@@ -158,7 +158,7 @@ class Shop:
         g = json.loads(order["greeting"])
         t, link = texts(g["lang"]), self.link(order)
         return await self.tell(order["user_id"], t["done"].format(name=escape(g["name"]), link=link), [[
-            {"text": t["open_link"], "url": link},
+            {"text": t["open_link"], "web_app": {"url": link}},  # tells who looks, so that the sender may at any time
             {"text": t["share"], "url": f"https://t.me/share/url?url={quote(link, safe='')}&text={quote(invitation(g), safe='')}"},
         ]])
 
@@ -211,10 +211,9 @@ class Shop:
 
     async def decide(self, order_id, paid):
         """The admin's verdict. None if it had been given before."""
-        now = int(time.time())
         rows = await self.db.run(
-            "UPDATE orders SET status = $1, token = $2, expires = $3 WHERE id = $4 AND status = 'review' RETURNING *",
-            *(("done", secrets.token_urlsafe(9), now + LINK_LIFE) if paid else ("rejected", None, None)), order_id)
+            "UPDATE orders SET status = $1, token = $2 WHERE id = $3 AND status = 'review' RETURNING *",
+            *(("done", secrets.token_urlsafe(9)) if paid else ("rejected", None)), order_id)
         if not rows:
             return None
         order = rows[0]
@@ -227,10 +226,15 @@ class Shop:
 
     # For whoever opens a link
 
-    async def find(self, token):
-        """(greeting, still valid), or None."""
-        rows = await self.db.run("SELECT greeting, expires FROM orders WHERE token = $1", token)
-        return (json.loads(rows[0]["greeting"]), rows[0]["expires"] > time.time()) if rows else None
+    async def find(self, token, viewer=None):
+        """(greeting, still valid), or None. The link's day begins, unless it is the sender who looks."""
+        rows = await self.db.run("SELECT user_id, greeting, expires FROM orders WHERE token = $1", token)
+        if not rows:
+            return None
+        order, now = rows[0], int(time.time())
+        if order["expires"] is None and order["user_id"] != viewer:
+            await self.db.run("UPDATE orders SET expires = $1 WHERE token = $2 AND expires IS NULL", now + LINK_LIFE, token)
+        return json.loads(order["greeting"]), order["expires"] is None or order["expires"] > now
 
     async def said_yes(self, token):
         order, g = await self._answered(token)
