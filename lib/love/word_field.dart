@@ -58,6 +58,7 @@ class WordField extends StatefulWidget {
     this.wind,
     this.onBlown,
     this.festive = false,
+    this.away = 0,
   });
   final LovePalette palette;
   final FieldShape shape;
@@ -102,6 +103,10 @@ class WordField extends StatefulWidget {
 
   /// Fireworks behind the words of [FieldShape.text].
   final bool festive;
+
+  /// Sweeps the words off to the left (-1) or the right (1). With other [words]
+  /// and no longer away, they come back in from the opposite side.
+  final int away;
 
   @override
   State<WordField> createState() => _WordFieldState();
@@ -266,6 +271,15 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
       _buildAtlases();
     }
     if (old.text != widget.text || other) _layoutText();
+    if (other && old.away != 0) {
+      for (final w in _words) {
+        w.x = -old.away * _size.width * (.55 + .75 * w.tint) + w.fx * 40;
+        w.y = w.fy * _size.height * .4;
+        w.alpha = 0;
+        w.turn = w.fx * .8;
+      }
+      _sinceShape = 0;
+    }
     if (old.shape != widget.shape || widget.shape == FieldShape.emblem && old.emblem != widget.emblem) {
       if (widget.shape == FieldShape.emblem) _layoutEmblem();
       _sinceShape = 0;
@@ -639,6 +653,9 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
   /// How visible a word is at its place in a shape.
   static double _soft(_Word w, Slot slot) => (.6 + .4 * w.shade) * (.16 + .84 * slot.tone);
 
+  /// Brighter, or the layers of the cake would look alike.
+  static double _clear(_Word w, Slot slot) => (.7 + .3 * w.shade) * (.38 + .62 * slot.tone);
+
   /// The same for a name, whose words have to be so small on a phone that they
   /// would hardly be seen if they were as faint.
   static double _spelt(_Word w, Slot slot) {
@@ -868,8 +885,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
             tx = x;
             ty = y;
             ts = slot.size;
-            // Brighter than other shapes, or its layers would look alike.
-            ta = (.7 + .3 * w.shade) * (.38 + .62 * slot.tone) * seen;
+            ta = _clear(w, slot) * seen;
             turn = slot.turn;
             w.depth = depth;
           }
@@ -901,7 +917,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
             tx = (slot.x * swayC + w.hz * 7 * swayS) * k;
             ty = slot.y * k + sin(_time * .9 + w.tint * 40) * 1.2;
             ts = slot.size * k * (1 + w.hz * .12);
-            ta = _soft(w, slot);
+            ta = widget.emblem == Emblem.cake ? _clear(w, slot) : _soft(w, slot);
             turn = slot.turn;
             w.depth = slot.tone;
           }
@@ -921,6 +937,15 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
           rate = w.rate + (_flash > 0 ? 2.5 : 0) + 80 * lock * lock;
       }
       if (w.extra && (heart || shape == FieldShape.flight || shape == FieldShape.emblem)) ta = 0;
+      if (widget.away != 0) {
+        // One after another, whirling.
+        tx = w.x + widget.away * _size.width * (.28 + .6 * w.tint);
+        ty = w.y - w.fy * _size.height * .22;
+        ts = w.size;
+        ta = 0;
+        turn = widget.away * w.fx * 1.6;
+        rate = 2.6 + 2.2 * w.shade;
+      }
       final e = 1 - exp(-dt * rate);
       w.x += (tx - w.x) * e;
       w.y += (ty - w.y) * e;
@@ -1329,14 +1354,17 @@ class _FieldPainter extends CustomPainter {
   ];
   late final _bright = _Ink(Color.lerp(palette.pale, Colors.white, .45)!);
 
-  /// The colours of the envelope's pieces, by [Part].
+  /// Whether the emblem is of many pieces, which have to differ all the more.
+  bool get _piled => s.widget.emblem == Emblem.cake || s.widget.emblem == Emblem.gift;
+
+  /// The colours of the pieces, by [Part].
   late final _parts = [
     for (final part in Part.values)
       switch (part) {
         Part.text => null,
         Part.sealHeart => _Ink(Colors.white),
         Part.flap => _Ink(Color.lerp(palette.pale, Colors.white, .85)!),
-        Part.side => _Ink(Color.lerp(palette.pale, palette.word, s.widget.shape == FieldShape.emblem ? .5 : .78)!),
+        Part.side => _Ink(Color.lerp(palette.pale, palette.word, s.widget.shape == FieldShape.emblem && !_piled ? .5 : .78)!),
         Part.lid => _Ink(Color.lerp(palette.pale, palette.word, .36)!),
         Part.candle => _Ink(Color.lerp(palette.pale, _gold, .72)!),
         Part.plate => _Ink(Color.lerp(palette.pale, palette.mid, .2)!),

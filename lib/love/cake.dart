@@ -136,14 +136,15 @@ class Cake {
 
   /// As it stands in a picture, seen from the front, with words for flames.
   List<Slot> picture(Typesetter t, double size) {
-    final flame = Rect.fromLTWH(-7 * _k, -flameHigh, 14 * _k, flameHigh);
+    // Of words that rise, so it is set lying on its side.
+    final flame = Rect.fromLTWH(0, -7 * _k, flameHigh, 14 * _k);
     return [
       for (final s in typeset(t, size))
         if (place(s, 0, s.turn == 0 ? t.widths[s.phrase]! * s.size / 2 : 0) case (final x, final y, final seen, _) when seen > .3)
           Slot(s.phrase, x, y, s.size, s.part, tone: s.tone, turn: s.turn),
       for (var i = 0; i < candles; i++)
-        for (final s in t.strew(flame, size * .7, (x, y) => x.abs() < 6.5 * _k * sin(pi * pow(1 + y / flameHigh, .6)), part: Part.sealHeart, fine: true))
-          Slot(s.phrase, s.x + wick(i, 0).dx, s.y + wick(i, 0).dy, s.size, s.part, tone: s.tone),
+        for (final s in t.strew(flame, size * .72, (x, y) => y.abs() < 6.5 * _k * sin(pi * pow(x / flameHigh, .6)), part: Part.candle, fine: true))
+          Slot(s.phrase, wick(i, 0).dx + s.y, wick(i, 0).dy - s.x, s.size, s.part, tone: s.tone, turn: -pi / 2),
     ];
   }
 

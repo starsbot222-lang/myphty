@@ -24,17 +24,20 @@ class StartScreen extends StatefulWidget {
 class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   final _name = TextEditingController();
   final _focus = FocusNode();
-  var _ru = false, _birthday = false;
+  var _ru = false, _birthday = false, _leaving = false;
   int _turn = 0;
   bool _missing = false;
-  late final Timer _morph;
+  late Timer _morph = _morphing();
+  Timer? _change;
+
+  Timer _morphing() => Timer.periodic(const Duration(seconds: 7), (_) => setState(() => _turn++));
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (inTelegram) Server.loadAccount();
-    _morph = Timer.periodic(const Duration(seconds: 7), (_) => setState(() => _turn++));
+    _morph;
   }
 
   /// Back from the bank's app, say: the order may have moved on.
@@ -47,6 +50,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _morph.cancel();
+    _change?.cancel();
     _name.dispose();
     _focus.dispose();
     super.dispose();
@@ -64,29 +68,35 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     Navigator.push(context, MaterialPageRoute(builder: (_) => ComposeScreen(name: name, lang: _ru ? 'ru' : 'uz', birthday: _birthday)));
   }
 
-  /// What the greeting is for.
-  Widget _kind(String label, bool birthday, LovePalette p) {
-    final on = _birthday == birthday;
-    return Semantics(
-      button: true,
-      selected: on,
-      child: Material(
-        color: on ? p.accent : Colors.transparent,
-        shape: const StadiumBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => setState(() {
-            _birthday = birthday;
-            _turn = 0;
-          }),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
-            child: Text(label, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: on ? Colors.white : p.pale)),
-          ),
-        ),
-      ),
-    );
+  /// Sweeps the words away to one side; the others then come in from the other.
+  void _swap() {
+    if (_leaving) return;
+    setState(() => _leaving = true);
+    _change = Timer(const Duration(milliseconds: 430), () {
+      setState(() {
+        _leaving = false;
+        _birthday = !_birthday;
+        _turn = 0;
+      });
+      // So that the new shape stays for its full time.
+      _morph.cancel();
+      _morph = _morphing();
+    });
   }
+
+  /// Slides in from the side the words come from.
+  Widget _sliding(Widget child, String key) => AnimatedSwitcher(
+        duration: const Duration(milliseconds: 520),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeOutCubic,
+        transitionBuilder: (child, a) {
+          final comes = child.key == ValueKey((key, _birthday)), side = (_birthday ? 1 : -1) * (comes ? .35 : -.35);
+          return FadeTransition(
+              opacity: CurvedAnimation(parent: a, curve: const Interval(.35, 1)),
+              child: SlideTransition(position: Tween(begin: Offset(side, 0), end: Offset.zero).animate(a), child: child));
+        },
+        child: KeyedSubtree(key: ValueKey((key, _birthday)), child: child),
+      );
 
   Widget _lang(String label, bool ru) => InkWell(
         onTap: () => setState(() => _ru = ru),
@@ -120,22 +130,15 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                   child: Column(children: [
                     const SizedBox(height: 10),
                     Row(mainAxisAlignment: MainAxisAlignment.center, children: [_lang('O‘zbekcha', false), _lang('Русский', true)]),
-                    const SizedBox(height: 10),
-                    DecoratedBox(
-                      decoration: ShapeDecoration(shape: StadiumBorder(side: BorderSide(color: p.pale.withValues(alpha: .35)))),
-                      child: Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [_kind(t.tabLove, false, p), _kind(t.tab, true, p)]),
-                      ),
-                    ),
                     SizedBox(
-                      height: (box.maxHeight - 400).clamp(190, 560),
+                      height: (box.maxHeight - 412).clamp(190, 560),
                       child: WordField(
                         palette: p,
                         name: name,
                         text: name,
                         scale: 1.25,
                         words: _birthday ? birthdayPhrases : phrases,
+                        away: !_leaving ? 0 : _birthday ? 1 : -1,
                         // The heart, then something else, then the heart again.
                         emblem: _birthday
                             ? (_turn.isEven ? Emblem.cake : Emblem.gift)
@@ -149,7 +152,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                       constraints: const BoxConstraints(maxWidth: 520),
                       padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
                       child: Column(children: [
-                        Text(_birthday ? t.title : s.title, textAlign: TextAlign.center, style: serifStyle(36, height: 1.12)),
+                        _sliding(Text(_birthday ? t.title : s.title, textAlign: TextAlign.center, style: serifStyle(36, height: 1.12)), 'title'),
                         const SizedBox(height: 20),
                         TextField(
                           controller: _name,
@@ -167,6 +170,8 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                         ),
                         const SizedBox(height: 20),
                         LoveButton(inTelegram ? s.create : s.openBot, palette: p, onTap: _go),
+                        const SizedBox(height: 18),
+                        _sliding(TurnButton(_birthday ? t.tabLove : t.tab, back: _birthday, palette: p, onTap: _swap), 'turn'),
                         ValueListenableBuilder(
                           valueListenable: Server.account,
                           builder: (context, account, _) {

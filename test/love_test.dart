@@ -461,9 +461,17 @@ void main() {
     });
     await t.pumpWidget(const LoveApp());
     await run(t, 300);
-    await t.tap(find.text('Tug‘ilgan kun'));
-    await run(t, 300);
-    expect(find.textContaining('tabriklang'), findsOneWidget);
+    await t.ensureVisible(find.text('Tug‘ilgan kun'));
+    await run(t, 100);
+    // There, back to love, and there again; pressing twice is no more than once.
+    for (final (press, title) in [('Tug‘ilgan kun', 'tabriklang'), ('Sevgi', 'izhor'), ('Tug‘ilgan kun', 'tabriklang')]) {
+      await t.tap(find.text(press));
+      await run(t, 100);
+      await t.tap(find.text(press));
+      await run(t, 1500);
+      expect(find.textContaining(title), findsOneWidget);
+      expect(find.text(press), findsNothing);
+    }
     await t.enterText(find.byType(TextField), 'Onajon');
     await t.ensureVisible(find.text('Havola yaratish'));
     await run(t, 100);

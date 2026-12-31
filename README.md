@@ -2,6 +2,8 @@
 
 "I love you" in 40 languages: a Telegram bot with a Mini App (Flutter Web). The sender types a name, adds an optional letter, date and closing question, picks a colour and watches the result for free. The link to send costs money. The recipient opens it in any browser: they break the seal of an envelope, a book rises out of it, and the camera flies into the heart burning above its pages. Hundreds of small "I love you"s then form a big heart, the name and the number of days together, then the letter and a question whose "No" button runs away. A "Yes" is reported to the sender in the bot.
 
+The arrow at the bottom of the first page turns it to birthdays: a present to open, a cake whose candles go out when one blows at the phone (or taps them, where there is no microphone), fireworks around the name, the age, a letter, and a wish that reaches the sender in the bot. Its music is made by `tool/birthday_music.py`; to use another, replace `web/music/birthday.m4a` (before the candles) and `web/music/party.m4a` (after).
+
 ## How a link is sold
 
 1. The app shows the price and the card number; the bot sends the same to the chat.
