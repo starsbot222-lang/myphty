@@ -38,6 +38,21 @@ class S {
   String get questionHint => _('O‘z savolingiz yoki quyidan tanlang', 'Свой вопрос или выберите ниже');
   String get runaway => _('«Yo‘q» tugmasi qochib ketadi. «Ha» desa, javobi sizga botda keladi.',
       'Кнопка «Нет» будет убегать. Ответ «Да» придёт вам в чат бота.');
+  String get bouquet => _('Guldasta', 'Букет');
+  String get makeBouquet => _('O‘zingiz guldasta yasang', 'Соберите букет сами');
+  String get tapFlower => _('Gulni bosib, alohida o‘zgartiring', 'Нажмите на цветок, чтобы изменить его');
+  String get thisFlower => _('Shu gulning turi va rangini tanlang', 'Выберите вид и цвет этого цветка');
+  String get mixed => _('Aralash', 'Разные');
+  String get done => _('Tayyor', 'Готово');
+  String pieces(int n) => _('$n ta', '$n');
+  List<String> get toneNames => ru
+      ? const ['Красный', 'Розовый', 'Белый', 'Жёлтый', 'Оранжевый', 'Фиолетовый', 'Синий', 'Персиковый']
+      : const ['Qizil', 'Pushti', 'Oq', 'Sariq', 'To‘q sariq', 'Binafsharang', 'Ko‘k', 'Shaftolirang'];
+
+  /// Said with the bouquet; [formal] to someone one calls "siz".
+  String flowersFor(int n, {bool formal = false}) => n == 1
+      ? _(formal ? 'Bu gul sizga' : 'Bu gul senga', formal ? 'Этот цветок для вас' : 'Этот цветок для тебя')
+      : _(formal ? 'Bu gullar sizga' : 'Bu gullar senga', formal ? 'Эти цветы для вас' : 'Эти цветы для тебя');
   String get theme => _('Rang', 'Цвет');
   String get preview => _('Ko‘rib chiqish', 'Посмотреть');
   String get ready => _('Havola tayyor', 'Ссылка готова');
@@ -80,6 +95,7 @@ class S {
   /// What went wrong, by the code the server gives.
   String problem(String code) => switch (code) {
         'not_ready' => _('Hozircha havola olib bo‘lmaydi. Birozdan keyin urinib ko‘ring.', 'Сейчас получить ссылку нельзя. Попробуйте чуть позже.'),
+        'no_bouquet' => _('Hozircha guldasta qo‘shib bo‘lmaydi. Uni olib tashlab, qayta urinib ko‘ring.', 'Букет сейчас добавить нельзя. Уберите его и попробуйте снова.'),
         'in_review' => _('Oldingi cheklaringiz tekshirilmoqda. Biroz kuting.', 'Ваши предыдущие чеки проверяются. Подождите немного.'),
         'bad_file' => _('Chek rasm yoki PDF bo‘lishi kerak.', 'Чек должен быть изображением или PDF.'),
         'too_large' => _('Fayl juda katta. 20 MB dan kichigini tanlang.', 'Файл слишком большой. Выберите файл меньше 20 МБ.'),

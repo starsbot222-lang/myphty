@@ -31,7 +31,7 @@ except ImportError:
 TOKEN, ADMIN, URL = "123:abc", 1, "https://morphy.example"
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 50
 GREETING = {"name": "Madina <3", "letter": "Salom", "question": "Meni sevasanmi?", "theme": "tun", "lang": "uz", "since": "2025-01-01",
-            "kind": "", "whom": ""}
+            "kind": "", "whom": "", "bouquet": ""}
 
 
 def init_data(user_id, token=TOKEN, age=0, **more):
@@ -133,7 +133,7 @@ async def test_introduces_itself_to_telegram(world):
 async def test_paid_link_from_app_to_answer(world):
     await world.open_shop()
     me = await world.api("GET", "me", 7)
-    assert me == {"free": False, "price": 15000, "order": None}
+    assert me == {"free": False, "price": 15000, "bouquet": None, "order": None}
     order = await world.api("POST", "orders", 7, json=GREETING)
     assert (order["status"], order["price"], order["card"], order["holder"], order["link"]) == (
         "unpaid", 15000, "8600 1234 5678 9012", "Aliyev Vali", "")
@@ -253,6 +253,42 @@ async def test_free_for_life(world):
     assert button["text"] == "❌ 777777 Vali"
     await world.press(ADMIN, button["callback_data"])
     assert (await world.api("POST", "orders", 777777, json=GREETING))["status"] == "unpaid"
+
+
+async def test_a_bouquet_costs_extra(world):
+    await world.open_shop()
+    flowers = {**GREETING, "bouquet": "aaaabhaaaa"}
+    # Not offered before it has a price, though the admin may make one.
+    assert (await world.api("GET", "me", 7))["bouquet"] is None and (await world.api("GET", "me", ADMIN))["bouquet"] == 0
+    assert await world.api("POST", "orders", 7, json=flowers, status=409) == {"error": "no_bouquet"}
+    assert (await world.api("POST", "orders", ADMIN, json=flowers))["status"] == "done"
+    await world.press(ADMIN, "ask:bouquet")
+    await world.write(ADMIN, "10 000 so‘m")
+    assert "+10 000 so‘m" in world.sent(ADMIN)[-1]["text"]
+    me = await world.api("GET", "me", 7)
+    assert (me["price"], me["bouquet"], me["free"]) == (15000, 10000, False)
+    # The price is worked out here, whatever the app believes; without flowers it is lower again.
+    order = await world.api("POST", "orders", 7, json=flowers)
+    assert order["price"] == 25000 and "25 000 so‘m" in world.sent(7)[-1]["text"]
+    assert (await world.api("POST", "orders", 7, json=GREETING))["price"] == 15000
+    assert (await world.api("POST", "orders", 7, json=flowers))["id"] == order["id"]
+    await world.write(7, photo=[{"file_id": "chek"}])
+    receipt = world.sent(ADMIN, "sendPhoto")[-1]
+    assert "25 000" in receipt["caption"] and "guldasta bilan" in receipt["caption"]
+    await world.press(ADMIN, receipt["reply_markup"]["inline_keyboard"][0][0]["callback_data"])
+    link = (await world.api("GET", f"orders/{order['id']}", 7))["link"]
+    assert (await world.api("GET", "greetings/" + link.partition("=")[2]))["bouquet"] == "aaaabhaaaa"
+    # Free links do not make bouquets free.
+    await world.press(ADMIN, "ask:price")
+    await world.write(ADMIN, "0")
+    assert (await world.api("POST", "orders", 8, json=GREETING))["status"] == "done"
+    order = await world.api("POST", "orders", 8, json=flowers)
+    assert (order["status"], order["price"]) == ("unpaid", 10000)
+    await world.press(ADMIN, "ask:bouquet")
+    await world.write(ADMIN, "-")
+    assert (await world.api("GET", "me", 8))["bouquet"] is None
+    for wrong in "aa1", "az", "aaaa", "kaaaaa", "aa" * 7 + "a":
+        await world.api("POST", "orders", ADMIN, json={**GREETING, "bouquet": wrong}, status=409)
 
 
 async def test_admin_settings(world):

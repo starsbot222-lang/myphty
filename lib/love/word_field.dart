@@ -8,6 +8,7 @@ import 'package:flutter/scheduler.dart';
 import 'book.dart';
 import 'cake.dart';
 import 'emblems.dart';
+import 'flowers.dart';
 import 'greeting.dart';
 import 'phrases.dart';
 import 'typesetter.dart';
@@ -16,7 +17,7 @@ import 'typesetter.dart';
 /// cut to this too.
 const gatherTime = Duration(milliseconds: 1350);
 
-enum FieldShape { heart, text, flight, envelope, emblem, gift, cake }
+enum FieldShape { heart, text, flight, envelope, emblem, gift, cake, bouquet }
 
 /// Strength of a heartbeat [t] seconds after it began: two quick thumps.
 double lubDub(double t) {
@@ -60,6 +61,10 @@ class WordField extends StatefulWidget {
     this.fireworks = false,
     this.balloons = false,
     this.away = 0,
+    this.bouquet = const [],
+    this.chosen,
+    this.onPick,
+    this.petals = false,
   });
   final LovePalette palette;
   final FieldShape shape;
@@ -109,6 +114,15 @@ class WordField extends StatefulWidget {
   /// and no longer away, they come back in from the opposite side.
   final int away;
 
+  /// For [FieldShape.bouquet]: its flowers, the one being changed, and what to
+  /// do when one is tapped, or, with null, the space around them.
+  final List<Stem> bouquet;
+  final int? chosen;
+  final ValueChanged<int?>? onPick;
+
+  /// Whether petals of the [bouquet] fall behind the words.
+  final bool petals;
+
   @override
   State<WordField> createState() => _WordFieldState();
 }
@@ -118,6 +132,7 @@ class _Word {
   bool extra = false; // only needed where many words are
   Slot? inEnvelope, inText, inEmblem, inGift;
   Spot? inCake;
+  Floret? inBloom;
   Slot? inFire; // for words left over from the envelope
   double x = 0, y = 0, size = 0, alpha = 0, turn = 0; // current, logical px from centre
   double depth = 0; // paint order, nearest last
@@ -232,6 +247,12 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
     return x.abs() < wide;
   }, within: .72, crowd: .05).take(_balloonMost - 8).toList();
 
+  /// A petal 100 long, in rows of words.
+  late final _petal = _typesetter().fill(const Rect.fromLTRB(-50, -32, 50, 32), 21, (x, y) {
+    final k = (x + 50) / 100;
+    return y.abs() < 31 * pow(sin(pi * pow(k.clamp(0, 1), .8)), .8);
+  }).take(16).toList();
+
   late Envelope _envelope;
   Duration? _pressed; // when the seal was
   double _opening = 0, _sink = 0, _flash = 0;
@@ -247,6 +268,10 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
   /// How well each candle burns, and for how long it has been out.
   final _burning = List.filled(Cake.candles, 1.0), _out = List.filled(Cake.candles, 0.0);
   double _wind = 0, _cakeYaw = 0;
+
+  Bouquet? _bouquet, _nextBouquet;
+  Iterator<void>? _laying; // the steps left until the next one is laid
+  double _petalAmt = 0, _choice = 0; // how much of the petals, and of dimming all but the chosen flower
   bool _blown = false;
 
   static const _turn = 24.0; // seconds per full rotation
@@ -312,6 +337,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
         _beatAt = _beatEvery - gatherTime.inMilliseconds / 1000;
       }
     }
+    if (!listEquals(old.bouquet, widget.bouquet)) _layoutBouquet();
     // Scatter before spelling something new, but not on every typed letter.
     final spells = widget.shape == FieldShape.text;
     if (spells && (old.shape != widget.shape || old.text != widget.text && old.name == widget.name)) _burst = .9;
@@ -392,6 +418,58 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
     _relight();
   }
 
+  /// Starts to lay the bouquet. What there is stays as it is until that is done.
+  void _layoutBouquet() {
+    if (_size.isEmpty || widget.bouquet.isEmpty || _small == null) return;
+    final next = _nextBouquet = Bouquet.on(widget.bouquet, _size, widget.scale);
+    _laying = next.lay(_typesetter().widths, least: max(4.7, next.k * 2.75), most: _count).iterator;
+  }
+
+  /// Goes on with that for a few milliseconds, while there is something else to see.
+  void _layOn(FieldShape shape) {
+    if (_laying == null && _bouquet == null) _layoutBouquet();
+    final laying = _laying;
+    if (laying == null) return;
+    final most = shape == FieldShape.bouquet ? 9000 : 3000, watch = Stopwatch()..start();
+    while (watch.elapsedMicroseconds < most) {
+      if (laying.moveNext()) continue;
+      _laying = null;
+      return _arrange(_nextBouquet!);
+    }
+  }
+
+  /// Gives the words their places in a bouquet. If it is shown already, only the
+  /// flowers that differ gather and bloom anew.
+  void _arrange(Bouquet now) {
+    final old = _bouquet, same = old != null && old.stems.length == now.stems.length && old.k == now.k && widget.shape == FieldShape.bouquet;
+    _bouquet = now;
+    if (same) {
+      for (var i = 0; i < now.stems.length; i++) {
+        now.started[i] = old.stems[i] == now.stems[i] ? old.started[i] : _sinceShape;
+      }
+    } else if (widget.shape == FieldShape.bouquet) {
+      _sinceShape = 0;
+    }
+    // A word whose place is still there keeps it.
+    final places = <(int, double, double), Floret>{for (final s in now.words!) (s.phrase, s.x, s.y): s};
+    final free = <_Word>[];
+    for (final w in _words) {
+      final was = w.inBloom;
+      w.inBloom = was == null || !same ? null : places.remove((was.phrase, was.x, was.y));
+      if (w.inBloom == null) free.add(w);
+    }
+    // Those in sight first, as they have the shortest way.
+    if (same) {
+      free.sort((a, b) => b.alpha.compareTo(a.alpha));
+    } else {
+      free.shuffle(_rnd);
+    }
+    for (final (i, slot) in places.values.indexed) {
+      free[i].inBloom = slot;
+    }
+    if (widget.shape == FieldShape.bouquet) _dress();
+  }
+
   void _relight() {
     _burning.fillRange(0, Cake.candles, 1);
     _out.fillRange(0, Cake.candles, 0);
@@ -445,6 +523,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
             FieldShape.emblem => w.inEmblem?.phrase,
             FieldShape.gift => w.inGift?.phrase,
             FieldShape.cake => w.inCake?.phrase,
+            FieldShape.bouquet => w.inBloom?.phrase,
             _ => null,
           } ??
           w.own;
@@ -695,6 +774,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
     final goal = widget.center.alongSize(_size);
     _center = Offset.lerp(_center ?? goal, goal, 1 - exp(-dt * 3));
     var shape = widget.shape;
+    if (widget.bouquet.isNotEmpty && (shape == FieldShape.bouquet || shape == FieldShape.text || shape == FieldShape.flight)) _layOn(shape);
     // The first name typed on the landing page takes a moment to typeset.
     if (shape == FieldShape.text && !_textReady) shape = _emblem ? FieldShape.emblem : FieldShape.heart;
     final radius = _r = _r == 0 ? _radius : _r + (_radius - _r) * (1 - exp(-dt * 4));
@@ -730,7 +810,10 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
     final spelt = shape == FieldShape.text && _burst == 0;
     _boom += ((spelt && widget.fireworks ? 1 : 0) - _boom) * (1 - exp(-dt * 3));
     _lift += ((spelt && widget.balloons ? 1 : 0) - _lift) * (1 - exp(-dt * 2));
-    final pieces = shape == FieldShape.envelope || shape == FieldShape.emblem || shape == FieldShape.gift || shape == FieldShape.cake;
+    _petalAmt += ((widget.petals && widget.bouquet.isNotEmpty ? 1 : 0) - _petalAmt) * (1 - exp(-dt * 1.5));
+    _choice += ((widget.chosen == null ? 0 : 1) - _choice) * (1 - exp(-dt * 7));
+    final bouquet = shape == FieldShape.bouquet ? (_bouquet?..pose(_sinceShape)) : null;
+    final pieces = shape == FieldShape.bouquet || shape == FieldShape.envelope || shape == FieldShape.emblem || shape == FieldShape.gift || shape == FieldShape.cake;
     _envelopeAmt += ((pieces ? 1 : 0) - _envelopeAmt) * (1 - exp(-dt * 3));
     // Words change their phrase in flight, where nobody can tell.
     if (!_dressed && _sinceShape > .3) _dress();
@@ -790,6 +873,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
           FieldShape.envelope => w.inEnvelope == null ? _fireSize < 1 : falling >= 1,
           FieldShape.gift => w.inGift == null && (opening < .3 || w.rate < 3.5),
           FieldShape.cake => w.inCake == null,
+          FieldShape.bouquet => w.inBloom == null,
         };
         if (idle) {
           w.alpha = 0;
@@ -910,6 +994,26 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
             ta = _clear(w, slot) * seen;
             turn = slot.turn;
             w.depth = depth;
+          }
+        case FieldShape.bouquet:
+          final slot = w.inBloom;
+          if (slot == null || bouquet == null) {
+            tx = w.x;
+            ty = w.y;
+            ts = w.size;
+            ta = 0;
+            turn = w.turn;
+          } else {
+            // Loosely at first, then tightly as the flower opens.
+            final age = slot.age(_sinceShape), hold = _unit((age - .7) / 1.3);
+            rate = 1.5 * w.rate + 3 + 70 * hold * hold;
+            bouquet.move(slot, _sinceShape);
+            tx = slot.nowX;
+            ty = slot.nowY;
+            ts = slot.nowSize;
+            turn = slot.nowTurn;
+            ta = (.86 + .14 * w.shade) * (.6 + .4 * slot.tone) * slot.seen * (slot.place == widget.chosen ? 1 : 1 - .66 * _choice);
+            w.depth = slot.place + slot.tone;
           }
         case FieldShape.text when _burst > 0:
           tx = w.fx * _size.width * .5;
@@ -1051,6 +1155,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
               _layoutCake();
             default:
           }
+          if (_bouquet != null) _layoutBouquet();
           _dress();
         }
         final paint = CustomPaint(
@@ -1108,6 +1213,15 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
                 key: const ValueKey('cake'), behavior: HitTestBehavior.opaque, onTapUp: (d) => _pinch(d.localPosition), child: paint),
           );
         }
+        if (widget.onPick case final pick? when widget.shape == FieldShape.bouquet) {
+          return RepaintBoundary(
+            child: GestureDetector(
+                key: const ValueKey('bouquet'),
+                behavior: HitTestBehavior.opaque,
+                onTapUp: (d) => pick(_bouquet?.hit(d.localPosition - (_center ?? widget.center.alongSize(_size)))),
+                child: paint),
+          );
+        }
         return RepaintBoundary(
           child: widget.onFocus == null
               ? IgnorePointer(child: paint)
@@ -1131,8 +1245,10 @@ class _FieldPainter extends CustomPainter {
       _paintBook(canvas, size, c, s._book!);
     } else {
       // Behind what is spelled.
+      if (s._petalAmt > .02) _drawPetals(canvas, size);
       if (s._lift > .02) _drawBalloons(canvas, size);
       if (s._boom > .02) _drawFireworks(canvas, size);
+      if (s.widget.shape == FieldShape.bouquet) _drawLights(canvas, c);
       _drawWords(canvas, size, c);
       if (s._book != null && s._pressed == null) _rehearse(canvas, size, s._book!);
       if (s.widget.shape == FieldShape.cake) _drawCandles(canvas, c);
@@ -1374,6 +1490,40 @@ class _FieldPainter extends CustomPainter {
     batch.draw(canvas, atlas.image, Paint()..filterQuality = FilterQuality.medium);
   }
 
+  /// Each flower glows a little in its own colour.
+  void _drawLights(Canvas canvas, Offset c) {
+    for (final (at, r, color) in s._bouquet?.lights ?? const <(Offset, double, Color)>[]) {
+      final k = .13 * (1.35 - color.computeLuminance()) * s._envelopeAmt * (1 + .12 * sin(s._time * 1.3 + at.dx)), far = r * 1.5;
+      canvas.drawCircle(c + at, far, Paint()
+        ..blendMode = BlendMode.plus
+        ..shader = ui.Gradient.radial(c + at, far, [color.withValues(alpha: k), color.withValues(alpha: k * .5), color.withValues(alpha: 0)], const [0, .5, 1]));
+    }
+  }
+
+  /// Petals of a few words each that come down turning.
+  void _drawPetals(Canvas canvas, Size size) {
+    const n = 8;
+    final atlas = s._small!, batch = s._airy..length = 0, stems = s.widget.bouquet;
+    if (stems.isEmpty) return;
+    for (var i = 0; i < n; i++) {
+      final all = s._time / (11 + i % 4 * 2.5) + i * .618, round = all.floor(), t = all - round;
+      double some(int j) => (sin((round * 5.7 + i * 3.1 + j) * 12.9898) * 43758.5453) % 1;
+      final tone = tones[stems[i % stems.length].$2], ink = _Ink(Color(tone[1])), tip = _Ink(Color(tone[2]));
+      final swing = sin(s._time * (.9 + .4 * some(1)) + i * 2), k = (.3 + .1 * some(2)) * (size.width < 600 ? 1 : 1.3);
+      final x = size.width * (some(3) * 1.1 - .05) + swing * 26, y = size.height * (1.12 * t - .06);
+      final lean = swing * .7 + some(4) * 6, thin = .55 + .45 * cos(s._time * 1.1 + i).abs();
+      final alpha = s._petalAmt * _unit(t * 8) * _unit((1 - t) * 5) * (.35 + .4 * some(5)), cl = cos(lean), sl = sin(lean);
+      for (final slot in s._petal) {
+        final u = slot.x * k, v = slot.y * k * thin, sc = slot.size * k * (.75 + .25 * thin) / atlas.font, up = _unit(.5 + slot.x / 90);
+        final rect = atlas.rects[slot.phrase], co = cl * sc, si = sl * sc, hw = rect.width / 2, hh = rect.height / 2;
+        final px = x + u * cl - v * sl, py = y + u * sl + v * cl;
+        batch.add(rect, co, si, px - co * hw + si * hh, py - si * hw - co * hh,
+            _argb(alpha * (.5 + .5 * slot.tone), ink.r + (tip.r - ink.r) * up, ink.g + (tip.g - ink.g) * up, ink.b + (tip.b - ink.b) * up));
+      }
+    }
+    batch.draw(canvas, atlas.image, Paint()..filterQuality = FilterQuality.medium);
+  }
+
   /// Words that rise off the heart like tongues of fire.
   void _drawFlames(Canvas canvas, double t, Offset at, double r) {
     const n = _WordFieldState._flameCount;
@@ -1487,6 +1637,7 @@ class _FieldPainter extends CustomPainter {
         FieldShape.emblem => w.inEmblem,
         FieldShape.gift => w.inGift,
         FieldShape.cake => w.inCake,
+        FieldShape.bouquet => null,
         _ => w.inEnvelope,
       };
       final piece = slot == null ? null : parts[slot.part.index];
@@ -1494,6 +1645,13 @@ class _FieldPainter extends CustomPainter {
         if (envelopeAmt > .01) mix.add(slot!.part == Part.candle ? _party[slot.hue % _party.length] : piece, envelopeAmt * (.75 + .25 * w.shade));
         // The nearer to the candles, the more of their light.
         if (cake != null) mix.add(_warm, light * .3 * _unit(.75 - w.y / cake.width * 1.7));
+      } else if (shape == FieldShape.bouquet) {
+        if (w.inBloom case final bloom?) {
+          mix
+            ..r += (bloom.r - mix.r) * envelopeAmt
+            ..g += (bloom.g - mix.g) * envelopeAmt
+            ..b += (bloom.b - mix.b) * envelopeAmt;
+        }
       } else if (emblem) {
         mix.add(bright, .25 + .4 * w.shade);
       } else if (shape == FieldShape.gift || shape == FieldShape.cake) {

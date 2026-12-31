@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'birthday_screen.dart';
+import 'bouquet_screen.dart';
+import 'flowers.dart';
 import 'greeting.dart';
 import 'order_sheet.dart';
 import 'party_strings.dart';
@@ -26,6 +28,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
   late var _palette = widget.birthday ? birthdayPalette : palettes.first;
   DateTime? _since;
   var _whom = '';
+  var _bouquet = const <Stem>[];
   late final s = S(widget.lang == 'ru');
   PartyS get t => PartyS(s.ru, _whom);
 
@@ -48,6 +51,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
       theme: _palette.id,
       lang: widget.lang,
       since: _since,
+      bouquet: _bouquet,
     );
   }
 
@@ -65,6 +69,29 @@ class _ComposeScreenState extends State<ComposeScreen> {
     );
     if (d != null && mounted) setState(() => _since = d);
   }
+
+  Future<void> _arrange(int price) async {
+    FocusScope.of(context).unfocus();
+    final made = await Navigator.push<List<Stem>>(context, MaterialPageRoute(
+        builder: (_) => BouquetScreen(stems: _bouquet, name: _greeting.name, s: s, palette: _palette, birthday: widget.birthday, price: price)));
+    if (made != null && mounted) setState(() => _bouquet = made);
+  }
+
+  /// Leads to where a bouquet is made. [price] is what it costs.
+  Widget _flowers(int price) => GestureDetector(
+        key: const ValueKey('flowers'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _arrange(price),
+        child: InputDecorator(
+          decoration: loveInput(_palette, '').copyWith(
+            prefixIcon: Icon(Icons.local_florist_rounded, color: _palette.pale, size: 24),
+            suffixIcon: _bouquet.isEmpty
+                ? Icon(Icons.arrow_forward_rounded, color: _palette.pale, size: 22)
+                : IconButton(tooltip: s.clear, color: _palette.pale, icon: const Icon(Icons.close), onPressed: () => setState(() => _bouquet = const [])),
+          ),
+          child: Text(_bouquet.isEmpty ? s.makeBouquet : describeBouquet(_bouquet, s), style: const TextStyle(color: Colors.white, fontSize: 17, height: 1.3)),
+        ),
+      );
 
   void _preview() {
     FocusScope.of(context).unfocus();
@@ -151,6 +178,17 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   ],
                   const SizedBox(height: 12),
                   Text(widget.birthday ? t.thanksNote : s.runaway, style: TextStyle(color: p.pale, fontSize: 14)),
+                  ValueListenableBuilder(
+                    valueListenable: Server.account,
+                    builder: (_, account, _) {
+                      final price = account == null ? 0 : account.bouquet;
+                      if (price == null) return const SizedBox(); // not sold for now
+                      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        _label(s.bouquet, price == 0 ? s.optional : '+${s.money(price)}'),
+                        _flowers(price),
+                      ]);
+                    },
+                  ),
                   _label(s.theme),
                   LayoutBuilder(builder: (context, box) {
                     final columns = box.maxWidth < 440 ? 5 : 7;
@@ -164,7 +202,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   ValueListenableBuilder(
                     valueListenable: Server.account,
                     builder: (_, account, _) {
-                      final price = account?.price ?? 0;
+                      final price = (account?.price ?? 0) + (_bouquet.isEmpty ? 0 : account?.bouquet ?? 0);
                       return LoveButton(price == 0 ? s.create : '${s.create} · ${s.money(price)}', palette: p, onTap: _link);
                     },
                   ),

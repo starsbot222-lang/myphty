@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'flowers.dart';
+
 class LovePalette {
   const LovePalette(this.id, this.uz, this.ru, this.glow, this.mid, this.dark, this.accent, this.word, this.pale);
   final String id, uz, ru;
@@ -30,7 +32,7 @@ const maxName = 20, maxLetter = 400, maxQuestion = 80;
 
 /// Everything a greeting contains. The server keeps it and hands out links.
 class Greeting {
-  const Greeting({required this.name, this.letter = '', this.question = '', this.theme = 'malina', this.lang = 'uz', this.since, this.birthday = false, this.whom = ''});
+  const Greeting({required this.name, this.letter = '', this.question = '', this.theme = 'malina', this.lang = 'uz', this.since, this.birthday = false, this.whom = '', this.bouquet = const []});
   final String name, letter, question, theme, lang;
 
   /// For a birthday rather than a declaration of love.
@@ -39,6 +41,9 @@ class Greeting {
   /// Who the birthday is of: an id from `relations`, or nothing.
   final String whom;
 
+  /// Flowers, if any come with it.
+  final List<Stem> bouquet;
+
   /// The day the couple got together, or the day of birth, if given.
   final DateTime? since;
 
@@ -46,7 +51,7 @@ class Greeting {
 
   Map<String, String> toJson() => {
         'name': name, 'letter': letter, 'question': question, 'theme': theme, 'lang': lang, //
-        'since': since == null ? '' : isoDay(since!), 'kind': birthday ? 'birthday' : '', 'whom': whom,
+        'since': since == null ? '' : isoDay(since!), 'kind': birthday ? 'birthday' : '', 'whom': whom, 'bouquet': writeBouquet(bouquet),
       };
 
   factory Greeting.fromJson(Map<String, dynamic> json) => Greeting(
@@ -56,9 +61,10 @@ class Greeting {
         theme: json['theme'] as String,
         lang: json['lang'] as String,
         since: _day(json['since'] as String),
-        // Greetings made before there were birthdays have neither.
+        // Greetings made before there were birthdays and bouquets have none of these.
         birthday: json['kind'] == 'birthday',
         whom: json['whom'] as String? ?? '',
+        bouquet: readBouquet(json['bouquet'] as String? ?? ''),
       );
 
   static String isoDay(DateTime d) =>

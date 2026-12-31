@@ -7,6 +7,7 @@ import 'package:sayt/love/birthday_screen.dart';
 import 'package:sayt/love/book.dart';
 import 'package:sayt/love/cake.dart';
 import 'package:sayt/love/emblems.dart';
+import 'package:sayt/love/flowers.dart';
 import 'package:sayt/love/greeting.dart';
 import 'package:sayt/love/link_screen.dart';
 import 'package:sayt/love/party_strings.dart';
@@ -83,9 +84,15 @@ void main() {
     expect(Greeting.fromJson(const Greeting(name: 'A').toJson()).since, isNull);
     final b = Greeting(name: 'Onam', birthday: true, whom: 'ona', since: DateTime(1970, 5, 6));
     expect(Greeting.fromJson(b.toJson()).toJson(), b.toJson());
-    // Links given out before there were birthdays.
-    final old = Greeting.fromJson(g.toJson()..remove('kind')..remove('whom'));
-    expect((old.birthday, old.whom), (false, ''));
+    // Links given out before there were birthdays and bouquets.
+    final old = Greeting.fromJson(g.toJson()..remove('kind')..remove('whom')..remove('bouquet'));
+    expect((old.birthday, old.whom, old.bouquet), (false, '', const <Stem>[]));
+    final f = Greeting(name: 'A', bouquet: [for (var i = 0; i < 7; i++) (i + 3, i)]);
+    expect(f.toJson()['bouquet'], 'daebfcgdheifjg');
+    expect(Greeting.fromJson(f.toJson()).bouquet, f.bouquet);
+    for (final wrong in ['aa1', 'ka', 'ai', 'aaaa', 'aa' * 9]) {
+      expect(readBouquet(wrong), isEmpty, reason: wrong);
+    }
   });
 
   test('the age is the one turned on this birthday', () {
@@ -120,6 +127,43 @@ void main() {
       }
       expect(cake.hit(const Offset(0, 90), yaw), isNull);
     }
+  });
+
+  List<Floret> laid(Bouquet b, [double size = 6]) {
+    for (final _ in b.lay({0: 2.4, 1: 3.1, 2: 5.5}, least: size)) {}
+    return b.words!;
+  }
+
+  test('every flower blooms in every bouquet', () {
+    for (final n in bouquetSizes) {
+      for (var i = 0; i < flowers.length; i++) {
+        final b = Bouquet.on(List.filled(n, (i, flowers[i].tone)), const Size(390, 780), 1), words = laid(b);
+        expect(words.length, inInclusiveRange(150, 1700), reason: '$n ${flowers[i].uz}');
+        expect(words.every((w) => w.x.abs() < 195 && w.y.abs() < 250), isTrue, reason: '$n ${flowers[i].uz}');
+        for (var place = 0; place < n; place++) {
+          final own = words.where((w) => w.place == place).toList();
+          expect(own.length, greaterThan(12), reason: '$n ${flowers[i].uz} $place');
+          // Where its words are is where one taps.
+          final x = own.map((w) => w.x).reduce((a, b) => a + b) / own.length, y = own.map((w) => w.y).reduce((a, b) => a + b) / own.length;
+          expect(b.hit(Offset(x, y)), place, reason: '$n ${flowers[i].uz}');
+        }
+        // In full bloom each word is where it was laid.
+        b.pose(60);
+        for (final w in words.take(50)) {
+          b.move(w, 60);
+          expect((Offset(w.nowX, w.nowY) - Offset(w.x, w.y)).distance, lessThan(22));
+          expect((w.nowSize, w.seen), (w.size, 1));
+        }
+      }
+    }
+  });
+
+  test('changing one flower leaves those far from it as they are', () {
+    Set<(int, int, int)> left(List<Stem> stems) => {
+          for (final w in laid(Bouquet.on(stems, const Size(390, 780), 1), 7.5))
+            if (w.place == 1) (w.phrase, w.x.round(), w.y.round()),
+        };
+    expect(left(const [(0, 0), (2, 2), (9, 6)]), left(const [(0, 0), (2, 2), (3, 3)]));
   });
 
   /// Until the envelope, and the book in it, have opened into the heart.
@@ -208,6 +252,64 @@ void main() {
     await run(t, 4500);
     expect(find.text('Havola tayyor'), findsOneWidget);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('one makes a bouquet and pays for it with the link', (t) async {
+    phone(t);
+    final asked = serve({'GET api/me': {'free': false, 'price': 15000, 'bouquet': 10000, 'order': null}, 'POST api/orders': order('unpaid')});
+    Future<void> tap(Finder f) async {
+      await t.ensureVisible(f);
+      await run(t, 100);
+      await t.tap(f);
+      await run(t, 600);
+    }
+
+    await t.pumpWidget(const LoveApp());
+    await run(t, 300);
+    await t.enterText(find.byType(TextField), 'Madina');
+    await tap(find.text('Havola yaratish'));
+    expect(find.text('Havola yaratish · 15\u00A0000\u00A0so‘m'), findsOneWidget);
+    await tap(find.byKey(const ValueKey('flowers')));
+    List<Stem> stems() => t.widget<WordField>(find.byType(WordField).last).bouquet;
+    expect(stems(), List.filled(5, (0, 0)));
+    await tap(find.text('3 ta'));
+    await tap(find.text('Lola'));
+    expect(stems(), List.filled(3, (1, 4)));
+    // Only the flower on the left, and then all of them again.
+    final field = t.getRect(find.byKey(const ValueKey('bouquet')));
+    final left = field.center + const Offset(-50, 12) * (field.height * .29 * 1.28 / 100);
+    await t.tapAt(left);
+    await run(t, 400);
+    await tap(find.text('Atirgul'));
+    await tap(find.byKey(const ValueKey('tone2')));
+    expect(stems(), [(1, 4), (0, 2), (1, 4)]);
+    await t.tapAt(left);
+    await run(t, 400);
+    await tap(find.byKey(const ValueKey('tone3')));
+    expect(stems(), [(1, 3), (0, 3), (1, 3)]);
+    await tap(find.text('Tayyor · +10\u00A0000\u00A0so‘m'));
+    expect(find.text('2 ta Lola, 1 ta Atirgul'), findsOneWidget);
+    await tap(find.text('Havola yaratish · 25\u00A0000\u00A0so‘m'));
+    expect(asked.singleWhere((a) => a.startsWith('POST')), contains('"bouquet":"bdadbd"'));
+    Navigator.pop(t.element(find.text('To‘lov')));
+    await run(t, 600);
+    await tap(find.descendant(of: find.byKey(const ValueKey('flowers')), matching: find.byIcon(Icons.close)));
+    expect(find.text('Havola yaratish · 15\u00A0000\u00A0so‘m'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('bouquets are not offered before they have a price', (t) async {
+    phone(t);
+    serve({'GET api/me': {'free': false, 'price': 15000, 'bouquet': null, 'order': null}});
+    await t.pumpWidget(const LoveApp());
+    await run(t, 300);
+    await t.enterText(find.byType(TextField), 'Madina');
+    await t.ensureVisible(find.text('Havola yaratish'));
+    await run(t, 100);
+    await t.tap(find.text('Havola yaratish'));
+    await run(t, 800);
+    expect(find.text('Rang'), findsOneWidget);
+    expect(find.text('Guldasta'), findsNothing);
   });
 
   testWidgets('an unfinished order waits on the first page', (t) async {
@@ -327,7 +429,7 @@ void main() {
 
   testWidgets('story plays to the question, "No" always escapes, "Yes" ends it', (t) async {
     phone(t);
-    final g = Greeting(name: 'Madina', letter: 'Salom', question: 'Meni sevasanmi?', since: DateTime(2025, 1, 1));
+    final g = Greeting(name: 'Madina', letter: 'Salom', question: 'Meni sevasanmi?', since: DateTime(2025, 1, 1), bouquet: const [(0, 0), (1, 4), (7, 1)]);
     final asked = serve({'GET api/greetings/abc': g.toJson(), 'POST api/greetings/abc/yes': <String, Object>{}});
     await t.pumpWidget(const MaterialApp(home: LinkScreen(token: 'abc')));
     await run(t, 200);
@@ -341,6 +443,10 @@ void main() {
     expect(find.text('Davom etish'), findsOneWidget);
     await run(t, 6500); // the letter moves on by itself
     expect(find.text('Davom etish'), findsNothing);
+    expect(find.text('Bu gullar senga'), findsOneWidget);
+    expect(t.widget<WordField>(find.byType(WordField)).shape, FieldShape.bouquet);
+    await run(t, 11000);
+    expect(find.text('Bu gullar senga'), findsNothing);
     for (var i = 0; i < 12; i++) {
       final before = t.getCenter(find.text('Yo‘q'));
       await t.tap(find.text('Yo‘q'), warnIfMissed: false);

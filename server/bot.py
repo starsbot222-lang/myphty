@@ -9,6 +9,7 @@ from texts import card_text, money, texts
 
 ASK = {
     "price": "💰 Bitta havola necha so‘m? Raqam yozing, masalan: <code>15000</code>\n\n0 yozsangiz, hammaga bepul bo‘ladi.",
+    "bouquet": "💐 Guldasta uchun havola narxiga necha so‘m qo‘shiladi? Raqam yozing, masalan: <code>10000</code>\n\n0 yozsangiz, guldasta bepul bo‘ladi. <code>-</code> yozsangiz, mijozlarga ko‘rinmaydi.",
     "card": "💳 Karta raqami va egasining ismini bitta xabarda yozing, masalan:\n<code>8600 1234 5678 9012 Aliyev Vali</code>",
     "free": "🎁 Kimga bepul qilamiz? Uning Telegram ID raqamini yozing.\n\nU ID raqamini botga /id deb yozib bilib oladi.",
 }
@@ -58,17 +59,19 @@ class Bot:
 
     async def _panel(self):
         shop = self.shop
-        price, (card, holder), free = await asyncio.gather(shop.price(), shop.card(), shop.free_users())
+        price, bouquet, (card, holder), free = await asyncio.gather(shop.price(), shop.bouquet_price(), shop.card(), shop.free_users())
         lines = [
             "⚙️ <b>Admin</b>\n",
             "💰 Narx: " + ("<b>kiritilmagan</b>" if price is None else "<b>hammaga bepul</b>" if price == 0 else f"<b>{money(price)}</b>"),
+            "💐 Guldasta: " + ("<b>kiritilmagan</b>, mijozlarga ko‘rinmaydi" if bouquet is None else "<b>bepul</b>" if bouquet == 0 else f"<b>+{money(bouquet)}</b>"),
             "💳 Karta: " + (f"<code>{card_text(card)}</code> {escape(holder)}" if card else "<b>kiritilmagan</b>"),
             f"🎁 Bepul foydalanuvchilar: <b>{len(free)}</b>",
         ]
         if not shop.db.lasting:
             lines.append("\n⚠️ DATABASE_URL yo‘q: server qayta yonganda narx, karta, bepul ro‘yxat va havolalar o‘chib ketadi.")
         await shop.tell(shop.admin, "\n".join(lines), [
-            [{"text": "💰 Narx", "callback_data": "ask:price"}, {"text": "💳 Karta", "callback_data": "ask:card"}],
+            [{"text": "💰 Narx", "callback_data": "ask:price"}, {"text": "💐 Guldasta narxi", "callback_data": "ask:bouquet"}],
+            [{"text": "💳 Karta", "callback_data": "ask:card"}],
             [{"text": "🎁 Bepul berish", "callback_data": "ask:free"}, {"text": "📋 Bepullar", "callback_data": "list"}],
         ])
 
@@ -108,11 +111,13 @@ class Bot:
 
     async def _answered(self, asked, text):
         shop = self.shop
-        if asked == "price":
+        if asked == "bouquet" and text.strip() == "-":
+            await shop.set("bouquet", "")
+        elif asked in ("price", "bouquet"):
             digits = re.sub(r"[\s.,]|so.?m|сум", "", text.lower())
             if not re.fullmatch(r"\d{1,9}", digits):
                 return await shop.tell(shop.admin, "Faqat raqam yozing, masalan: <code>15000</code>")
-            await shop.set("price", int(digits))
+            await shop.set(asked, int(digits))
         elif asked == "card":
             number = re.search(r"(?:\d[ -]?){15}\d(?!\d)", text)
             holder = re.sub(r"\s+", " ", text.replace(number[0], " ")).strip() if number else ""

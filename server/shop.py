@@ -15,6 +15,7 @@ LINK_LIFE = 24 * 3600  # seconds, counted from when the recipient first opens th
 REMEMBER = 60  # seconds for which settings are not asked of the database again
 MAX_ANSWERS = 5  # so that nobody can flood a sender through an open link
 MAX_IN_REVIEW = 3  # nor the admin with receipts
+BOUQUET = re.compile("([a-j][a-h]){1}|([a-j][a-h]){3}|([a-j][a-h]){5}|([a-j][a-h]){7}")  # kind and colour of each flower
 
 
 class Refused(Exception):
@@ -23,11 +24,13 @@ class Refused(Exception):
 
 def clean_greeting(data):
     """Checks what the app sent. The app itself cuts texts to their exact length."""
-    limits = {"name": 100, "letter": 3000, "question": 500, "theme": 20, "lang": 2, "since": 10, "kind": 10, "whom": 10}
+    limits = {"name": 100, "letter": 3000, "question": 500, "theme": 20, "lang": 2, "since": 10, "kind": 10, "whom": 10, "bouquet": 14}
     if not isinstance(data, dict):
         raise Refused("bad_greeting")
     g = {k: data.get(k) or "" for k in limits}
     if any(not isinstance(v, str) or len(v) > limits[k] for k, v in g.items()) or not g["name"].strip():
+        raise Refused("bad_greeting")
+    if g["bouquet"] and not BOUQUET.fullmatch(g["bouquet"]):
         raise Refused("bad_greeting")
     if g["since"]:
         try:
@@ -62,6 +65,11 @@ class Shop:
         value = await self.setting("price")
         return int(value) if value else None
 
+    async def bouquet_price(self):
+        """What a bouquet adds to the price of a link. None: customers are not offered any."""
+        value = await self.setting("bouquet")
+        return int(value) if value else None
+
     async def card(self):
         """Number and holder, or two empty strings."""
         number, _, holder = (await self.setting("card")).partition(" ")
@@ -70,7 +78,8 @@ class Shop:
     # Who gets links for free
 
     async def is_free(self, user_id):
-        if user_id == self.admin or await self.price() == 0:
+        """Whether they pay for nothing at all."""
+        if user_id == self.admin:
             return True
         return bool(await self.db.run("SELECT 1 AS yes FROM free_users WHERE user_id = $1", user_id))
 
@@ -109,9 +118,11 @@ class Shop:
         rows, free = await asyncio.gather(self.db.run(
             "SELECT * FROM orders WHERE user_id = $1 AND (status <> 'done' OR expires IS NULL OR expires > $2) ORDER BY id DESC LIMIT 1", user_id, int(time.time())),
             self.is_free(user_id))
+        price = await self.price()
         return {
-            "free": free,
-            "price": await self.price(),
+            "free": free or price == 0,
+            "price": price,
+            "bouquet": 0 if free else await self.bouquet_price(),
             "order": await self.view(rows[0]) if rows else None,
         }
 
@@ -122,13 +133,18 @@ class Shop:
     async def place(self, user_id, greeting):
         """Returns a finished order for those who need not pay, else one to pay for."""
         now, text = int(time.time()), json.dumps(greeting, ensure_ascii=False)
-        if await self.is_free(user_id):
+        free, price, (card, _) = await self.is_free(user_id), await self.price(), await self.card()
+        if greeting["bouquet"] and not free:
+            extra = await self.bouquet_price()
+            if extra is None:
+                raise Refused("no_bouquet")
+            price = None if price is None else price + extra
+        if free or price == 0:
             order = (await self.db.run(
                 "INSERT INTO orders (user_id, greeting, price, status, token, created) VALUES ($1, $2, 0, 'done', $3, $4) RETURNING *",
                 user_id, text, secrets.token_urlsafe(9), now))[0]
             await self.send_link(order)
             return order
-        price, (card, _) = await self.price(), await self.card()
         if price is None or not card:
             await self.tell(self.admin, "⚠️ Mijoz havola olmoqchi, lekin narx yoki karta kiritilmagan. /admin")
             raise Refused("not_ready")
@@ -175,10 +191,11 @@ class Shop:
         if not rows:
             raise Refused("in_review" if waiting else "no_order")
         order = rows[0]
+        g = json.loads(order["greeting"])
         name = " ".join(filter(None, [user.get("first_name"), user.get("last_name")]))
         nick = f" @{user['username']}" if user.get("username") else ""
         caption = (f"🧾 <b>Chek</b> · buyurtma #{order['id']}\n💰 <b>{money(order['price'])}</b>\n👤 {escape(name)}{escape(nick)}\n"
-                   f"🆔 <code>{user['id']}</code>\n💌 Kimga: {escape(json.loads(order['greeting'])['name'])}\n\nPul tushgan bo‘lsa, tasdiqlang.")
+                   f"🆔 <code>{user['id']}</code>\n💌 Kimga: {escape(g['name'])}{' · 💐 guldasta bilan' if g.get('bouquet') else ''}\n\nPul tushgan bo‘lsa, tasdiqlang.")
         buttons = {"inline_keyboard": [[
             {"text": "✅ Ha", "callback_data": f"ok:{order['id']}"},
             {"text": "❌ Yo‘q", "callback_data": f"no:{order['id']}"},

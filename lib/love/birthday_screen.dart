@@ -12,7 +12,7 @@ import 'strings.dart';
 import 'ui.dart';
 import 'word_field.dart';
 
-enum _Step { gift, cake, name, age, letter, finale }
+enum _Step { gift, cake, name, age, letter, flowers, finale }
 
 /// A birthday: a present to open, a cake with candles to blow out, and a letter.
 class BirthdayScreen extends StatefulWidget {
@@ -42,6 +42,7 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
     _Step.name,
     if (_age > 0) _Step.age,
     if (g.letter.isNotEmpty) _Step.letter,
+    if (g.bouquet.isNotEmpty) _Step.flowers,
   ];
   late final AnimationController _progress;
   var _step = _Step.gift;
@@ -100,6 +101,7 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
     _progress.duration = switch (step) {
       _Step.name => const Duration(milliseconds: 13000),
       _Step.age => const Duration(milliseconds: 9000),
+      _Step.flowers => const Duration(milliseconds: 11000),
       // Time to write it out, then to read it.
       _ => Typed.duration(_letterText) + Duration(milliseconds: 3000 + _letterText.length * 35),
     };
@@ -162,10 +164,13 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
               _Step.gift => FieldShape.gift,
               _Step.cake => FieldShape.cake,
               _Step.letter => FieldShape.flight,
+              _Step.flowers => FieldShape.bouquet,
               _ => FieldShape.text,
             },
             fireworks: _step == _Step.name || _step == _Step.finale,
             balloons: _step == _Step.age || _step == _Step.finale,
+            bouquet: g.bouquet,
+            petals: _step == _Step.flowers,
             dim: _step == _Step.letter ? .16 : 1,
             center: Alignment(0, _step == _Step.cake ? -.1 : -.16),
             sealLabel: t.open,
@@ -318,6 +323,8 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
           ),
           Positioned(right: 20, bottom: 24, child: NextButton(s.next, palette: p, progress: _progress, onTap: _next)),
         ]);
+      case _Step.flowers:
+        return _tapToSkip(_bottom([_title(s.flowersFor(g.bouquet.length, formal: t.siz), 38), const SizedBox(height: 44)]));
       case _Step.finale:
         return _bottom([
           _title(t.happy, 36),

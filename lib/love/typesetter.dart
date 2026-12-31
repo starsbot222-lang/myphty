@@ -47,6 +47,15 @@ class Typesetter {
   /// Distance between rows, relative to the word size.
   final double pitch;
 
+  /// Some word at most [wide] times as wide as it is high, or else the narrowest.
+  int any(double wide) {
+    for (var i = 0; i < 12; i++) {
+      final p = _all[_rnd.nextInt(_all.length)];
+      if (!tall.contains(p) && widths[p]! <= wide) return p;
+    }
+    return _narrowest;
+  }
+
   List<Slot> fill(Rect area, double size, bool Function(double x, double y) inside, {Part part = Part.text}) {
     final out = <Slot>[];
     for (var y = area.top + size * .3; y < area.bottom; y += size * pitch) {
