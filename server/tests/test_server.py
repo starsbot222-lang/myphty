@@ -115,6 +115,7 @@ async def world(request, tmp_path):
     async with TestServer(fake) as telegram:
         app = await main.create_app(TOKEN, ADMIN, URL + "/", url, str(telegram.make_url("")).rstrip("/"), str(tmp_path / "db"))
         async with TestClient(TestServer(app)) as w.client:
+            await app[main.READY]
             yield w
 
 
@@ -170,6 +171,24 @@ async def test_paid_link_from_app_to_answer(world):
         await world.api("POST", f"greetings/{token}/yes")
     answers = [m["text"] for m in world.sent(7)[before:]]
     assert len(answers) == 5 and "Meni sevasanmi?" in answers[0] and "Madina &lt;3" in answers[0]
+
+
+async def test_settings_are_remembered_but_not_for_long(world, monkeypatch):
+    await world.open_shop()
+    shop, asked = world.client.app[main.SHOP], []
+    run = shop.db.run
+    monkeypatch.setattr(shop.db, "run", lambda sql, *args: (asked.append(sql), run(sql, *args))[1])
+    assert (await world.api("GET", "me", 7))["price"] == 15000
+    assert not [q for q in asked if "settings" in q]
+    # The admin's change counts at once.
+    await world.press(ADMIN, "ask:price")
+    await world.write(ADMIN, "20000")
+    assert (await world.api("GET", "me", 7))["price"] == 20000
+    # A change made elsewhere, as by the server that takes over, counts a little later.
+    await run("UPDATE settings SET value = '30000' WHERE key = 'price'")
+    assert (await world.api("GET", "me", 7))["price"] == 20000
+    monkeypatch.setattr("shop.REMEMBER", -1)
+    assert (await world.api("GET", "me", 7))["price"] == 30000
 
 
 async def test_birthday_and_its_wish(world):

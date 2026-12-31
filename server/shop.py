@@ -1,4 +1,5 @@
 """Orders: who has to pay, who has paid, and the links they get."""
+import asyncio
 import json
 import re
 import secrets
@@ -11,6 +12,7 @@ from telegram import TelegramError
 from texts import card_text, money, texts
 
 LINK_LIFE = 24 * 3600  # seconds, counted from the moment the link is handed out
+REMEMBER = 60  # seconds for which settings are not asked of the database again
 MAX_ANSWERS = 5  # so that nobody can flood a sender through an open link
 MAX_WISH = 1000
 MAX_IN_REVIEW = 3  # nor the admin with receipts
@@ -41,15 +43,21 @@ def clean_greeting(data):
 class Shop:
     def __init__(self, db, telegram, admin, url):
         self.db, self.telegram, self.admin, self.url = db, telegram, admin, url
+        self._settings = {}  # key: (value, when it was read)
 
     # Settings
 
     async def setting(self, key):
-        rows = await self.db.run("SELECT value FROM settings WHERE key = $1", key)
-        return rows[0]["value"] if rows else ""
+        value, read = self._settings.get(key, ("", None))
+        if read is None or time.monotonic() - read > REMEMBER:
+            rows = await self.db.run("SELECT value FROM settings WHERE key = $1", key)
+            value = rows[0]["value"] if rows else ""
+            self._settings[key] = value, time.monotonic()
+        return value
 
     async def set(self, key, value):
         await self.db.run("INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = excluded.value", key, str(value))
+        self._settings[key] = str(value), time.monotonic()
 
     async def price(self):
         value = await self.setting("price")
@@ -99,10 +107,11 @@ class Shop:
         }
 
     async def account(self, user_id):
-        rows = await self.db.run(
-            "SELECT * FROM orders WHERE user_id = $1 AND (status <> 'done' OR expires > $2) ORDER BY id DESC LIMIT 1", user_id, int(time.time()))
+        rows, free = await asyncio.gather(self.db.run(
+            "SELECT * FROM orders WHERE user_id = $1 AND (status <> 'done' OR expires > $2) ORDER BY id DESC LIMIT 1", user_id, int(time.time())),
+            self.is_free(user_id))
         return {
-            "free": await self.is_free(user_id),
+            "free": free,
             "price": await self.price(),
             "order": await self.view(rows[0]) if rows else None,
         }

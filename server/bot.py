@@ -1,4 +1,5 @@
 """What happens in the chat: receipts from customers, settings for the admin."""
+import asyncio
 import re
 from html import escape
 
@@ -30,7 +31,7 @@ class Bot:
         t, say = texts(user.get("language_code")), lambda *a: self.shop.tell(user["id"], *a)
         admin = user["id"] == self.shop.admin
         command = re.match(r"/(\w+)", text)
-        if command and admin:
+        if command and admin and await self.shop.setting("asked"):
             await self.shop.set("asked", "")  # a command cancels a question
         if command and command[1] == "id":
             await say(t["your_id"].format(id=user["id"]))
@@ -57,7 +58,7 @@ class Bot:
 
     async def _panel(self):
         shop = self.shop
-        price, (card, holder), free = await shop.price(), await shop.card(), await shop.free_users()
+        price, (card, holder), free = await asyncio.gather(shop.price(), shop.card(), shop.free_users())
         lines = [
             "⚙️ <b>Admin</b>\n",
             "💰 Narx: " + ("<b>kiritilmagan</b>" if price is None else "<b>hammaga bepul</b>" if price == 0 else f"<b>{money(price)}</b>"),

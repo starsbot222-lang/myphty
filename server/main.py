@@ -20,7 +20,7 @@ from telegram import Telegram, TelegramError, check_init_data
 from texts import UZ, texts
 
 PUBLIC = Path(__file__).resolve().parent.parent / "public"
-SHOP, BOT, TOKEN = (web.AppKey(k) for k in ("shop", "bot", "token"))
+SHOP, BOT, TOKEN, READY = (web.AppKey(k) for k in ("shop", "bot", "token", "ready"))
 
 
 def user_of(request):
@@ -113,6 +113,7 @@ async def webhook(request):
 
 
 async def to_bot(request):
+    await asyncio.shield(request.app[READY])  # until then it does not know its own name
     raise web.HTTPFound(f"https://t.me/{request.app[BOT].name}")
 
 
@@ -178,7 +179,15 @@ async def create_app(token, admin, url, database="", api="https://api.telegram.o
         await telegram.close()
         await store.close()
 
-    app.on_startup.append(introduce)
+    async def get_ready(_):
+        # Meanwhile it already answers: whoever woke the server up is waiting.
+        app[READY] = asyncio.create_task(introduce(app))
+
+    async def stop(_):
+        app[READY].cancel()
+
+    app.on_startup.append(get_ready)
+    app.on_cleanup.append(stop)
     app.on_cleanup.append(close)
     app.on_response_prepare.append(caching)
     app.add_routes([

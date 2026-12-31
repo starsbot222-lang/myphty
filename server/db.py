@@ -38,9 +38,9 @@ class Postgres:
 
     async def open(self, url):
         # No statement cache, so that pooled connection strings work too, and
-        # no idle connections, which hosted databases like to cut.
+        # none idle for long, as hosted databases go to sleep after five minutes.
         self._pool = await asyncpg.create_pool(
-            clean_url(url), min_size=0, max_size=5, statement_cache_size=0, max_inactive_connection_lifetime=60, command_timeout=20)
+            clean_url(url), min_size=0, max_size=5, statement_cache_size=0, max_inactive_connection_lifetime=240, command_timeout=20)
         await self._pool.execute(SCHEMA.format(serial="BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY"))
 
     async def run(self, sql, *args):
