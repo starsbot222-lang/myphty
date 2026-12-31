@@ -360,7 +360,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
     if (_size.isEmpty) return;
     _cake = Cake.on(_size);
     final t = _typesetter(lead: .62);
-    final slots = _fit(max(5.6, _cake.width * .0145), _count, (size) => _cake.typeset(t, size))..shuffle(_rnd);
+    final slots = _fit(max(4.7, _cake.width * .0145), _count, (size) => _cake.typeset(t, size))..shuffle(_rnd);
     final words = List.of(_words)..shuffle(_rnd);
     for (var i = 0; i < _count; i++) {
       words[i].inCake = i < slots.length ? slots[i] : null;
@@ -623,7 +623,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
 
     final t = _typesetter();
     // Small enough for the strokes, unless that gets too small to read.
-    final least = max(font * .033, min(_size.width < 600 ? 4.5 : 7.0, font * .06));
+    final least = max(min(font * .033, 7.5), min(_size.width < 600 ? 4.5 : 7.0, font * .06));
     final slots = _fit(least, _count, (size) => t.strew(Rect.fromLTWH(0, 0, w - 1, h - 1), size,
         (x, y) => x < w && y < h && data.getUint8((y.floor() * w + x.floor()) * 4 + 3) > 110, within: .8, crowd: .12, fine: true))
       ..shuffle(_rnd);
@@ -749,7 +749,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
           FieldShape.emblem => w.extra || w.inEmblem == null,
           FieldShape.text => _burst == 0 && w.inText == null,
           FieldShape.envelope => w.inEnvelope == null ? _fireSize < 1 : falling >= 1,
-          FieldShape.gift => w.inGift == null && opening < .3,
+          FieldShape.gift => w.inGift == null && (opening < .3 || w.rate < 3.5),
           FieldShape.cake => w.inCake == null,
         };
         if (idle) {
@@ -817,12 +817,12 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
           rate = _pressed == null ? 2 + w.rate : 26;
           if (slot == null) {
             // Shot out of the box, they come down again all over the screen.
-            final t = opening - .42 - .8 * w.tint;
+            final t = opening - .42 - 1.1 * w.tint;
             rate = 60;
-            tx = w.fx * (b.width * .2 + _size.width * .4 * max(0, t));
+            tx = w.fx * (b.width * .2 + _size.width * .7 * max(0, t));
             ty = b.mouth + (t < 0 ? 0 : _size.height * (-(.75 + .55 * w.shade) * t + .62 * t * t));
             ts = w.base * (.9 + .5 * w.shade);
-            ta = _unit(t * 7) * (.55 + .45 * w.shade);
+            ta = w.rate < 3.5 ? 0 : _unit(t * 7) * (.55 + .45 * w.shade); // not all, or they would be a blur
             turn = sin(t * 4 + w.tint * 40) * .7;
             w.depth = 5 + w.tint;
           } else {
@@ -868,7 +868,8 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
             tx = x;
             ty = y;
             ts = slot.size;
-            ta = _soft(w, slot) * seen;
+            // Brighter than other shapes, or its layers would look alike.
+            ta = (.7 + .3 * w.shade) * (.38 + .62 * slot.tone) * seen;
             turn = slot.turn;
             w.depth = depth;
           }
@@ -1082,11 +1083,11 @@ class _FieldPainter extends CustomPainter {
     if (s.widget.shape == FieldShape.envelope && s._book != null && s._opening > .8) {
       _paintBook(canvas, size, c, s._book!);
     } else {
+      if (s.widget.festive && s._textAmt > .5) _drawFireworks(canvas, size); // behind the name
       _drawWords(canvas, size, c);
       if (s._book != null && s._pressed == null) _rehearse(canvas, size, s._book!);
       if (s.widget.shape == FieldShape.cake) _drawCandles(canvas, c);
       if (s.widget.shape == FieldShape.gift) _drawLight(canvas, c);
-      if (s.widget.festive && s._textAmt > .5) _drawFireworks(canvas, size);
     }
     // Leaves as quickly as it came.
     final flash = s.widget.shape == FieldShape.envelope ? s._flash : s._flash * s._flash * s._flash;
@@ -1202,19 +1203,19 @@ class _FieldPainter extends CustomPainter {
 
   /// A flame of rising words. [k] is how well it burns, [lean] how far it is blown aside.
   void _drawFlame(Canvas canvas, Offset at, double high, double k, double lean, int from) {
-    const n = 18;
+    const n = 22;
     final atlas = s._small!, batch = s._flames..length = 0, t = s._time;
     for (var i = 0; i < n; i++) {
       final w = s._words[from + i], age = (t * (.9 + .5 * w.shade) + w.tint * 7 + i / n) % 1.0;
       // Widest near its foot, and pointed.
-      final wide = high * .3 * sin(pi * min(1, age * .8 + .22)), rise = age * high * (.45 + .55 * k);
+      final wide = high * .56 * sin(pi * min(1, age * .8 + .22)), rise = age * high * (.45 + .55 * k);
       final x = at.dx + wide * w.fx * .5 + (lean + .1 * sin(t * 5 + from)) * rise * age;
       final y = at.dy - rise;
-      final rect = atlas.rects[w.phrase], sc = high * .3 * (1 - .55 * age) / atlas.font;
-      final turn = -pi / 2 + lean * .8 * age, co = cos(turn) * sc, si = sin(turn) * sc, hw = min(rect.width, atlas.font * 3.4) / 2, hh = rect.height / 2;
+      final rect = atlas.rects[w.phrase], sc = high * .22 * (1 - .5 * age) / atlas.font;
+      final turn = -pi / 2 + lean * .8 * age, co = cos(turn) * sc, si = sin(turn) * sc, hw = min(rect.width, atlas.font * 2) / 2, hh = rect.height / 2;
       final ink = _fire(.04 + age * .62);
       batch.add(Rect.fromLTWH(rect.left, rect.top, hw * 2, rect.height), co, si, x - co * hw + si * hh, y - si * hw - co * hh,
-          _argb(k * (1 - age * age) * .95, ink.r, ink.g, ink.b));
+          _argb(k * (1 - age * age) * .75, ink.r, ink.g, ink.b));
     }
     batch.draw(canvas, atlas.image, Paint()
       ..filterQuality = FilterQuality.medium
@@ -1230,7 +1231,7 @@ class _FieldPainter extends CustomPainter {
         final flicker = 1 + .06 * sin(s._time * 9 + i * 2) + .05 * sin(s._time * 14 + i);
         final lean = s._wind * (1.3 + .5 * sin(s._time * 23 + i * 3));
         _drawGlow(canvas, at - Offset(0, high * .4), high * 2.4 * k, .75 * k * flicker);
-        _drawFlame(canvas, at, high * flicker * (1 - .35 * s._wind), k, lean, i * 18);
+        _drawFlame(canvas, at, high * flicker * (1 - .35 * s._wind), k, lean, i * 22);
       } else if (out > 0 && out < 2.2) {
         for (var j = 0; j < 7; j++) {
           final w = s._words[100 + i * 7 + j], age = out - j * .12;
@@ -1338,7 +1339,7 @@ class _FieldPainter extends CustomPainter {
         Part.side => _Ink(Color.lerp(palette.pale, palette.word, s.widget.shape == FieldShape.emblem ? .5 : .78)!),
         Part.lid => _Ink(Color.lerp(palette.pale, palette.word, .36)!),
         Part.candle => _Ink(Color.lerp(palette.pale, _gold, .72)!),
-        Part.plate => _Ink(Color.lerp(palette.pale, palette.mid, .45)!),
+        Part.plate => _Ink(Color.lerp(palette.pale, palette.mid, .2)!),
       },
   ];
 

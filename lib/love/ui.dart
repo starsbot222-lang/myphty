@@ -51,14 +51,17 @@ InputDecoration loveInput(LovePalette p, String hint, {TextStyle? hintStyle}) {
 }
 
 class LoveChip extends StatelessWidget {
-  const LoveChip(this.label, {super.key, required this.onTap, required this.palette});
+  const LoveChip(this.label, {super.key, required this.onTap, required this.palette, this.on = false});
   final String label;
   final VoidCallback onTap;
   final LovePalette palette;
 
+  /// Whether it is the one chosen.
+  final bool on;
+
   @override
   Widget build(BuildContext context) => Material(
-        color: palette.pale.withValues(alpha: .16),
+        color: on ? palette.accent : palette.pale.withValues(alpha: .16),
         shape: const StadiumBorder(),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

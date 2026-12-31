@@ -11,7 +11,7 @@ import json
 import sys
 import time
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import unquote, urlencode
 
 import pytest
 import pytest_asyncio
@@ -30,7 +30,8 @@ except ImportError:
 
 TOKEN, ADMIN, URL = "123:abc", 1, "https://morphy.example"
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 50
-GREETING = {"name": "Madina <3", "letter": "Salom", "question": "Meni sevasanmi?", "theme": "tun", "lang": "uz", "since": "2025-01-01"}
+GREETING = {"name": "Madina <3", "letter": "Salom", "question": "Meni sevasanmi?", "theme": "tun", "lang": "uz", "since": "2025-01-01",
+            "kind": "", "whom": ""}
 
 
 def init_data(user_id, token=TOKEN, age=0, **more):
@@ -169,6 +170,37 @@ async def test_paid_link_from_app_to_answer(world):
         await world.api("POST", f"greetings/{token}/yes")
     answers = [m["text"] for m in world.sent(7)[before:]]
     assert len(answers) == 5 and "Meni sevasanmi?" in answers[0] and "Madina &lt;3" in answers[0]
+
+
+async def test_birthday_and_its_wish(world):
+    await world.open_shop()
+    party = {**GREETING, "question": "", "kind": "birthday", "whom": "ona"}
+    order = await world.api("POST", "orders", ADMIN, json=party)
+    assert order["invitation"] == "Sizga sovg‘am bor 🎁"
+    sent = world.sent(ADMIN)[-1]
+    assert "Sizga" in unquote(sent["reply_markup"]["inline_keyboard"][0][1]["url"])
+    token = order["link"].split("=")[1]
+    assert await world.api("GET", "greetings/" + token) == party
+    before = len(world.sent(ADMIN))
+    for body in {"text": " Dunyoni\n ko‘rish <3 "}, {"text": ""}, {"text": 5}, [], {"text": "x" * 5000}, {"text": "ortiqcha"}:
+        await world.api("POST", f"greetings/{token}/wish", json=body)
+    told = [m["text"] for m in world.sent(ADMIN)[before:]]
+    assert len(told) == 5 and "«Dunyoni ko‘rish &lt;3»" in told[0] and "Madina &lt;3" in told[0]
+    assert all("sir tutdi" in m for m in told[1:4]) and len(told[4]) < 1200
+
+    # Friends are not spoken to as elders are, and love is neither.
+    friend = await world.api("POST", "orders", ADMIN, json={**party, "whom": "dost", "lang": "ru"})
+    assert friend["invitation"] == "У меня для тебя подарок 🎁"
+    love = await world.api("POST", "orders", ADMIN, json=GREETING)
+    assert "aytmoqchiman" in love["invitation"]
+    before = len(world.sent(ADMIN))
+    await world.api("POST", f"greetings/{love['link'].split('=')[1]}/wish", json={"text": "?"})
+    assert len(world.sent(ADMIN)) == before
+
+    # Orders from before there were birthdays have no kind at all.
+    old = {k: v for k, v in GREETING.items() if k not in ("kind", "whom")}
+    await world.client.app[main.SHOP].db.run("UPDATE orders SET greeting = $1 WHERE id = $2", json.dumps(old), love["id"])
+    assert "aytmoqchiman" in (await world.api("GET", f"orders/{love['id']}", ADMIN))["invitation"]
 
 
 async def test_receipt_in_the_chat_and_rejection(world):

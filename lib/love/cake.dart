@@ -31,6 +31,11 @@ class Cake {
   static final _cp = cos(_tilt), _sp = sin(_tilt);
 
   static const candles = 5;
+
+  /// Where they stand, from above: spread out so that none hides another.
+  static const _stand = [(-42.0, 2.0), (-21.0, 15.0), (0.0, -14.0), (21.0, 15.0), (42.0, 2.0)];
+  double _far(int i) => sqrt(_stand[i].$1 * _stand[i].$1 + _stand[i].$2 * _stand[i].$2) * _k;
+  static double _round(int i) => atan2(_stand[i].$1, _stand[i].$2);
   double get _r1 => 92 * _k;
   double get _r2 => 61 * _k;
   double get _base => 84 * _k;
@@ -38,19 +43,19 @@ class Cake {
   double get _top => -14 * _k;
   double get candleHigh => 34 * _k;
   double get candleWide => 7.6 * _k;
-  double get flameHigh => 21 * _k;
+  double get flameHigh => 25 * _k;
 
   /// How far round from the front words are set: a half, and what a sway adds.
-  static const _seen = pi / 2 + .42;
+  static const _seen = pi / 2 + .28;
 
   /// The angle it is turned by at a time: it only sways, so that its best side shows.
-  static double yaw(double t) => .4 * sin(t * .45);
+  static double yaw(double t) => .26 * sin(t * .5);
 
   Offset _project(double r, double a, double y) => Offset(r * sin(a), y * _cp + r * cos(a) * _sp);
 
   /// The foot of a candle.
-  Offset foot(int i, double yaw) => _project(41 * _k, i * 2 * pi / candles + yaw, _top);
-  double _near(int i, double yaw) => cos(i * 2 * pi / candles + yaw);
+  Offset foot(int i, double yaw) => _project(_far(i), _round(i) + yaw, _top);
+  double _near(int i, double yaw) => cos(_round(i) + yaw);
 
   /// Where its flame starts.
   Offset wick(int i, double yaw) => foot(i, yaw) - Offset(0, candleHigh + 2.5 * _k);
@@ -63,11 +68,12 @@ class Cake {
     final y = s.y * _cp + z * _sp;
     switch (s.at) {
       case Place.side:
-        // Words cannot bend round the side, so they crowd a little before it.
-        final most = s.r + 2 * _k - half * .72;
-        if (x.abs() > most) x = x.sign * max(0, most);
-        final facing = cos(a);
-        return (x, y, facing <= 0 ? 0 : .22 + .78 * min(1, facing * 1.25), s.r < _r1 * .9 ? 4 : 2);
+        // Words cannot bend round the side, so they wait a little before it and
+        // then make way for the next.
+        final most = max(0.0, s.r + 2 * _k - half * .8), over = x.abs() - most, facing = cos(a);
+        if (over > 0) x = x.sign * most;
+        final room = 1 - max(0, over) / (5 * _k);
+        return (x, y, facing <= 0 || room <= 0 ? 0 : room * (.35 + .65 * min(1, facing * 1.4)), s.r < _r1 * .9 ? 4 : 2);
       case Place.plate:
         return (x, y, _behind(x, y, _r1, _base) ? 0 : 1, 0);
       case Place.lowerTop:
@@ -87,7 +93,7 @@ class Cake {
   bool _behind(double x, double sy, double r, double y) => x.abs() < r + 2 * _k && sy < y * _cp + sqrt(max(0, r * r - x * x)) * _sp + 3 * _k;
 
   List<Spot> typeset(Typesetter t, double size) {
-    final out = <Spot>[], gap = 2.2 * _k;
+    final out = <Spot>[], gap = 3 * _k;
 
     /// The side of a layer: icing that runs down over it.
     void side(double r, double top, double base, double drip) {
@@ -114,7 +120,7 @@ class Cake {
       }
     }
 
-    flat(_r1 + 5 * _k, 117 * _k, _base, Part.plate, Place.plate);
+    flat(_r1 + 8 * _k, 117 * _k, _base, Part.plate, Place.plate);
     flat(_r2 + 2 * _k, _r1 - 5 * _k, _step, Part.flap, Place.lowerTop);
     flat(0, _r2 - 5 * _k, _top, Part.flap, Place.upperTop);
     side(_r1, _step, _base, 25 * _k);
@@ -122,10 +128,23 @@ class Cake {
     for (var i = 0; i < candles; i++) {
       // Lines of words that run up it.
       for (final s in t.fill(Rect.fromLTWH(0, -candleWide / 2, candleHigh, candleWide), min(size * .92, candleWide * .66), (x, y) => true, part: Part.candle)) {
-        out.add(Spot(s, r: 41 * _k, a: i * 2 * pi / candles, y: _top - s.x / _cp, dx: s.y, at: Place.candle, turn: -pi / 2));
+        out.add(Spot(s, r: _far(i), a: _round(i), y: _top - s.x / _cp, dx: s.y, at: Place.candle, turn: -pi / 2));
       }
     }
     return out;
+  }
+
+  /// As it stands in a picture, seen from the front, with words for flames.
+  List<Slot> picture(Typesetter t, double size) {
+    final flame = Rect.fromLTWH(-7 * _k, -flameHigh, 14 * _k, flameHigh);
+    return [
+      for (final s in typeset(t, size))
+        if (place(s, 0, s.turn == 0 ? t.widths[s.phrase]! * s.size / 2 : 0) case (final x, final y, final seen, _) when seen > .3)
+          Slot(s.phrase, x, y, s.size, s.part, tone: s.tone, turn: s.turn),
+      for (var i = 0; i < candles; i++)
+        for (final s in t.strew(flame, size * .7, (x, y) => x.abs() < 6.5 * _k * sin(pi * pow(1 + y / flameHigh, .6)), part: Part.sealHeart, fine: true))
+          Slot(s.phrase, s.x + wick(i, 0).dx, s.y + wick(i, 0).dy, s.size, s.part, tone: s.tone),
+    ];
   }
 
   /// The candle a tap was meant for, if any.
@@ -166,15 +185,15 @@ class Gift {
     bool beside(double x) => x.abs() > band + gap;
     // One loop of the bow: a leaning ring.
     bool loop(double x, double y) {
-      final u = x.abs() / k - 37, v = y / k + 70, c = cos(-.42), s = sin(-.42);
+      final u = x.abs() / k - 38, v = y / k + 73, c = cos(-.42), s = sin(-.42);
       final a = u * c - v * s, b = u * s + v * c;
-      return a * a / (36 * 36) + b * b / (20 * 20) < 1 && a * a / (17 * 17) + b * b / (7.4 * 7.4) > 1;
+      return a * a / (36 * 36) + b * b / (24 * 24) < 1 && a * a / (20 * 20) + b * b / (10.5 * 10.5) > 1;
     }
 
     bool knot(double x, double y) => x * x + pow(y + 56 * k, 2) < pow(11.5 * k, 2);
     bool aroundKnot(double x, double y) => x * x + pow(y + 56 * k, 2) < pow(14.5 * k, 2);
     final box = Rect.fromLTRB(-78 * k, -9 * k, 78 * k, 84 * k), lid = Rect.fromLTRB(-90 * k, -43 * k, 90 * k, -15 * k);
-    final bow = Rect.fromLTRB(-80 * k, -100 * k, 80 * k, -40 * k);
+    final bow = Rect.fromLTRB(-80 * k, -106 * k, 80 * k, -40 * k);
     return [
       ...t.strew(box, size, (x, y) => beside(x), part: Part.side, within: .74, crowd: .04),
       ...t.strew(box, size, (x, y) => ribbon(x), part: Part.flap, within: .74, crowd: .04),

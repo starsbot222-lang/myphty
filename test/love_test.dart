@@ -3,10 +3,13 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sayt/love/birthday_screen.dart';
 import 'package:sayt/love/book.dart';
+import 'package:sayt/love/cake.dart';
 import 'package:sayt/love/emblems.dart';
 import 'package:sayt/love/greeting.dart';
 import 'package:sayt/love/link_screen.dart';
+import 'package:sayt/love/party_strings.dart';
 import 'package:sayt/love/phrases.dart';
 import 'package:sayt/love/server.dart';
 import 'package:sayt/love/story_screen.dart';
@@ -17,6 +20,8 @@ import 'package:sayt/main.dart';
 void main() {
   test('there really are 40 languages', () {
     expect(phrases.map((p) => p.$2).toSet().length, 40);
+    expect(birthdayPhrases.map((p) => p.$2), phrases.map((p) => p.$2));
+    expect(birthdayPhrases.map((p) => p.$1).toSet().length, 40);
   });
 
   test('every colour is distinct, readable and survives the server', () {
@@ -75,6 +80,45 @@ void main() {
     final d = Greeting.fromJson(jsonDecode(jsonEncode(g.toJson())) as Map<String, dynamic>);
     expect(d.toJson(), g.toJson());
     expect(Greeting.fromJson(const Greeting(name: 'A').toJson()).since, isNull);
+    final b = Greeting(name: 'Onam', birthday: true, whom: 'ona', since: DateTime(1970, 5, 6));
+    expect(Greeting.fromJson(b.toJson()).toJson(), b.toJson());
+    // Links given out before there were birthdays.
+    final old = Greeting.fromJson(g.toJson()..remove('kind')..remove('whom'));
+    expect((old.birthday, old.whom), (false, ''));
+  });
+
+  test('the age is the one turned on this birthday', () {
+    final born = DateTime(2005, 1, 3);
+    expect(ageTurned(born, DateTime(2027, 1, 3)), 22);
+    expect(ageTurned(born, DateTime(2026, 12, 30)), 22); // opened a few days early
+    expect(ageTurned(born, DateTime(2026, 12, 1)), 21);
+    expect(ageTurned(born, DateTime(2027, 12, 1)), 22);
+    expect(ageTurned(DateTime(2026, 6, 1), DateTime(2027, 1, 1)), 0);
+    expect(PartyS(false).daysOld(7670), 'Dunyoga kelganingga 7\u00A0670 kun bo‘ldi');
+    expect(PartyS(true).age(22), startsWith('года'));
+  });
+
+  test('elders are spoken to politely', () {
+    for (final (id, _, _, siz) in relations) {
+      expect(PartyS(false, id).makeWish.contains('tilang'), siz, reason: id);
+      expect(PartyS(false, id).dear, isNot(PartyS(false).dear), reason: id);
+      expect(PartyS(true, id).dear, isNot(PartyS(true).dear), reason: id);
+    }
+    expect(PartyS(false).makeWish, startsWith('Tilak tila '));
+  });
+
+  test('every candle of the cake can be put out, however it has turned', () {
+    final cake = Cake.on(const Size(390, 780));
+    for (var t = 0.0; t < 14; t += .5) {
+      final yaw = Cake.yaw(t);
+      for (var i = 0; i < Cake.candles; i++) {
+        expect(cake.hit(cake.wick(i, yaw) - Offset(0, cake.flameHigh * .5), yaw), i);
+        for (var j = 0; j < i; j++) {
+          expect((cake.foot(i, yaw).dx - cake.foot(j, yaw).dx).abs(), greaterThan(cake.candleWide), reason: '$i hides $j');
+        }
+      }
+      expect(cake.hit(const Offset(0, 90), yaw), isNull);
+    }
   });
 
   /// Until the envelope, and the book in it, have opened into the heart.
@@ -107,7 +151,7 @@ void main() {
 
   Map<String, Object?> order(String status) => {
         'id': 12, 'name': 'Bobur', 'status': status, 'price': 15000, 'card': '8600 1234 5678 9012', 'holder': 'Aliyev Vali', //
-        'link': status == 'done' ? 'https://morphy.example/?g=abc' : '',
+        'link': status == 'done' ? 'https://morphy.example/?g=abc' : '', 'invitation': '', //
       };
 
   Future<void> fill(WidgetTester t, String create) async {
@@ -319,5 +363,132 @@ void main() {
     await run(t, 1000);
     expect(find.byKey(const ValueKey('seal')), findsOneWidget);
     expect(t.takeException(), isNull);
+  });
+
+  /// Opens the present and waits until the candles burn.
+  Future<void> light(WidgetTester t) async {
+    await run(t, 1500);
+    await t.tap(find.byKey(const ValueKey('gift')));
+    await run(t, Gift.openTime.inMilliseconds + 3900);
+    expect(find.text('Puflash'), findsOneWidget);
+  }
+
+  Future<void> pinch(WidgetTester t) async {
+    const screen = Size(390, 780);
+    final cake = Cake.on(screen), middle = const Alignment(0, -.1).alongSize(screen);
+    for (var i = 0; i < Cake.candles; i++) {
+      await t.tapAt(middle + cake.wick(i, 0) - Offset(0, cake.flameHigh * .5));
+    }
+    await run(t, 2000);
+  }
+
+  testWidgets('a birthday: present, candles, name, age, letter, and the wish goes to the sender', (t) async {
+    phone(t);
+    final born = DateTime.now().subtract(const Duration(days: 9000));
+    final asked = serve({
+      'GET api/greetings/abc': Greeting(name: 'Madina', letter: 'Doim kul', birthday: true, whom: 'dost', since: born).toJson(),
+      'POST api/greetings/abc/wish': <String, Object>{},
+    });
+    await t.pumpWidget(const MaterialApp(home: LinkScreen(token: 'abc')));
+    await t.pump();
+    await light(t);
+    expect(find.text('Tilak tila va shamlarni pufla'), findsOneWidget);
+    // This browser has no microphone.
+    await t.tap(find.text('Puflash'));
+    await run(t, 300);
+    expect(find.text('Puflash'), findsNothing);
+    await pinch(t);
+    expect(find.text('yosh muborak!'), findsNothing);
+    await t.tapAt(const Offset(300, 300));
+    await run(t, 800);
+    expect(find.text('yosh muborak!'), findsOneWidget);
+    expect(find.textContaining('9\u00A0000 kun'), findsOneWidget);
+    await t.tapAt(const Offset(300, 300));
+    await run(t, 800);
+    await t.tap(find.text('Davom etish'));
+    await run(t, 800);
+    expect(find.text('Ichimda qolsin'), findsOneWidget);
+    await t.enterText(find.byType(TextField), ' Dunyoni ko‘rish ');
+    await run(t, 100);
+    await t.tap(find.text('Tilakni yuborish'));
+    await run(t, 800);
+    expect(asked.last, 'POST api/greetings/abc/wish {"text":"Dunyoni ko‘rish"}');
+    expect(find.text('Tug‘ilgan kuning bilan!'), findsOneWidget);
+
+    // Again from the start, with the candles lit anew; the sender hears of it once.
+    await t.tap(find.text('Qayta ko‘rish'));
+    await light(t);
+    await pinch(t);
+    await run(t, 13000 + 9000 + 8000);
+    await t.tap(find.text('Ichimda qolsin'));
+    await run(t, 800);
+    expect(asked.length, 2);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('blowing puts the candles out, a weak breath does not', (t) async {
+    phone(t);
+    final wind = ValueNotifier(0.0);
+    var blown = 0;
+    Widget field(FieldShape shape) =>
+        MaterialApp(home: WordField(palette: palettes.first, shape: shape, words: birthdayPhrases, wind: wind, onBlown: () => blown++));
+    await t.pumpWidget(field(FieldShape.gift));
+    await t.pumpWidget(field(FieldShape.cake));
+    wind.value = 1; // too early: they are not even lit
+    await run(t, 1500);
+    wind.value = 0;
+    await run(t, 3000);
+    wind.value = .2;
+    await run(t, 4000);
+    expect(blown, 0);
+    wind.value = 1;
+    await run(t, 400);
+    wind.value = 0; // short of breath, they flare up again
+    await run(t, 2500);
+    expect(blown, 0);
+    wind.value = 1;
+    await run(t, 3000);
+    expect(blown, 1);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a birthday greeting is made from the same page', (t) async {
+    phone(t);
+    final asked = serve({
+      'GET api/me': {'free': true, 'price': null, 'order': null},
+      'POST api/orders': order('done'),
+      'GET api/orders/12': order('done'),
+    });
+    await t.pumpWidget(const LoveApp());
+    await run(t, 300);
+    await t.tap(find.text('Tug‘ilgan kun'));
+    await run(t, 300);
+    expect(find.textContaining('tabriklang'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'Onajon');
+    await t.ensureVisible(find.text('Havola yaratish'));
+    await run(t, 100);
+    await t.tap(find.text('Havola yaratish'));
+    await run(t, 800);
+    expect(find.text('Yakundagi savol'), findsNothing);
+    await t.tap(find.text('Onam'));
+    await run(t, 100);
+    await t.ensureVisible(find.text('Duo')); // a letter for elders
+    await run(t, 100);
+    await t.tap(find.text('Duo'));
+    await t.ensureVisible(find.text('Ko‘rib chiqish'));
+    await run(t, 100);
+    await t.tap(find.text('Ko‘rib chiqish'));
+    await run(t, 800);
+    expect(find.byType(BirthdayScreen), findsOneWidget);
+    await t.tap(find.byTooltip('Orqaga'));
+    await run(t, 800);
+    await t.ensureVisible(find.text('Havola yaratish'));
+    await run(t, 100);
+    await t.tap(find.text('Havola yaratish'));
+    await run(t, 600);
+    final sent = jsonDecode(asked.firstWhere((a) => a.startsWith('POST api/orders ')).substring('POST api/orders '.length)) as Map;
+    expect((sent['kind'], sent['whom'], sent['question'], sent['theme']), ('birthday', 'ona', '', 'binafsha'));
+    expect(sent['letter'], contains('Umringiz'));
+    await t.pumpWidget(const SizedBox());
   });
 }

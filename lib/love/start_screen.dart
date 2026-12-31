@@ -6,6 +6,8 @@ import 'compose_screen.dart';
 import 'emblems.dart';
 import 'greeting.dart';
 import 'order_sheet.dart';
+import 'party_strings.dart';
+import 'phrases.dart';
 import 'server.dart';
 import 'strings.dart';
 import 'ui.dart';
@@ -22,7 +24,7 @@ class StartScreen extends StatefulWidget {
 class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   final _name = TextEditingController();
   final _focus = FocusNode();
-  var _ru = false;
+  var _ru = false, _birthday = false;
   int _turn = 0;
   bool _missing = false;
   late final Timer _morph;
@@ -59,7 +61,31 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
       return;
     }
     _focus.unfocus();
-    Navigator.push(context, MaterialPageRoute(builder: (_) => ComposeScreen(name: name, lang: _ru ? 'ru' : 'uz')));
+    Navigator.push(context, MaterialPageRoute(builder: (_) => ComposeScreen(name: name, lang: _ru ? 'ru' : 'uz', birthday: _birthday)));
+  }
+
+  /// What the greeting is for.
+  Widget _kind(String label, bool birthday, LovePalette p) {
+    final on = _birthday == birthday;
+    return Semantics(
+      button: true,
+      selected: on,
+      child: Material(
+        color: on ? p.accent : Colors.transparent,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => setState(() {
+            _birthday = birthday;
+            _turn = 0;
+          }),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+            child: Text(label, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: on ? Colors.white : p.pale)),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _lang(String label, bool ru) => InkWell(
@@ -76,8 +102,8 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final s = S(_ru);
-    final p = palettes.first;
+    final s = S(_ru), t = PartyS(_ru);
+    final p = _birthday ? birthdayPalette : palettes.first;
     final name = _name.text.trim();
     return Scaffold(
       backgroundColor: p.dark,
@@ -94,15 +120,28 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                   child: Column(children: [
                     const SizedBox(height: 10),
                     Row(mainAxisAlignment: MainAxisAlignment.center, children: [_lang('O‘zbekcha', false), _lang('Русский', true)]),
+                    const SizedBox(height: 10),
+                    DecoratedBox(
+                      decoration: ShapeDecoration(shape: StadiumBorder(side: BorderSide(color: p.pale.withValues(alpha: .35)))),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [_kind(t.tabLove, false, p), _kind(t.tab, true, p)]),
+                      ),
+                    ),
                     SizedBox(
-                      height: (box.maxHeight - 340).clamp(190, 560),
+                      height: (box.maxHeight - 400).clamp(190, 560),
                       child: WordField(
                         palette: p,
                         name: name,
                         text: name,
                         scale: 1.25,
+                        words: _birthday ? birthdayPhrases : phrases,
                         // The heart, then something else, then the heart again.
-                        emblem: _turn.isEven ? Emblem.heart : Emblem.values[1 + _turn ~/ 2 % 3],
+                        emblem: _birthday
+                            ? (_turn.isEven ? Emblem.cake : Emblem.gift)
+                            : _turn.isEven
+                                ? Emblem.heart
+                                : const [Emblem.letter, Emblem.book, Emblem.infinity][_turn ~/ 2 % 3],
                         shape: name.isEmpty ? FieldShape.emblem : FieldShape.text,
                       ),
                     ),
@@ -110,7 +149,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                       constraints: const BoxConstraints(maxWidth: 520),
                       padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
                       child: Column(children: [
-                        Text(s.title, textAlign: TextAlign.center, style: serifStyle(36, height: 1.12)),
+                        Text(_birthday ? t.title : s.title, textAlign: TextAlign.center, style: serifStyle(36, height: 1.12)),
                         const SizedBox(height: 20),
                         TextField(
                           controller: _name,

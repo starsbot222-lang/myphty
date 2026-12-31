@@ -48,7 +48,6 @@ class S {
   String get copied => _('Nusxa olindi', 'Скопировано');
   String get copyFail => _('Nusxa olinmadi, havolani belgilab oling', 'Не удалось скопировать, выделите ссылку вручную');
   String get telegram => _('Telegramda yuborish', 'Отправить в Telegram');
-  String get shareText => _('Senga bir narsa aytmoqchiman ❤️', 'Хочу тебе кое-что сказать ❤️');
   String get open => _('Ochish', 'Открыть');
   String get sealHint => _('Ochish uchun yurakchani bosing', 'Нажмите на сердечко, чтобы открыть');
   String get tapBack => _('Qaytish uchun yana bosing', 'Нажмите ещё раз, чтобы вернуться');

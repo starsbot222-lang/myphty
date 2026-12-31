@@ -124,7 +124,7 @@ class _OrderSheetState extends State<_OrderSheet> {
           const SizedBox(height: 16),
           CopyButton(s.copy, text: order.link, s: s, palette: p),
           const SizedBox(height: 12),
-          LoveButton(s.telegram, palette: p, outlined: true, icon: Icons.send, onTap: () => shareTelegram(order.link, s.shareText)),
+          LoveButton(s.telegram, palette: p, outlined: true, icon: Icons.send, onTap: () => shareTelegram(order.link, order.invitation)),
         ];
       case 'review':
         return [

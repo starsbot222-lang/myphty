@@ -85,6 +85,15 @@ async def said_yes(request):
     return web.json_response({})
 
 
+async def wished(request):
+    try:
+        data = await request.json()
+    except ValueError:
+        data = None
+    await request.app[SHOP].wished(request.match_info["token"], data.get("text") if isinstance(data, dict) else None)
+    return web.json_response({})
+
+
 def webhook_secret(token):
     return hashlib.sha256(f"webhook {token}".encode()).hexdigest()
 
@@ -183,6 +192,7 @@ async def create_app(token, admin, url, database="", api="https://api.telegram.o
         web.post(r"/api/orders/{id:\d{1,15}}/receipt", receipt),
         web.get("/api/greetings/{token}", greeting),
         web.post("/api/greetings/{token}/yes", said_yes),
+        web.post("/api/greetings/{token}/wish", wished),
         web.static("/", PUBLIC),
     ])
     return app

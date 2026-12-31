@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'birthday_screen.dart';
 import 'greeting.dart';
 import 'order_sheet.dart';
+import 'party_strings.dart';
 import 'server.dart';
 import 'story_screen.dart';
 import 'strings.dart';
@@ -10,8 +12,9 @@ import 'word_field.dart';
 
 /// Letter, closing question and colour, then the finished link.
 class ComposeScreen extends StatefulWidget {
-  const ComposeScreen({super.key, required this.name, required this.lang});
+  const ComposeScreen({super.key, required this.name, required this.lang, this.birthday = false});
   final String name, lang;
+  final bool birthday;
   @override
   State<ComposeScreen> createState() => _ComposeScreenState();
 }
@@ -20,9 +23,11 @@ class _ComposeScreenState extends State<ComposeScreen> {
   late final _name = TextEditingController(text: widget.name);
   final _letter = TextEditingController();
   final _question = TextEditingController();
-  var _palette = palettes.first;
+  late var _palette = widget.birthday ? birthdayPalette : palettes.first;
   DateTime? _since;
+  var _whom = '';
   late final s = S(widget.lang == 'ru');
+  PartyS get t => PartyS(s.ru, _whom);
 
   @override
   void dispose() {
@@ -38,6 +43,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
       name: n.isEmpty ? widget.name : n,
       letter: _letter.text.trim(),
       question: _question.text.trim(),
+      birthday: widget.birthday,
+      whom: _whom,
       theme: _palette.id,
       lang: widget.lang,
       since: _since,
@@ -50,16 +57,20 @@ class _ComposeScreenState extends State<ComposeScreen> {
     final d = await showDatePicker(
       context: context,
       locale: Locale(widget.lang),
-      initialDate: _since ?? now,
-      firstDate: DateTime(1950),
+      initialDate: _since ?? (widget.birthday ? DateTime(2000) : now),
+      firstDate: DateTime(widget.birthday ? 1920 : 1950),
       lastDate: now,
+      // A birth is years back, too far to turn page after page.
+      initialDatePickerMode: widget.birthday ? DatePickerMode.year : DatePickerMode.day,
     );
     if (d != null && mounted) setState(() => _since = d);
   }
 
   void _preview() {
     FocusScope.of(context).unfocus();
-    Navigator.push(context, MaterialPageRoute(builder: (_) => StoryScreen(greeting: _greeting, preview: true)));
+    final g = _greeting;
+    Navigator.push(context, MaterialPageRoute(
+        builder: (_) => g.birthday ? BirthdayScreen(greeting: g, preview: true) : StoryScreen(greeting: g, preview: true)));
   }
 
   void _link() {
@@ -99,7 +110,14 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   ),
                   _label(s.forWhom),
                   TextField(controller: _name, maxLength: maxName, cursorColor: Colors.white, style: serifStyle(24), decoration: loveInput(p, s.nameHint)),
-                  _label(s.since, s.optional),
+                  if (widget.birthday) ...[
+                    _label(t.relation, s.optional),
+                    Wrap(spacing: 10, runSpacing: 10, children: [
+                      for (final (id, uz, ru, _) in relations)
+                        LoveChip(s.ru ? ru : uz, palette: p, on: _whom == id, onTap: () => setState(() => _whom = _whom == id ? '' : id)),
+                    ]),
+                  ],
+                  _label(widget.birthday ? t.born : s.since, s.optional),
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: _pickDate,
@@ -116,21 +134,23 @@ class _ComposeScreenState extends State<ComposeScreen> {
                           : Text(Greeting.isoDay(_since!).split('-').reversed.join('.'), style: text),
                     ),
                   ),
-                  _label(s.letter, s.letterLimit),
+                  _label(widget.birthday ? t.letter : s.letter, s.letterLimit),
                   TextField(
-                      controller: _letter, maxLength: maxLetter, minLines: 5, maxLines: 10, cursorColor: Colors.white, style: text, decoration: loveInput(p, s.letterHint)),
+                      controller: _letter, maxLength: maxLetter, minLines: 5, maxLines: 10, cursorColor: Colors.white, style: text, decoration: loveInput(p, widget.birthday ? t.letterHint : s.letterHint)),
                   const SizedBox(height: 12),
                   Wrap(spacing: 10, runSpacing: 10, children: [
-                    for (final (label, body) in s.letters) LoveChip(label, palette: p, onTap: () => _letter.text = body),
+                    for (final (label, body) in widget.birthday ? t.letters : s.letters) LoveChip(label, palette: p, onTap: () => _letter.text = body),
                   ]),
-                  _label(s.question, s.optional),
-                  TextField(controller: _question, maxLength: maxQuestion, cursorColor: Colors.white, style: text, decoration: loveInput(p, s.questionHint)),
+                  if (!widget.birthday) ...[
+                    _label(s.question, s.optional),
+                    TextField(controller: _question, maxLength: maxQuestion, cursorColor: Colors.white, style: text, decoration: loveInput(p, s.questionHint)),
+                    const SizedBox(height: 12),
+                    Wrap(spacing: 10, runSpacing: 10, children: [
+                      for (final q in s.questions) LoveChip(q, palette: p, onTap: () => _question.text = q),
+                    ]),
+                  ],
                   const SizedBox(height: 12),
-                  Wrap(spacing: 10, runSpacing: 10, children: [
-                    for (final q in s.questions) LoveChip(q, palette: p, onTap: () => _question.text = q),
-                  ]),
-                  const SizedBox(height: 12),
-                  Text(s.runaway, style: TextStyle(color: p.pale, fontSize: 14)),
+                  Text(widget.birthday ? t.wishNote : s.runaway, style: TextStyle(color: p.pale, fontSize: 14)),
                   _label(s.theme),
                   LayoutBuilder(builder: (context, box) {
                     final columns = box.maxWidth < 440 ? 5 : 7;

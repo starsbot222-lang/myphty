@@ -26,21 +26,27 @@ const palettes = [
   LovePalette('qora', 'Qora', 'Чёрный', Color(0xFF3A1016), Color(0xFF16080A), Color(0xFF040203), Color(0xFFC01529), Color(0xFFF0283C), Color(0xFFFFD0D2)),
 ];
 
-const maxName = 20, maxLetter = 400, maxQuestion = 80;
+const maxName = 20, maxLetter = 400, maxQuestion = 80, maxWish = 200;
 
 /// Everything a greeting contains. The server keeps it and hands out links.
 class Greeting {
-  const Greeting({required this.name, this.letter = '', this.question = '', this.theme = 'malina', this.lang = 'uz', this.since});
+  const Greeting({required this.name, this.letter = '', this.question = '', this.theme = 'malina', this.lang = 'uz', this.since, this.birthday = false, this.whom = ''});
   final String name, letter, question, theme, lang;
 
-  /// The day the couple got together, if given.
+  /// For a birthday rather than a declaration of love.
+  final bool birthday;
+
+  /// Who the birthday is of: an id from `relations`, or nothing.
+  final String whom;
+
+  /// The day the couple got together, or the day of birth, if given.
   final DateTime? since;
 
   LovePalette get palette => paletteOf(theme);
 
   Map<String, String> toJson() => {
         'name': name, 'letter': letter, 'question': question, 'theme': theme, 'lang': lang, //
-        'since': since == null ? '' : isoDay(since!),
+        'since': since == null ? '' : isoDay(since!), 'kind': birthday ? 'birthday' : '', 'whom': whom,
       };
 
   factory Greeting.fromJson(Map<String, dynamic> json) => Greeting(
@@ -50,6 +56,9 @@ class Greeting {
         theme: json['theme'] as String,
         lang: json['lang'] as String,
         since: _day(json['since'] as String),
+        // Greetings made before there were birthdays have neither.
+        birthday: json['kind'] == 'birthday',
+        whom: json['whom'] as String? ?? '',
       );
 
   static String isoDay(DateTime d) =>
@@ -62,6 +71,9 @@ class Greeting {
 
   static String _cut(String s, int n) => s.characters.take(n).toString();
 }
+
+/// What a birthday greeting starts out with.
+final birthdayPalette = paletteOf('binafsha');
 
 LovePalette paletteOf(Object? theme) => palettes.firstWhere((p) => p.id == theme, orElse: () => palettes.first);
 

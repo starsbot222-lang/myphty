@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'birthday_screen.dart';
 import 'greeting.dart';
 import 'notice_screen.dart';
 import 'server.dart';
@@ -18,10 +19,11 @@ class _LinkScreenState extends State<LinkScreen> {
   late var _greeting = Server.open(widget.token);
   var _answered = false;
 
-  void _yes() {
-    if (_answered) return; // once, however often it is watched again
+  /// Lets the sender know, once, however often the greeting is watched again.
+  void _answer(Future<void> Function() send) {
+    if (_answered) return;
     _answered = true;
-    Server.sayYes(widget.token);
+    send();
   }
 
   void _retry() => setState(() {
@@ -35,7 +37,11 @@ class _LinkScreenState extends State<LinkScreen> {
           if (now.connectionState != ConnectionState.done) {
             return Scaffold(body: Center(child: CircularProgressIndicator(color: palettes.first.pale)));
           }
-          if (now.data case final g?) return StoryScreen(greeting: g, onYes: _yes);
+          if (now.data case final g?) {
+            return g.birthday
+                ? BirthdayScreen(greeting: g, onWish: (wish) => _answer(() => Server.sendWish(widget.token, wish)))
+                : StoryScreen(greeting: g, onYes: () => _answer(() => Server.sayYes(widget.token)));
+          }
           final e = now.error is ServerError ? now.error! as ServerError : const ServerError('offline');
           final s = S(e.details['lang'] == 'ru');
           final palette = paletteOf(e.details['theme']);

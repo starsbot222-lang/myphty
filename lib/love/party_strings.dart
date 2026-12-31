@@ -79,7 +79,7 @@ class PartyS {
   String get blow => _('Puflash', 'Задуть');
   String get orTap => _by('yoki har bir shamni bosib o‘chir', 'yoki har bir shamni bosib o‘chiring', 'или погаси каждую свечу касанием', 'или погасите каждую свечу касанием');
   String get blowNow => _by('Endi telefonga pufla…', 'Endi telefonga puflang…', 'Теперь подуй на телефон…', 'Теперь подуйте на телефон…');
-  String get tapOnly => _by('Shamlarni birma-bir bosib o‘chir', 'Shamlarni birma-bir bosib o‘chiring', 'Погаси свечи касанием, одну за другой', 'Погасите свечи касанием, одну за другой');
+  String get tapOnly => _by('Tilak tila va shamlarni bosib o‘chir', 'Tilak tilang va shamlarni bosib o‘chiring', 'Загадай желание и погаси свечи касанием', 'Загадайте желание и погасите свечи касанием');
   String get dear => switch (whom) {
         'ona' => _('mehribon onam', 'моя любимая мама'),
         'dada' => _('aziz dadam', 'мой дорогой папа'),
@@ -106,12 +106,11 @@ class PartyS {
     return a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
   }
 
-  String get whatWish => _by('Nima tilading?', 'Nima tiladingiz?', 'Что ты загадал(а)?', 'Что вы загадали?');
+  String get whatWish => _by('Nima tilading?', 'Nima tiladingiz?', 'Расскажи своё желание', 'Расскажите своё желание');
   String get wishHint => _by('Tilagingni yoz', 'Tilagingizni yozing', 'Напиши своё желание', 'Напишите своё желание');
   String get wishGoes => _by('Uni seni tabriklagan inson o‘qiydi', 'Uni sizni tabriklagan inson o‘qiydi', 'Его прочитает тот, кто тебя поздравил', 'Его прочитает тот, кто вас поздравил');
   String get sendWish => _('Tilakni yuborish', 'Отправить желание');
   String get keepWish => _('Ichimda qolsin', 'Оставлю в секрете');
-  String get shareText => _by('Senga sovg‘am bor 🎁', 'Sizga sovg‘am bor 🎁', 'У меня для тебя подарок 🎁', 'У меня для вас подарок 🎁');
 
   List<(String, String)> get letters => ru
       ? siz

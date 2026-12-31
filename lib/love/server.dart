@@ -21,11 +21,13 @@ class Order {
         price = j['price'] as int,
         card = j['card'] as String,
         holder = j['holder'] as String,
-        link = j['link'] as String;
+        link = j['link'] as String,
+        invitation = j['invitation'] as String;
   final int id, price;
 
   /// `unpaid`, `review`, `rejected` or `done`. Only the last has a [link].
-  final String name, status, card, holder, link;
+  /// The [invitation] is what it is sent with.
+  final String name, status, card, holder, link, invitation;
 }
 
 /// What the user pays for a link, and the order they have not finished with.
@@ -76,10 +78,15 @@ abstract final class Server {
 
   static Future<Greeting> open(String token) async => Greeting.fromJson(await _call('GET', 'greetings/${Uri.encodeComponent(token)}'));
 
-  /// Lets the sender know in the bot. Nobody waits for this.
-  static Future<void> sayYes(String token) async {
+  /// Let the sender know in the bot. Nobody waits for this.
+  static Future<void> sayYes(String token) => _tell(token, 'yes', const {});
+
+  /// An empty wish is one that is kept secret.
+  static Future<void> sendWish(String token, String wish) => _tell(token, 'wish', {'text': wish});
+
+  static Future<void> _tell(String token, String what, Object body) async {
     try {
-      await _call('POST', 'greetings/${Uri.encodeComponent(token)}/yes', const {});
+      await _call('POST', 'greetings/${Uri.encodeComponent(token)}/$what', body);
     } on ServerError catch (_) {}
   }
 }
