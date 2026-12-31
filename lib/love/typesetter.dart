@@ -2,12 +2,12 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui';
 
-/// Which piece of the envelope a word belongs to.
-enum Part { text, side, flap, sealHeart }
+/// Which piece of the envelope, the present or the cake a word belongs to.
+enum Part { text, side, flap, sealHeart, lid, candle, plate }
 
 /// One word set in place: its phrase, centre and size.
 class Slot {
-  const Slot(this.phrase, this.x, this.y, this.size, this.part, {this.covered = false, this.tone = 1});
+  const Slot(this.phrase, this.x, this.y, this.size, this.part, {this.covered = false, this.tone = 1, this.turn = 0});
   final int phrase;
   final double x, y, size;
   final Part part;
@@ -18,6 +18,9 @@ class Slot {
   /// 1 for a word wholly within the shape, 0 for one that sticks out as far as
   /// it may. Those are fainter, which makes for a soft outline.
   final double tone;
+
+  /// The angle it is written at.
+  final double turn;
 }
 
 /// Draws shapes with nothing but words: [fill] sets them in tight rows that end

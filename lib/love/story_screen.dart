@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'greeting.dart';
 import 'phrases.dart';
 import 'rose.dart';
+import 'story_parts.dart';
 import 'strings.dart';
 import 'ui.dart';
 import 'web_bridge.dart';
@@ -50,9 +51,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
   /// the first moments after the press.
   final _unsealed = ValueNotifier(false);
 
-  /// The captions, laid out only once: some scripts take so long that the heart
-  /// would stumble.
-  final _lines = <String, TextPainter>{};
+  final _captions = Captions();
 
   /// Whether the words have made way for the rose.
   var _dark = false;
@@ -73,9 +72,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
   @override
   void dispose() {
     PaintingBinding.instance.systemFonts.removeListener(_layLines);
-    for (final line in _lines.values) {
-      line.dispose();
-    }
+    _captions.dispose();
     _unsealed.dispose();
     _progress.dispose();
     _darken?.cancel();
@@ -84,14 +81,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
   }
 
   /// Again, once the font for some script has arrived.
-  void _layLines() {
-    for (final line in _lines.values) {
-      line
-        ..markNeedsLayout()
-        ..layout();
-    }
-    setState(() {});
-  }
+  void _layLines() => setState(_captions.refresh);
 
   void _go(_Step step) {
     // Only then, as the cover is still there for a moment while it fades out.
@@ -114,7 +104,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
       _Step.name => const Duration(milliseconds: 7000),
       _Step.days => const Duration(milliseconds: 9000),
       // Time to write it out, then to read it.
-      _Step.letter => _Typed.duration(_letterText) + Duration(milliseconds: 3000 + _letterText.length * 35),
+      _Step.letter => Typed.duration(_letterText) + Duration(milliseconds: 3000 + _letterText.length * 35),
       _ => const Duration(milliseconds: 600),
     };
     _progress.forward(from: 0);
@@ -236,7 +226,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
       );
 
   /// Cycles through [tour] over the length of the scene.
-  Widget _phraseTour(List<int> tour, double size) => _Changes(
+  Widget _phraseTour(List<int> tour, double size) => Changes(
         animation: _progress,
         read: () {
           // Nothing until the heart has gathered.
@@ -269,25 +259,12 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
 
   /// Draws each caption once, all but invisibly, while the letter waits. The
   /// first time takes long enough to make the heart stumble on its cue.
-  Widget _warmUp() => _InTurn(
+  Widget _warmUp() => InTurn(
         count: _heartTour.length,
         builder: (i) => ExcludeSemantics(child: Opacity(opacity: .004, child: _bottom([_caption(_heartTour[i], 38)]))),
       );
 
-  Widget _caption(int i, double size) => Column(mainAxisSize: MainAxisSize.min, children: [
-        FittedBox(fit: BoxFit.scaleDown, child: _line(phrases[i].$1, phraseStyle(phrases[i].$1, size))),
-        const SizedBox(height: 6),
-        _line(phrases[i].$2, TextStyle(color: g.palette.pale, fontSize: 16)),
-      ]);
-
-  Widget _line(String text, TextStyle style) {
-    final line = _lines[text] ??= TextPainter(
-        text: TextSpan(text: text, style: Theme.of(context).textTheme.bodyMedium!.merge(style)),
-        textDirection: TextDirection.ltr,
-        maxLines: 1)
-      ..layout();
-    return Semantics(label: text, child: CustomPaint(size: line.size, painter: _LinePainter(line)));
-  }
+  Widget _caption(int i, double size) => _captions.of(context, phrases[i], size, g.palette.pale);
 
   /// Shown only while the camera is at a word.
   Widget _hint(TextStyle style) => Align(
@@ -371,12 +348,12 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
                 padding: const EdgeInsets.fromLTRB(28, 72, 28, 112),
                 child: SizedBox(
                   width: double.infinity,
-                  child: _Typed(_letterText, style: serifStyle(_letterText.length > 220 ? 23 : 29, height: 1.35)),
+                  child: Typed(_letterText, style: serifStyle(_letterText.length > 220 ? 23 : 29, height: 1.35)),
                 ),
               ),
             ),
           ),
-          Positioned(right: 20, bottom: 24, child: _NextButton(s.next, palette: p, progress: _progress, onTap: _next)),
+          Positioned(right: 20, bottom: 24, child: NextButton(s.next, palette: p, progress: _progress, onTap: _next)),
         ]);
       case _Step.question:
         return _Question(g.question, s: s, palette: p, onYes: () {
@@ -398,141 +375,6 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
         ]);
     }
   }
-}
-
-class _LinePainter extends CustomPainter {
-  _LinePainter(this.line);
-  final TextPainter line;
-
-  @override
-  void paint(Canvas canvas, Size size) => line.paint(canvas, Offset.zero);
-
-  @override
-  bool shouldRepaint(_LinePainter old) => true; // the font may have arrived
-}
-
-/// Shows one thing after another, then nothing. It counts rather than follow the
-/// clock, so that a slow phone skips none.
-class _InTurn extends StatefulWidget {
-  const _InTurn({required this.count, required this.builder});
-  final int count;
-  final Widget Function(int i) builder;
-  @override
-  State<_InTurn> createState() => _InTurnState();
-}
-
-class _InTurnState extends State<_InTurn> {
-  int _at = 0;
-  late final Timer _timer = Timer.periodic(const Duration(milliseconds: 250), (timer) {
-    setState(() => _at++);
-    if (_at == widget.count) timer.cancel();
-  });
-
-  @override
-  void initState() {
-    super.initState();
-    _timer;
-  }
-
-  @override
-  void dispose() {
-    _timer.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => _at < widget.count ? widget.builder(_at) : const SizedBox();
-}
-
-/// Rebuilds only when [read] gives something new, not on every tick.
-class _Changes extends StatefulWidget {
-  const _Changes({required this.animation, required this.read, required this.builder});
-  final Animation<double> animation;
-  final int Function() read;
-  final Widget Function(int) builder;
-  @override
-  State<_Changes> createState() => _ChangesState();
-}
-
-class _ChangesState extends State<_Changes> {
-  late int _now = widget.read();
-
-  @override
-  void initState() {
-    super.initState();
-    widget.animation.addListener(_look);
-  }
-
-  @override
-  void dispose() {
-    widget.animation.removeListener(_look);
-    super.dispose();
-  }
-
-  void _look() {
-    final now = widget.read();
-    if (now != _now) setState(() => _now = now);
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.builder(_now);
-}
-
-/// Corner button; the ring around the arrow shows when the story moves on by itself.
-class _NextButton extends StatelessWidget {
-  const _NextButton(this.label, {required this.palette, required this.progress, required this.onTap});
-  final String label;
-  final LovePalette palette;
-  final Animation<double> progress;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(40),
-          boxShadow: [BoxShadow(color: palette.accent.withValues(alpha: .4), blurRadius: 24)],
-        ),
-        child: Material(
-          color: Color.lerp(palette.dark, palette.mid, .35)!.withValues(alpha: .9),
-          shape: StadiumBorder(side: BorderSide(color: palette.pale.withValues(alpha: .35))),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(22, 7, 7, 7),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Text(label, style: serifStyle(22, weight: 600)),
-                const SizedBox(width: 14),
-                SizedBox.square(
-                  dimension: 48,
-                  child: Stack(fit: StackFit.expand, children: [
-                    Padding(
-                      padding: const EdgeInsets.all(5),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [Color.lerp(palette.accent, Colors.white, .22)!, palette.accent]),
-                        ),
-                        child: const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 22),
-                      ),
-                    ),
-                    RepaintBoundary(
-                      child: AnimatedBuilder(
-                        animation: progress,
-                        builder: (_, _) => CircularProgressIndicator(
-                            value: progress.value, strokeWidth: 2.5, color: palette.pale, backgroundColor: palette.pale.withValues(alpha: .18)),
-                      ),
-                    ),
-                  ]),
-                ),
-              ]),
-            ),
-          ),
-        ),
-      );
 }
 
 /// "N days together" caption with a running clock.
@@ -574,45 +416,6 @@ class _TogetherState extends State<_Together> {
               color: Colors.white, fontSize: 32, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
     ]);
   }
-}
-
-/// Reveals text letter by letter without shifting the layout.
-class _Typed extends StatefulWidget {
-  const _Typed(this.text, {required this.style});
-  final String text;
-  final TextStyle style;
-
-  static Duration duration(String text) => Duration(milliseconds: 600 + text.characters.length * 32);
-
-  @override
-  State<_Typed> createState() => _TypedState();
-}
-
-class _TypedState extends State<_Typed> with SingleTickerProviderStateMixin {
-  late final _chars = widget.text.characters.toList();
-  late final _typing = AnimationController(vsync: this, duration: _Typed.duration(widget.text))..forward();
-
-  @override
-  void dispose() {
-    _typing.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => _Changes(
-        animation: _typing,
-        read: () => (_typing.value * _chars.length).floor(),
-        builder: (n) => RepaintBoundary(
-          child: Text.rich(
-            TextSpan(children: [
-              TextSpan(text: _chars.take(n).join()),
-              TextSpan(text: _chars.skip(n).join(), style: const TextStyle(color: Colors.transparent)),
-            ]),
-            textAlign: TextAlign.center,
-            style: widget.style,
-          ),
-        ),
-      );
 }
 
 /// "Yes" grows, "No" runs away and can never be pressed.
