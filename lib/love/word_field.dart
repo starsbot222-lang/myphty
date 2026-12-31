@@ -206,6 +206,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
   Book? _book;
   Offset _fireAt = Offset.zero;
   double _fireSize = 0;
+  int _rehearsed = 0; // frames of it
   bool _held = false, _opened = false, _dressed = true;
 
   static const _turn = 24.0; // seconds per full rotation
@@ -607,7 +608,10 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
     _flash = max(0, _flash - dt / .9);
     if (shape == FieldShape.envelope) {
       // Once the page has settled, as printing it takes a moment.
-      if (_book == null && (_sinceShape > .5 || _pressed != null)) _book = Book(_typesetter(), _print, widget.palette);
+      if (_book == null && (_sinceShape > .5 || _pressed != null)) {
+        _book = Book(_typesetter(), _print, widget.palette);
+        _rehearsed = 0;
+      }
       if (_pressed != null) _flash = Book.flash(opening);
       if (!_opened && opening >= revealTime.inMicroseconds / 1e6) {
         _opened = true;
@@ -643,7 +647,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
           FieldShape.heart || FieldShape.flight => w.extra,
           FieldShape.emblem => w.extra || w.inEmblem == null,
           FieldShape.text => _burst == 0 && w.inText == null,
-          FieldShape.envelope => w.inEnvelope == null && _fireSize < 1,
+          FieldShape.envelope => w.inEnvelope == null ? _fireSize < 1 : falling >= 1,
         };
         if (idle) {
           w.alpha = 0;
@@ -879,18 +883,11 @@ class _FieldPainter extends CustomPainter {
       _paintBook(canvas, size, c, s._book!);
     } else {
       _drawWords(canvas, size, c);
+      if (s._book != null && s._pressed == null) _rehearse(canvas, size, s._book!);
     }
     // Leaves as quickly as it came.
     final flash = s.widget.shape == FieldShape.envelope ? s._flash : s._flash * s._flash * s._flash;
-    if (flash > 0) {
-      canvas.drawRect(
-          Offset.zero & size, Paint()
-            ..shader = ui.Gradient.radial(c, size.longestSide * .8, [
-              Color.lerp(palette.glow, const Color(0xFFFFD9A0), .55)!.withValues(alpha: flash),
-              palette.glow.withValues(alpha: .95 * flash),
-              palette.mid.withValues(alpha: .8 * flash),
-            ], const [0, .45, 1]));
-    }
+    if (flash > 0) _drawFlash(canvas, size, c, flash);
     final hero = s._hero, text = s._heroText;
     if (hero != null && text != null) {
       // Real text rather than the atlas, so that it is sharp up close.
@@ -910,6 +907,49 @@ class _FieldPainter extends CustomPainter {
       text.paint(canvas, Offset(-text.width / 2, -text.height / 2));
       if (layer) canvas.restore();
       canvas.restore();
+    }
+  }
+
+  void _drawFlash(Canvas canvas, Size size, Offset c, double flash) => canvas.drawRect(
+      Offset.zero & size, Paint()
+        ..shader = ui.Gradient.radial(c, size.longestSide * .8, [
+          Color.lerp(palette.glow, const Color(0xFFFFD9A0), .55)!.withValues(alpha: flash),
+          palette.glow.withValues(alpha: .95 * flash),
+          palette.mid.withValues(alpha: .8 * flash),
+        ], const [0, .45, 1]));
+
+  /// Draws all that is to come once, while the envelope waits, too faintly to be
+  /// seen. A thing's first time takes many times longer, as its pictures and
+  /// programs go to the graphics card, and the scene would stumble.
+  void _rehearse(Canvas canvas, Size size, Book book) {
+    const rest = 5, faint = Color(0x01FFFFFF); // rest a few frames after each
+    final n = s._rehearsed++;
+    if (n % rest > 0 || n > 9 * rest) return;
+    switch (n ~/ rest) {
+      case < 4 && final texture:
+        book.speck(canvas, texture);
+      case 4: // out of the pocket
+        canvas.save();
+        canvas.clipPath(Path()..addPolygon(const [Offset(0, 0), Offset(0, 4), Offset(5, 9), Offset(10, 4), Offset(10, 0)], true));
+        book.speck(canvas, 0);
+        canvas.restore();
+      case 5: // fading
+        canvas.saveLayer(Offset.zero & size, Paint()..color = faint);
+        book.speck(canvas, 0);
+        canvas.restore();
+      case 6:
+        book.paintSnow(canvas, size, 3, Offset.zero, .004, front: true);
+      case 7:
+        for (final r in const [2.0, 60.0]) {
+          Book.paintGlow(canvas, 5.905, Offset.zero, r); // small and large differ
+        }
+        _drawFlames(canvas, 5.905, Offset.zero, 60);
+      case 8: // words up close
+        final big = s._big!;
+        (s._bigBatch..length = 0).add(big.rects.first, .2, 0, 0, 0, faint.toARGB32());
+        s._bigBatch.draw(canvas, big.image, Paint()..filterQuality = FilterQuality.medium);
+      case 9:
+        _drawFlash(canvas, size, Offset.zero, .004);
     }
   }
 

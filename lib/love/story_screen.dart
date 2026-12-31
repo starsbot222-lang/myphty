@@ -45,7 +45,14 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
   var _step = _Step.cover;
   int? _picked;
   var _sound = true;
-  var _unsealed = false;
+
+  /// Listened to rather than set, as rebuilding all of the screen would hold up
+  /// the first moments after the press.
+  final _unsealed = ValueNotifier(false);
+
+  /// The captions, laid out only once: some scripts take so long that the heart
+  /// would stumble.
+  final _lines = <String, TextPainter>{};
 
   /// Whether the words have made way for the rose.
   var _dark = false;
@@ -55,6 +62,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
   void initState() {
     super.initState();
     loadSong();
+    PaintingBinding.instance.systemFonts.addListener(_layLines);
     _progress = AnimationController(vsync: this)
       ..addStatusListener((st) {
         // Only the question waits for an answer.
@@ -64,16 +72,32 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
 
   @override
   void dispose() {
+    PaintingBinding.instance.systemFonts.removeListener(_layLines);
+    for (final line in _lines.values) {
+      line.dispose();
+    }
+    _unsealed.dispose();
     _progress.dispose();
     _darken?.cancel();
     playSong(false);
     super.dispose();
   }
 
+  /// Again, once the font for some script has arrived.
+  void _layLines() {
+    for (final line in _lines.values) {
+      line
+        ..markNeedsLayout()
+        ..layout();
+    }
+    setState(() {});
+  }
+
   void _go(_Step step) {
+    // Only then, as the cover is still there for a moment while it fades out.
+    if (step == _Step.cover) _unsealed.value = false;
     setState(() {
       _step = step;
-      _unsealed = false;
       _picked = null;
       _dark = step == _Step.finale;
     });
@@ -151,7 +175,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
                 sealLabel: s.open,
                 onSeal: () {
                   if (_sound) startSong(); // inside a tap, so browsers allow audio
-                  setState(() => _unsealed = true);
+                  _unsealed.value = true;
                 },
                 onOpened: () => _go(_Step.heart),
               ),
@@ -190,7 +214,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
                   icon: Icon(_sound ? Icons.volume_up_outlined : Icons.volume_off_outlined),
                   onPressed: () {
                     setState(() => _sound = !_sound);
-                    playSong(_sound && (_step != _Step.cover || _unsealed));
+                    playSong(_sound && (_step != _Step.cover || _unsealed.value));
                   },
                 ),
                 const SizedBox(width: 8),
@@ -245,19 +269,25 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
 
   /// Draws each caption once, all but invisibly, while the letter waits. The
   /// first time takes long enough to make the heart stumble on its cue.
-  Widget _warmUp() => TweenAnimationBuilder<int>(
-        tween: IntTween(begin: 0, end: _heartTour.length),
-        duration: const Duration(milliseconds: 2400),
-        builder: (_, i, _) => i == _heartTour.length
-            ? const SizedBox()
-            : ExcludeSemantics(child: Opacity(opacity: .004, child: _bottom([_caption(_heartTour[i], 38)]))),
+  Widget _warmUp() => _InTurn(
+        count: _heartTour.length,
+        builder: (i) => ExcludeSemantics(child: Opacity(opacity: .004, child: _bottom([_caption(_heartTour[i], 38)]))),
       );
 
   Widget _caption(int i, double size) => Column(mainAxisSize: MainAxisSize.min, children: [
-        FittedBox(fit: BoxFit.scaleDown, child: Text(phrases[i].$1, style: phraseStyle(phrases[i].$1, size))),
+        FittedBox(fit: BoxFit.scaleDown, child: _line(phrases[i].$1, phraseStyle(phrases[i].$1, size))),
         const SizedBox(height: 6),
-        Text(phrases[i].$2, textAlign: TextAlign.center, style: TextStyle(color: g.palette.pale, fontSize: 16)),
+        _line(phrases[i].$2, TextStyle(color: g.palette.pale, fontSize: 16)),
       ]);
+
+  Widget _line(String text, TextStyle style) {
+    final line = _lines[text] ??= TextPainter(
+        text: TextSpan(text: text, style: Theme.of(context).textTheme.bodyMedium!.merge(style)),
+        textDirection: TextDirection.ltr,
+        maxLines: 1)
+      ..layout();
+    return Semantics(label: text, child: CustomPaint(size: line.size, painter: _LinePainter(line)));
+  }
 
   /// Shown only while the camera is at a word.
   Widget _hint(TextStyle style) => Align(
@@ -291,25 +321,25 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
       case _Step.cover:
         // The envelope itself is part of the word field behind this.
         return IgnorePointer(
-          child: Stack(fit: StackFit.expand, children: [
-            if (!_unsealed) _warmUp(),
+          child: ValueListenableBuilder(valueListenable: _unsealed, builder: (_, unsealed, _) => Stack(fit: StackFit.expand, children: [
+            if (!unsealed) _warmUp(),
             _bottom([
               // Makes way for the book.
               AnimatedOpacity(
                 duration: const Duration(milliseconds: 2600),
                 curve: const Interval(.6, 1),
-                opacity: _unsealed ? 0 : 1,
+                opacity: unsealed ? 0 : 1,
                 child: Text(g.name, textAlign: TextAlign.center, style: serifStyle(44, weight: 600)),
               ),
               const SizedBox(height: 14),
               AnimatedOpacity(
                 duration: const Duration(milliseconds: 300),
-                opacity: _unsealed ? 0 : 1,
+                opacity: unsealed ? 0 : 1,
                 child: Text(s.sealHint,
                     textAlign: TextAlign.center, style: TextStyle(color: p.pale.withValues(alpha: .75), fontSize: 15)),
               ),
             ]),
-          ]),
+          ])),
         );
       case _Step.heart:
         // Lets taps through to the words behind it.
@@ -368,6 +398,50 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
         ]);
     }
   }
+}
+
+class _LinePainter extends CustomPainter {
+  _LinePainter(this.line);
+  final TextPainter line;
+
+  @override
+  void paint(Canvas canvas, Size size) => line.paint(canvas, Offset.zero);
+
+  @override
+  bool shouldRepaint(_LinePainter old) => true; // the font may have arrived
+}
+
+/// Shows one thing after another, then nothing. It counts rather than follow the
+/// clock, so that a slow phone skips none.
+class _InTurn extends StatefulWidget {
+  const _InTurn({required this.count, required this.builder});
+  final int count;
+  final Widget Function(int i) builder;
+  @override
+  State<_InTurn> createState() => _InTurnState();
+}
+
+class _InTurnState extends State<_InTurn> {
+  int _at = 0;
+  late final Timer _timer = Timer.periodic(const Duration(milliseconds: 250), (timer) {
+    setState(() => _at++);
+    if (_at == widget.count) timer.cancel();
+  });
+
+  @override
+  void initState() {
+    super.initState();
+    _timer;
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _at < widget.count ? widget.builder(_at) : const SizedBox();
 }
 
 /// Rebuilds only when [read] gives something new, not on every tick.

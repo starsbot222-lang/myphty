@@ -230,9 +230,10 @@ void main() {
     expect(t.takeException(), isNull);
     await run(t, 300);
     expect(find.byKey(const ValueKey('seal')), findsNothing);
-    expect(find.text('Я тебя люблю'), findsNothing);
+    final caption = find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Я тебя люблю');
+    expect(caption, findsNothing);
     await run(t, 1400); // as the chorus starts
-    expect(find.text('Я тебя люблю'), findsOneWidget);
+    expect(caption, findsOneWidget);
   });
 
   test('typeset words stay inside the shape and end at its edges', () {

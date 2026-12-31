@@ -292,6 +292,19 @@ class Book {
     _points = _corners = 0;
   }
 
+  /// A speck of one texture, too faint to be seen.
+  void speck(Canvas canvas, int texture) {
+    for (var i = 0; i < 3; i++) {
+      _xy[i * 2] = _st[i * 2] = i == 1 ? 9 : 0;
+      _xy[i * 2 + 1] = _st[i * 2 + 1] = i == 2 ? 9 : 0;
+      _cl[i] = 0x01FFFFFF;
+      _idx[i] = i;
+    }
+    _points = _corners = 3;
+    _texture = texture;
+    _flush(canvas);
+  }
+
   void _triangle(int p, int q, int r, bool flip) {
     final xy = _xy, px = xy[p * 2], py = xy[p * 2 + 1];
     final area = (xy[q * 2] - px) * (xy[r * 2 + 1] - py) - (xy[q * 2 + 1] - py) * (xy[r * 2] - px);
@@ -424,12 +437,12 @@ class Book {
     }, 8, 6, _back, u: 200, v: 0, ub: 230, va: _texH, flip: false);
 
     /// All sides of a slab between two heights.
-    void slab(double low, double high, double k, bool stiff, {int? top, int? bottom, required int edge, required double row}) {
+    void slab(double low, double high, double k, bool stiff, {int? top, int? bottom, required int edge, required double row, double rows = 19}) {
       void at(double u, double v, double off) => stiff ? board(u, v, off, k) : place(u, v, off, k);
       double gutter(double u) => stiff ? 1 : 1 - open * .4 * exp(-9 * u);
       final bend = stiff ? 2 : 10, fine = stiff ? 6 : 12;
       void strip(void Function(double a, double b) at, int n, {required bool flip, double Function(double)? shade}) =>
-          _face(canvas, at, n, 1, edge, u: 60, ua: _texW - 120, v: row, vb: 19, flip: flip, shade: shade);
+          _face(canvas, at, n, 1, edge, u: 60, ua: _texW - 120, v: row, vb: rows, flip: flip, shade: shade);
       strip((a, b) => at(a, 0, high + (low - high) * b), bend, flip: true, shade: gutter);
       strip((a, b) => at(a, 1, high + (low - high) * b), bend, flip: false, shade: gutter);
       strip((a, b) => at(1, a, high + (low - high) * b), 6, flip: true);
@@ -449,21 +462,30 @@ class Book {
       return away();
     }
 
+    // Leaves that lie together are drawn as one. The right half never turns.
+    const half = _leaves ~/ 2, line = 23.76;
+    final still = turned[half - 1] >= 1 || turned[0] <= 0;
+    final stacks = [
+      if (still) (0, half) else for (var i = 0; i < half; i++) (i, i + 1),
+      (half, _leaves),
+    ];
     final parts = <(double, void Function())>[
       (boardAway(-_board / 2, 0), () => slab(-_board, 0, 0, true, top: _plain, bottom: _plain, edge: _plain, row: 40)),
       (
         boardAway(_thick + _board / 2, first),
         () => slab(_thick, _thick + _board, first, true, top: _front, bottom: _plain, edge: _plain, row: 100)
       ),
-      for (var i = 0; i < _leaves; i++)
+      for (final (i, end) in stacks)
         (
-          leafAway((_leaves - i - .5) * _sheet, turned[i]),
-          () => slab((_leaves - i - 1) * _sheet, (_leaves - i) * _sheet, turned[i], false,
+          leafAway((_leaves - (i + end) / 2) * _sheet, turned[i]),
+          () => slab((_leaves - end) * _sheet, (_leaves - i) * _sheet, turned[i], false,
               // A page can only be seen once its neighbour has parted from it.
               top: (i == 0 ? first : turned[i - 1]) - turned[i] > .002 ? _page : null,
-              bottom: turned[i] - (i == _leaves - 1 ? 0 : turned[i + 1]) > .002 ? _page : null,
+              bottom: turned[i] - (end == _leaves ? 0 : turned[end]) > .002 ? _page : null,
               edge: _page,
-              row: 60 + 23.76 * (2 + i * 3 % 40))
+              // Each leaf shows a line of its own; the halves are a paragraph apart.
+              row: 60 + line * (i < half ? i : i - half + 11),
+              rows: line * (end - i))
         ),
     ]..sort((a, b) => b.$1.compareTo(a.$1));
     for (final (_, draw) in parts) {
