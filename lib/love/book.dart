@@ -271,64 +271,107 @@ class Book {
     return (_c + _p.at + Offset(_lamp.$1, _lamp.$2) * k, heartRadius * k * _burning);
   }
 
-  /// Draws the grid of points [at], 0..1 each way, with the part of a texture
-  /// given by its corners. Only where it faces the viewer.
-  void _face(Canvas canvas, _V Function(double a, double b) at, int na, int nb, int texture, Offset Function(double a, double b) uv,
-      {required bool flip, double Function(double a)? shade}) {
-    final n = (na + 1) * (nb + 1);
-    final eye = Float64List(n * 3), xy = Float32List(n * 2), st = Float32List(n * 2);
-    final cl = Int32List(n);
-    var i = 0;
-    for (var b = 0; b <= nb; b++) {
-      for (var a = 0; a <= na; a++, i++) {
-        final (x, y, z) = _turn(at(a / na, b / nb));
-        final k = _p.unit * _far / (_far - z), t = uv(a / na, b / nb);
+  // Points are handed over in these rather than in records: the book has some
+  // two thousand in every frame.
+  double _x = 0, _y = 0, _z = 0;
+
+  // What is to be drawn with one texture.
+  static const _most = 6000;
+  final _eye = Float64List(_most * 3), _xy = Float32List(_most * 2), _st = Float32List(_most * 2);
+  final _cl = Int32List(_most), _idx = Uint16List(_most * 6);
+  int _points = 0, _corners = 0, _texture = 0;
+
+  void _flush(Canvas canvas) {
+    if (_corners > 0) {
+      final v = ui.Vertices.raw(ui.VertexMode.triangles, Float32List.sublistView(_xy, 0, _points * 2),
+          textureCoordinates: Float32List.sublistView(_st, 0, _points * 2), colors: Int32List.sublistView(_cl, 0, _points),
+          indices: Uint16List.sublistView(_idx, 0, _corners));
+      canvas.drawVertices(v, BlendMode.modulate, Paint()..shader = _shaders[_texture]);
+      v.dispose();
+    }
+    _points = _corners = 0;
+  }
+
+  void _triangle(int p, int q, int r, bool flip) {
+    final xy = _xy, px = xy[p * 2], py = xy[p * 2 + 1];
+    final area = (xy[q * 2] - px) * (xy[r * 2 + 1] - py) - (xy[q * 2 + 1] - py) * (xy[r * 2] - px);
+    if (flip ? area >= 0 : area <= 0) return;
+    _idx[_corners++] = p;
+    _idx[_corners++] = q;
+    _idx[_corners++] = r;
+  }
+
+  /// Draws the grid of points that [at] puts in [_x], [_y] and [_z], given 0..1
+  /// each way. The texture starts at [u], [v] and advances by [ua], [va] along
+  /// the first way and by [ub], [vb] along the second. Only where it faces the
+  /// viewer.
+  void _face(Canvas canvas, void Function(double a, double b) at, int na, int nb, int texture,
+      {required double u, required double v, double ua = 0, double va = 0, double ub = 0, double vb = 0,
+      required bool flip, double Function(double a)? shade}) {
+    if (texture != _texture || _points + (na + 1) * (nb + 1) > _most) _flush(canvas);
+    _texture = texture;
+    final eye = _eye, xy = _xy, st = _st, m = _m, from = _points, corners = _corners;
+    final m0 = m[0], m1 = m[1], m2 = m[2], m3 = m[3], m4 = m[4], m5 = m[5], m6 = m[6], m7 = m[7], m8 = m[8];
+    final (vx0, vy0, vz0) = _p.pivot;
+    final ox = _c.dx + _p.at.dx, oy = _c.dy + _p.at.dy, unit = _p.unit * _far;
+    var i = from;
+    for (var bi = 0; bi <= nb; bi++) {
+      final b = bi / nb;
+      for (var ai = 0; ai <= na; ai++, i++) {
+        final a = ai / na;
+        at(a, b);
+        final px = _x - vx0, py = _y - vy0, pz = _z - vz0;
+        final x = m0 * px + m1 * py + m2 * pz, y = m3 * px + m4 * py + m5 * pz, z = m6 * px + m7 * py + m8 * pz;
+        final k = unit / (_far - z);
         eye[i * 3] = x;
         eye[i * 3 + 1] = y;
         eye[i * 3 + 2] = z;
-        xy[i * 2] = _c.dx + _p.at.dx + x * k;
-        xy[i * 2 + 1] = _c.dy + _p.at.dy + y * k;
-        st[i * 2] = t.dx;
-        st[i * 2 + 1] = t.dy;
+        xy[i * 2] = ox + x * k;
+        xy[i * 2 + 1] = oy + y * k;
+        st[i * 2] = u + ua * a + ub * b;
+        st[i * 2 + 1] = v + va * a + vb * b;
       }
     }
-    final idx = <int>[];
-    void triangle(int p, int q, int r) {
-      final area = (xy[q * 2] - xy[p * 2]) * (xy[r * 2 + 1] - xy[p * 2 + 1]) - (xy[q * 2 + 1] - xy[p * 2 + 1]) * (xy[r * 2] - xy[p * 2]);
-      if (flip ? area < 0 : area > 0) idx.addAll([p, q, r]);
-    }
-
     for (var b = 0; b < nb; b++) {
       for (var a = 0; a < na; a++) {
-        final p = b * (na + 1) + a;
-        triangle(p, p + 1, p + na + 2);
-        triangle(p, p + na + 2, p + na + 1);
+        final p = from + b * (na + 1) + a;
+        _triangle(p, p + 1, p + na + 2, flip);
+        _triangle(p, p + na + 2, p + na + 1, flip);
       }
     }
-    if (idx.isEmpty) return;
-    i = 0;
+    if (_corners == corners) return; // turned away
+    _points = i;
+    final (lx, ly, lz) = _lamp;
+    final flicker = _burning * (.9 + .1 * sin(_t * 11) * sin(_t * 7.3)), dim = 1 - .35 * _burning;
+    i = from;
     for (var b = 0; b <= nb; b++) {
       for (var a = 0; a <= na; a++, i++) {
         // Lit from the upper left, and by the fire.
-        final e = a < na ? i : i - 1, f = b < nb ? i : i - na - 1;
-        final ux = eye[e * 3 + 3] - eye[e * 3], uy = eye[e * 3 + 4] - eye[e * 3 + 1], uz = eye[e * 3 + 5] - eye[e * 3 + 2];
-        final g = f + na + 1;
-        final vx = eye[g * 3] - eye[f * 3], vy = eye[g * 3 + 1] - eye[f * 3 + 1], vz = eye[g * 3 + 2] - eye[f * 3 + 2];
+        final e = (a < na ? i : i - 1) * 3, f = (b < nb ? i : i - na - 1) * 3, g = f + na * 3 + 3;
+        final ux = eye[e + 3] - eye[e], uy = eye[e + 4] - eye[e + 1], uz = eye[e + 5] - eye[e + 2];
+        final vx = eye[g] - eye[f], vy = eye[g + 1] - eye[f + 1], vz = eye[g + 2] - eye[f + 2];
         var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
         final l = sqrt(nx * nx + ny * ny + nz * nz) * (flip ? -1 : 1);
-        if (l != 0) (nx, ny, nz) = (nx / l, ny / l, nz / l);
-        final dx = _lamp.$1 - eye[i * 3], dy = _lamp.$2 - eye[i * 3 + 1], dz = _lamp.$3 - eye[i * 3 + 2];
-        final d2 = dx * dx + dy * dy + dz * dz;
-        final fire = _burning * (.9 + .1 * sin(_t * 11) * sin(_t * 7.3)) * (.35 + .65 * max(0, (nx * dx + ny * dy + nz * dz) / sqrt(d2 + 1e-6))) / (1 + d2 * 3);
-        final day = (.52 + .6 * max(0, -.38 * nx - .55 * ny + .74 * nz)) * (1 - .35 * _burning), s = shade?.call(a / na) ?? 1;
-        int c(double tint) => (255 * min(1, (day + fire * tint) * s)).round();
-        cl[i] = 0xFF000000 | c(1.25) << 16 | c(.92) << 8 | c(.6);
+        if (l != 0) {
+          nx /= l;
+          ny /= l;
+          nz /= l;
+        }
+        var day = -.38 * nx - .55 * ny + .74 * nz;
+        day = (.52 + .6 * (day < 0 ? 0 : day)) * dim;
+        var fire = 0.0;
+        if (flicker > 0) {
+          final dx = lx - eye[i * 3], dy = ly - eye[i * 3 + 1], dz = lz - eye[i * 3 + 2], d2 = dx * dx + dy * dy + dz * dz;
+          final facing = (nx * dx + ny * dy + nz * dz) / sqrt(d2 + 1e-6);
+          fire = flicker * (.35 + .65 * (facing < 0 ? 0 : facing)) / (1 + d2 * 3);
+        }
+        final s = shade == null ? 255.0 : 255 * shade(a / na);
+        _cl[i] = 0xFF000000 | _channel((day + fire * 1.25) * s) << 16 | _channel((day + fire * .92) * s) << 8 | _channel((day + fire * .6) * s);
       }
     }
-    final v = ui.Vertices.raw(ui.VertexMode.triangles, xy, textureCoordinates: st, colors: cl, indices: Uint16List.fromList(idx));
-    canvas.drawVertices(v, BlendMode.modulate, Paint()..shader = _shaders[texture]);
-    v.dispose();
   }
+
+  static int _channel(double v) => v > 255 ? 255 : (v + .5).toInt();
 
   void paint(Canvas canvas, double t, Offset c, Size screen, Envelope envelope, double sink) {
     _set(t, c, screen, envelope, sink);
@@ -340,64 +383,81 @@ class Book {
 
     /// A point of something lying [off] above the back cover and turned over by
     /// [k]. Pages bend and arch; the covers are stiff.
-    _V place(double u, double v, double off, double k, {bool stiff = false, double shift = 0}) {
+    void place(double u, double v, double off, double k, [bool stiff = false, double shift = 0]) {
       final h = off - _thick * k;
       final flex = sin(pi * k), a = pi * k - (stiff ? 0 : flex * (.62 * u * u + .1 * v * u));
       final root = stiff ? 1.0 : 1 - open * exp(-9 * u);
       final arch = stiff ? 0.0 : open * (1 - 2 * k) * .12 * sin(pi * (.1 + .8 * u)) * (1 - exp(-9 * u));
       final z = h * root + arch;
-      return (u * cos(a) - z * sin(a) + shift, (v - .5) * (stiff ? _height + .08 : _height), u * sin(a) + z * cos(a));
+      final co = cos(a), si = sin(a);
+      _x = u * co - z * si + shift;
+      _y = (v - .5) * (stiff ? _height + .08 : _height);
+      _z = u * si + z * co;
     }
 
     // The camera, as seen from the book: of two leaves, the one turned further
     // away from it is behind.
     final cx = _m[6] * _far + _p.pivot.$1, cz = _m[8] * _far + _p.pivot.$3;
     final view = atan2(cz, cx);
-    double away(_V p) {
-      var a = atan2(p.$3, p.$1);
+    double away() {
+      var a = atan2(_z, _x);
       if (a < -pi / 2) a += 2 * pi;
       return (a - view).abs();
     }
 
     const wide = 1.045;
     final backShift = .3 * _thick * open, frontShift = -.3 * _thick * open;
-    _V board(double u, double v, double off, double k) =>
-        place(u * wide, v, off, k, stiff: true, shift: k > 0 || off > _thick / 2 ? frontShift : backShift);
+    void board(double u, double v, double off, double k) =>
+        place(u * wide, v, off, k, true, k > 0 || off > _thick / 2 ? frontShift : backShift);
 
     // The spine: an arc from hinge to hinge.
-    final h0 = board(0, .5, -_board, 0), h1 = board(0, .5, _thick + _board, first);
+    board(0, .5, -_board, 0);
+    final x0 = _x, z0 = _z;
+    board(0, .5, _thick + _board, first);
+    final x1 = _x, z1 = _z;
     final bulge = (_mix(-.5 * _thick, 0, open), _mix(_thick / 2, -.4 * _thick, open));
     _face(canvas, (a, b) {
       final p = (1 - b) * (1 - b), q = 2 * b * (1 - b), r = b * b;
-      return (p * h1.$1 + q * 1.6 * bulge.$1 + r * h0.$1, (a - .5) * (_height + .08), p * h1.$3 + q * bulge.$2 + r * h0.$3);
-    }, 8, 6, _back, (a, b) => Offset(200 + 230 * b, a * _texH), flip: false);
+      _x = p * x1 + q * 1.6 * bulge.$1 + r * x0;
+      _y = (a - .5) * (_height + .08);
+      _z = p * z1 + q * bulge.$2 + r * z0;
+    }, 8, 6, _back, u: 200, v: 0, ub: 230, va: _texH, flip: false);
 
     /// All sides of a slab between two heights.
     void slab(double low, double high, double k, bool stiff, {int? top, int? bottom, required int edge, required double row}) {
-      _V at(double u, double v, double off) => stiff ? board(u, v, off, k) : place(u, v, off, k);
+      void at(double u, double v, double off) => stiff ? board(u, v, off, k) : place(u, v, off, k);
       double gutter(double u) => stiff ? 1 : 1 - open * .4 * exp(-9 * u);
-      Offset strip(double a, double b) => Offset(60 + (_texW - 120) * a, row + b * 19);
-      final bend = stiff ? 2 : 10;
-      _face(canvas, (a, b) => at(a, 0, high + (low - high) * b), bend, 1, edge, strip, flip: true, shade: gutter);
-      _face(canvas, (a, b) => at(a, 1, high + (low - high) * b), bend, 1, edge, strip, flip: false, shade: gutter);
-      _face(canvas, (a, b) => at(1, a, high + (low - high) * b), 6, 1, edge, strip, flip: true);
-      if (top != null) {
-        _face(canvas, (a, b) => at(a, b, high), stiff ? 6 : 12, 7, top, (a, b) => Offset(a * _texW, b * _texH), flip: false, shade: gutter);
-      }
+      final bend = stiff ? 2 : 10, fine = stiff ? 6 : 12;
+      void strip(void Function(double a, double b) at, int n, {required bool flip, double Function(double)? shade}) =>
+          _face(canvas, at, n, 1, edge, u: 60, ua: _texW - 120, v: row, vb: 19, flip: flip, shade: shade);
+      strip((a, b) => at(a, 0, high + (low - high) * b), bend, flip: true, shade: gutter);
+      strip((a, b) => at(a, 1, high + (low - high) * b), bend, flip: false, shade: gutter);
+      strip((a, b) => at(1, a, high + (low - high) * b), 6, flip: true);
+      if (top != null) _face(canvas, (a, b) => at(a, b, high), fine, 7, top, u: 0, ua: _texW, v: 0, vb: _texH, flip: false, shade: gutter);
       if (bottom != null) {
-        _face(canvas, (a, b) => at(a, b, low), stiff ? 6 : 12, 7, bottom, (a, b) => Offset((1 - a) * _texW, b * _texH), flip: true, shade: gutter);
+        _face(canvas, (a, b) => at(a, b, low), fine, 7, bottom, u: _texW, ua: -_texW, v: 0, vb: _texH, flip: true, shade: gutter);
       }
     }
 
+    double boardAway(double off, double k) {
+      board(.6, .5, off, k);
+      return away();
+    }
+
+    double leafAway(double off, double k) {
+      place(.6, .5, off, k);
+      return away();
+    }
+
     final parts = <(double, void Function())>[
-      (away(board(.6, .5, -_board / 2, 0)), () => slab(-_board, 0, 0, true, top: _plain, bottom: _plain, edge: _plain, row: 40)),
+      (boardAway(-_board / 2, 0), () => slab(-_board, 0, 0, true, top: _plain, bottom: _plain, edge: _plain, row: 40)),
       (
-        away(board(.6, .5, _thick + _board / 2, first)),
+        boardAway(_thick + _board / 2, first),
         () => slab(_thick, _thick + _board, first, true, top: _front, bottom: _plain, edge: _plain, row: 100)
       ),
       for (var i = 0; i < _leaves; i++)
         (
-          away(place(.6, .5, (_leaves - i - .5) * _sheet, turned[i])),
+          leafAway((_leaves - i - .5) * _sheet, turned[i]),
           () => slab((_leaves - i - 1) * _sheet, (_leaves - i) * _sheet, turned[i], false,
               // A page can only be seen once its neighbour has parted from it.
               top: (i == 0 ? first : turned[i - 1]) - turned[i] > .002 ? _page : null,
@@ -409,6 +469,7 @@ class Book {
     for (final (_, draw) in parts) {
       draw();
     }
+    _flush(canvas);
   }
 
   // ---- Fire and snow ----

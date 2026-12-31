@@ -88,7 +88,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
         child: SafeArea(
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
+              constraints: const BoxConstraints(maxWidth: 900),
               child: LayoutBuilder(
                 builder: (context, box) => SingleChildScrollView(
                   child: Column(children: [
@@ -106,7 +106,8 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                         shape: name.isEmpty ? FieldShape.emblem : FieldShape.text,
                       ),
                     ),
-                    Padding(
+                    Container(
+                      constraints: const BoxConstraints(maxWidth: 520),
                       padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
                       child: Column(children: [
                         Text(s.title, textAlign: TextAlign.center, style: serifStyle(36, height: 1.12)),

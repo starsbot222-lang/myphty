@@ -33,6 +33,47 @@
 <body>
   <div id="boot"><i></i></div>
   <script>
+    // How finely to draw. Most phones have three pixels to a point; two look the
+    // same in motion and are less than half the work. Where even that is slow,
+    // as without a graphics card, draw ever more coarsely until it runs well.
+    (function () {
+      var own = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+      if (!own || !own.get || !own.configurable) return;
+      function real() { return own.get.call(window); }
+      var most = 2, least = real() >= 2 ? 1.25 : 0.7;
+      Object.defineProperty(window, 'devicePixelRatio', {
+        configurable: true, enumerable: true, get: function () { return Math.min(real(), most); }
+      });
+      function change(to) {
+        most = to;
+        (window.visualViewport || window).dispatchEvent(new Event('resize'));
+      }
+      var last = 0, steps = [], end = 0, slow = 0, before = 0, previous = 0;
+      function watch(now) {
+        if (now - last < 1000) steps.push(now - last); // longer: the page was hidden
+        last = now;
+        if (now > end) {
+          // The usual frame, as single long ones come from loading something.
+          var usual = steps.sort(function (x, y) { return x - y; })[steps.length >> 1] || 0;
+          steps = [];
+          end = now + 1200;
+          if (before && usual > before * 0.85) return change(previous); // no help, so it is not the pixels
+          before = 0;
+          slow = usual > 25 ? slow + 1 : 0;
+          if (slow > 1 && window.devicePixelRatio > least) {
+            before = usual;
+            previous = most;
+            change(Math.max(least, window.devicePixelRatio * 0.7));
+          }
+        }
+        requestAnimationFrame(watch);
+      }
+      window.addEventListener('flutter-first-frame', function () {
+        setTimeout(function () { requestAnimationFrame(watch); }, 1000);
+      });
+    })();
+  </script>
+  <script>
     (function () {
       var tg = window.Telegram && window.Telegram.WebApp;
       if (!tg || !tg.initData) return; // not inside Telegram
@@ -56,7 +97,15 @@
     // the heart has gathered after the seal is pressed: revealTime in
     // lib/love/book.dart plus gatherTime in lib/love/word_field.dart.
     (function () {
-      var audio, ready = false, playing = false, startedAt = 0;
+      // It then plays to the end, and after that the whole song from its beginning,
+      // over and over.
+      var audio, ready = false, playing = false, startedAt = 0, clip, whole, fetching = false;
+      function load(file) {
+        return fetch(file).then(function (r) {
+          if (!r.ok) throw new Error(r.status);
+          return r.arrayBuffer();
+        }).then(function (data) { return URL.createObjectURL(new Blob([data], { type: 'audio/mp4' })); });
+      }
       // A moment of silence. Phones let a tap unlock the player only once, so if
       // the song is still loading this plays in its place.
       function silence() {
@@ -73,14 +122,28 @@
         audio.loop = true;
         audio.preload = 'auto';
         // Held in memory: phones ignore preload, and streaming would start late.
-        fetch('music/song.m4a').then(function (r) {
-          if (!r.ok) throw new Error(r.status);
-          return r.arrayBuffer();
-        }).then(function (data) {
+        load('music/song.m4a').then(function (url) {
           ready = true;
-          audio.src = URL.createObjectURL(new Blob([data], { type: 'audio/mp4' }));
+          clip = url;
+          audio.loop = false; // only the silence was to repeat
+          audio.src = clip;
           if (playing) play();
         }).catch(function () { audio.pause(); });
+        audio.addEventListener('ended', function () {
+          if (!ready || !playing) return;
+          audio.loop = !!whole;
+          audio.src = whole || clip;
+          play();
+        });
+        // The whole song is large and few stay that long, so it is fetched only
+        // when it is about to be needed.
+        audio.addEventListener('timeupdate', function () {
+          if (!ready || fetching || !(audio.duration - audio.currentTime < 75)) return;
+          fetching = true;
+          load('music/whole.m4a').then(function (url) { whole = url; }).catch(function () {
+            setTimeout(function () { fetching = false; }, 5000);
+          });
+        });
         // However late playback begins, catch up with the picture.
         audio.addEventListener('playing', function () {
           if (!ready || !startedAt) return;
@@ -105,7 +168,11 @@
         window.loveSongLoad();
         playing = true;
         startedAt = performance.now();
-        if (ready) audio.currentTime = 0;
+        if (ready) {
+          audio.loop = false;
+          if (audio.src !== clip) audio.src = clip;
+          audio.currentTime = 0;
+        }
         play();
       };
       window.loveSongPlay = function (on) {

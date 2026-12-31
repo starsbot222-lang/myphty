@@ -46,6 +46,7 @@ class WordField extends StatefulWidget {
     this.text = '',
     this.center = const Alignment(0, 0),
     this.scale = 1,
+    this.dim = 1,
     this.emblem = Emblem.heart,
     this.onFocus,
     this.onMiss,
@@ -65,6 +66,10 @@ class WordField extends StatefulWidget {
   /// Where the shape sits, and how large it is.
   final Alignment center;
   final double scale;
+
+  /// Overall visibility. Fading the words themselves is far cheaper than an
+  /// [Opacity] around them, which would need another layer as large as the screen.
+  final double dim;
 
   /// What the words draw when [shape] is [FieldShape.emblem].
   final Emblem emblem;
@@ -110,14 +115,73 @@ class _Spring {
 }
 
 class _Atlas {
-  _Atlas(this.image, this.rects, this.font);
+  _Atlas(this.image, this.rects, this.font, this.dot);
   final ui.Image image;
   final List<Rect> rects;
   final double font;
+
+  /// A plain dot, for the dust.
+  final Rect dot;
 }
 
+/// The channels of a colour, 0..255. Mixing colours as [Color]s for a thousand
+/// words in every frame is too slow for a phone.
+class _Ink {
+  _Ink(Color c) : r = c.r * 255, g = c.g * 255, b = c.b * 255;
+  final double r, g, b;
+}
+
+/// A colour in the making.
+class _Mix {
+  double r = 0, g = 0, b = 0;
+  void start(_Ink ink) {
+    r = ink.r;
+    g = ink.g;
+    b = ink.b;
+  }
+
+  void add(_Ink ink, double k) {
+    r += (ink.r - r) * k;
+    g += (ink.g - g) * k;
+    b += (ink.b - b) * k;
+  }
+}
+
+/// Pictures from an atlas to be drawn in one go.
+class _Batch {
+  _Batch(int most) : _tr = Float32List(most * 4), _rc = Float32List(most * 4), _cl = Int32List(most);
+  final Float32List _tr, _rc;
+  final Int32List _cl;
+  int length = 0;
+
+  /// [co] and [si] are the scaled cosine and sine of the turn; [x] and [y] the
+  /// place of the picture's corner.
+  void add(Rect r, double co, double si, double x, double y, int color) {
+    final i = length * 4;
+    _tr[i] = co;
+    _tr[i + 1] = si;
+    _tr[i + 2] = x;
+    _tr[i + 3] = y;
+    _rc[i] = r.left;
+    _rc[i + 1] = r.top;
+    _rc[i + 2] = r.right;
+    _rc[i + 3] = r.bottom;
+    _cl[length++] = color;
+  }
+
+  void draw(Canvas canvas, ui.Image image, Paint paint, [int from = 0]) {
+    if (length <= from) return;
+    canvas.drawRawAtlas(image, Float32List.sublistView(_tr, from * 4, length * 4), Float32List.sublistView(_rc, from * 4, length * 4),
+        Int32List.sublistView(_cl, from, length), BlendMode.modulate, null, paint);
+  }
+}
+
+double _unit(double v) => v < 0 ? 0 : v > 1 ? 1 : v;
+int _argb(double alpha, double r, double g, double b) =>
+    (_unit(alpha) * 255 + .5).toInt() << 24 | (r + .5).toInt() << 16 | (g + .5).toInt() << 8 | (b + .5).toInt();
+
 class _WordFieldState extends State<WordField> with SingleTickerProviderStateMixin {
-  static const _count = 1700, _main = 950;
+  static const _count = 1700, _main = 950, _dust = 36, _flameCount = 300;
   final _rnd = Random(7);
   final _frame = ValueNotifier(0);
   late final List<_Word> _words;
@@ -129,6 +193,8 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
   bool _textReady = false;
   int _textJob = 0;
   double _burst = 0;
+  late double _dim = widget.dim;
+  final _batch = _Batch(_count + _dust), _bigBatch = _Batch(_count), _flames = _Batch(_flameCount);
 
   /// How far the words have taken on the colours of a spelled text, or of the
   /// envelope.
@@ -308,9 +374,9 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
   void _layoutEnvelope() {
     if (_size.isEmpty) return;
     _envelope = Envelope.on(_size);
-    final t = _typesetter();
+    final t = _typesetter(lead: .62);
     // The words not used wait inside and come out as the heart.
-    final slots = _fit(max(5.8, _envelope.width * .0165), _count - 420, (size) => _envelope.typeset(t, size))..shuffle(_rnd);
+    final slots = _fit(max(5.8, _envelope.width * .0135), _count - 420, (size) => _envelope.typeset(t, size))..shuffle(_rnd);
     final words = List.of(_words)..shuffle(_rnd);
     for (var i = 0; i < _count; i++) {
       words[i].inEnvelope = i < slots.length ? slots[i] : null;
@@ -387,10 +453,26 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
       x += w + pad;
       tp.dispose();
     }
+    if (x + 32 > width) {
+      x = pad;
+      y += row + pad;
+      row = 0;
+    }
+    final dot = Rect.fromLTWH(x, y, 24, 24);
+    canvas.drawCircle(dot.center, 11, Paint()..color = Colors.white);
     final pic = rec.endRecording();
-    final img = pic.toImageSync(width.toInt(), (y + row + pad).ceil());
+    final img = pic.toImageSync(width.toInt(), (y + max(row, 24) + pad).ceil());
     pic.dispose();
-    return _Atlas(img, rects, font);
+    return _Atlas(img, rects, font, dot);
+  }
+
+  /// Breaks a text at the space nearest to its middle.
+  static String _halved(String text) {
+    var best = text.indexOf(' ');
+    for (var i = best; i >= 0; i = text.indexOf(' ', i + 1)) {
+      if ((i - text.length / 2).abs() < (best - text.length / 2).abs()) best = i;
+    }
+    return text.replaceRange(best, best + 1, '\n');
   }
 
   /// Rasterises the text and typesets words, row by row, inside its strokes.
@@ -401,20 +483,31 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
       _textReady = false;
       return;
     }
+    var shown = text;
     TextPainter layout(double f, [Paint? stroke]) {
-      var style = serifStyle(f, weight: 700, color: widget.palette.word);
+      // Letters stand apart, as the words make them wider.
+      var style = serifStyle(f, weight: 700, color: widget.palette.word, height: 1).copyWith(letterSpacing: f * .115);
       // `color` and `foreground` are exclusive, so build the stroke style afresh.
       if (stroke != null) {
         style = TextStyle(
-            fontFamily: serif, fontStyle: FontStyle.italic, fontSize: f, height: 1.1, fontWeight: style.fontWeight,
+            fontFamily: serif, fontStyle: FontStyle.italic, fontSize: f, height: 1, letterSpacing: f * .115, fontWeight: style.fontWeight,
             fontVariations: style.fontVariations, foreground: stroke);
       }
-      return TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr, maxLines: 1)..layout();
+      return TextPainter(text: TextSpan(text: shown, style: style), textDirection: TextDirection.ltr, textAlign: TextAlign.center)..layout();
     }
 
     final probe = layout(100);
-    final font = min(100 * min(_size.width * .9, 1300) / probe.width, min(_size.height * .36, 360.0));
+    double fitting(TextPainter p) => min(100 * min(_size.width * .92, 1300) / p.width, min(100 * _size.height * .62 / p.height, 360.0));
+    var font = fitting(probe);
     probe.dispose();
+    // Two words may be larger one above the other.
+    if (text.contains(' ')) {
+      shown = _halved(text);
+      final two = layout(100);
+      final larger = fitting(two);
+      two.dispose();
+      larger > font * 1.1 ? font = larger : shown = text;
+    }
     final tp = layout(font);
     final w = tp.width.ceil() + 8, h = tp.height.ceil() + 8;
     final rec = ui.PictureRecorder();
@@ -438,9 +531,9 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
 
     final t = _typesetter();
     // Small enough for the strokes, unless that gets too small to read.
-    final least = max(font * .033, min(MediaQuery.devicePixelRatioOf(context) >= 2 ? 4.5 : 7.0, font * .06));
+    final least = max(font * .033, min(_size.width < 600 ? 4.5 : 7.0, font * .06));
     final slots = _fit(least, _count, (size) => t.strew(Rect.fromLTWH(0, 0, w - 1, h - 1), size,
-        (x, y) => x < w && y < h && data.getUint8((y.floor() * w + x.floor()) * 4 + 3) > 110, within: .74))
+        (x, y) => x < w && y < h && data.getUint8((y.floor() * w + x.floor()) * 4 + 3) > 110, within: .8, crowd: .12, fine: true))
       ..shuffle(_rnd);
     final words = List.of(_words)..shuffle(_rnd);
     for (var i = 0; i < _count; i++) {
@@ -458,7 +551,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
   /// would hardly be seen if they were as faint.
   static double _spelt(_Word w, Slot slot) {
     final tiny = ((9 - slot.size) / 4).clamp(0.0, 1.0);
-    final least = .2 + .3 * tiny, shade = .7 + .2 * tiny;
+    final least = .3 + .2 * tiny, shade = .8 + .1 * tiny;
     return (shade + (1 - shade) * w.shade) * (least + (1 - least) * slot.tone);
   }
 
@@ -487,13 +580,13 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
     final near = _near.v.clamp(0.0, 1.0);
     _yaw += dt * (2 * pi / _turn * (1 - near) + near * .03 * cos(_time * .5));
     final cy = cos(_yaw), sy = sin(_yaw);
-    (double, double, double) solid(_Word w) {
-      final px = w.hx * .86, py = (w.hy - .1) * .86, pz = w.hz * .86;
-      return (px * cy + pz * sy, -py, pz * cy - px * sy);
-    }
+    // Where a word of the heart is after the turn; z points towards the viewer.
+    double turnedX(_Word w) => (w.hx * cy + w.hz * sy) * .86;
+    double turnedY(_Word w) => (.1 - w.hy) * .86;
+    double turnedZ(_Word w) => (w.hz * cy - w.hx * sy) * .86;
 
     final focus = _focus;
-    final (fx, fy, fz) = focus == null ? (0.0, 0.0, 0.0) : solid(focus);
+    final fx = focus == null ? 0.0 : turnedX(focus), fy = focus == null ? 0.0 : turnedY(focus), fz = focus == null ? 0.0 : turnedZ(focus);
     _px.step(fx, dt);
     _py.step(fy, dt);
     _pz.step(fz, dt);
@@ -504,6 +597,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
     // Once assembled, words follow the rotation tightly instead of trailing it.
     final lock = max(((_sinceShape - 1) / 1.4).clamp(0.0, 1.0), near);
     final ramp = min(1.0, _sinceShape / 1.5);
+    _dim += (widget.dim - _dim) * (1 - exp(-dt * 4));
     _textAmt += ((shape == FieldShape.text && _burst == 0 ? 1 : 0) - _textAmt) * (1 - exp(-dt * 3));
     _envelopeAmt += ((shape == FieldShape.envelope || shape == FieldShape.emblem ? 1 : 0) - _envelopeAmt) * (1 - exp(-dt * 3));
     // Words change their phrase in flight, where nobody can tell.
@@ -540,8 +634,23 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
       _fireSize = size;
     }
     final facing = .28 * sin(_time * .9), fc = cos(facing), fs = sin(facing), fly = Book.fly(opening);
+    final zoomed = exp(_zoom.v), sway = .38 * sin(_time * .7), swayC = cos(sway), swayS = sin(sway), emblemK = radius / 100 * (1 + .03 * _beat);
 
     for (final w in _words) {
+      // Most of the time many words are not needed at all.
+      if (w.alpha < .004) {
+        final idle = switch (shape) {
+          FieldShape.heart || FieldShape.flight => w.extra,
+          FieldShape.emblem => w.extra || w.inEmblem == null,
+          FieldShape.text => _burst == 0 && w.inText == null,
+          FieldShape.envelope => w.inEnvelope == null && _fireSize < 1,
+        };
+        if (idle) {
+          w.alpha = 0;
+          w.depth = -99; // out of the way, or sorting would go on around them
+          continue;
+        }
+      }
       double tx, ty, ts, ta, rate = w.rate;
       switch (shape) {
         case FieldShape.flight:
@@ -552,7 +661,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
           tx = w.fx * _size.width * .42 / w.fz;
           ty = w.fy * _size.height * .42 / w.fz;
           ts = min(90, 13 / w.fz);
-          ta = w.shade * ((w.fz - .1) / .2).clamp(0, 1) * ((1.6 - w.fz) / .5).clamp(0, 1) * .8;
+          ta = w.shade * _unit((w.fz - .1) / .2) * _unit((1.6 - w.fz) / .5) * .8;
           if (wrapped) {
             w.x = tx;
             w.y = ty;
@@ -567,7 +676,8 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
           if (slot == null) {
             // The small heart that burns above the open book.
             final row = w.inFire, k = _fireSize * (1 + .05 * _beat);
-            final (px, py) = row == null ? (w.hx * fc * .7 + w.hz * fs, (.1 - w.hy) * .7) : (row.x / 100 * fc, row.y / 100);
+            final px = row == null ? w.hx * fc * .7 + w.hz * fs : row.x / 100 * fc;
+            final py = row == null ? (.1 - w.hy) * .7 : row.y / 100;
             tx = _fireAt.dx - _center!.dx + px * k;
             ty = _fireAt.dy - _center!.dy + py * k;
             ts = min(row == null ? w.base * k / 130 : row.size / 100 * k, 160);
@@ -580,7 +690,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
             ts = slot.size;
             ta = _soft(w, slot) * (slot.covered ? crack : 1);
             w.depth = slot.tone;
-            if (slot.part == Part.seal || slot.part == Part.sealHeart) {
+            if (slot.part == Part.sealHeart) {
               final k = _held ? .92 : 1 + .06 * _beat;
               tx = tx * k + tx.sign * crack * v.width * (.08 + .14 * w.tint);
               ty = v.sealY + (ty - v.sealY) * k + crack * crack * v.height * .3 * w.shade;
@@ -611,29 +721,32 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
           w.depth = slot?.tone ?? 0;
           rate = 2.5 + w.rate;
         case FieldShape.emblem:
-          final slot = w.inEmblem, k = radius / 100 * (1 + .03 * _beat);
+          final slot = w.inEmblem, k = emblemK;
           rate = 1.5 * w.rate + 80 * lock * lock;
           if (slot == null) {
-            (tx, ty, ts, ta) = (w.x, w.y, w.size, 0);
+            tx = w.x;
+            ty = w.y;
+            ts = w.size;
+            ta = 0;
           } else {
             // Swings gently from side to side, some words nearer than others.
-            final a = .38 * sin(_time * .7), z = w.hz * 7;
-            tx = (slot.x * cos(a) + z * sin(a)) * k;
+            tx = (slot.x * swayC + w.hz * 7 * swayS) * k;
             ty = slot.y * k + sin(_time * .9 + w.tint * 40) * 1.2;
             ts = slot.size * k * (1 + w.hz * .12);
             ta = _soft(w, slot);
             w.depth = slot.tone;
           }
         case FieldShape.heart:
-          final (px, py, pz) = solid(w); // pz points towards the viewer
+          final px = turnedX(w), py = turnedY(w), pz = turnedZ(w);
           // Distance from the camera, 1 being the plane it looks at.
-          final zoom = exp(_zoom.v);
-          final dist = 1 - (pz - _pz.v) * .22 * zoom;
-          final persp = zoom / max(dist, .12) * (1 + .032 * _beat);
+          final dist = 1 - (pz - _pz.v) * .22 * zoomed;
+          final persp = zoomed / (dist < .12 ? .12 : dist) * (1 + .032 * _beat);
           tx = (px - _px.v) * radius * persp + sin(_time * .7 + w.tint * 40) * 3 * (1 - near);
           ty = (py - _py.v) * radius * persp;
-          ts = min(w.base * persp * sizeK, 260);
-          ta = w.shade * (.66 + pz * .55).clamp(.12, 1) * ((dist - .25) / .35).clamp(0, 1) * (1 - .64 * near);
+          ts = w.base * persp * sizeK;
+          if (ts > 260) ts = 260;
+          final lit = .66 + pz * .55;
+          ta = w.shade * (lit < .12 ? .12 : lit > 1 ? 1 : lit) * _unit((dist - .25) / .35) * (1 - .64 * near);
           if (identical(w, _hero)) ta = ta + (1 - ta) * near;
           w.depth = pz;
           rate = w.rate + (_flash > 0 ? 2.5 : 0) + 80 * lock * lock;
@@ -645,8 +758,27 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
       w.size += (ts - w.size) * e;
       w.alpha += (ta - w.alpha) * e;
     }
-    _order.sort((a, b) => a.depth.compareTo(b.depth));
+    _sort();
     _frame.value++;
+  }
+
+  /// Puts the words in paint order. From one frame to the next hardly any
+  /// change places, so moving those few beats sorting all.
+  void _sort() {
+    final order = _order;
+    var moves = 0;
+    for (var i = 1; i < order.length; i++) {
+      final w = order[i], depth = w.depth;
+      var j = i - 1;
+      if (order[j].depth <= depth) continue;
+      while (j >= 0 && order[j].depth > depth) {
+        order[j + 1] = order[j];
+        j--;
+      }
+      order[j + 1] = w;
+      moves += i - j;
+      if (moves > 20000) return order.sort((a, b) => a.depth.compareTo(b.depth)); // a new shape
+    }
   }
 
   void _tap(Offset p) {
@@ -688,7 +820,8 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        if (box.biggest != _size) {
+        // Not for the rounding errors of another pixel density.
+        if ((box.maxWidth - _size.width).abs() > .5 || (box.maxHeight - _size.height).abs() > .5) {
           _size = box.biggest;
           _center = null;
           _layoutText();
@@ -742,22 +875,10 @@ class _FieldPainter extends CustomPainter {
     final small = s._small, big = s._big;
     if (small == null || big == null) return;
     final c = s._center ?? s.widget.center.alongSize(size);
-    final dust = Paint();
-    for (var i = 0; i < 36; i++) {
-      final w = s._words[i];
-      final y = (w.sy * .5 + .5 - s._time * (.004 + w.tint * .008)) % 1;
-      dust.color = palette.pale.withValues(alpha: .12 + .3 * pow(sin(s._time * (.4 + w.tint) + i), 2));
-      canvas.drawCircle(Offset((w.sx * .5 + .5) * size.width, y * size.height), .6 + w.tint * .8, dust);
-    }
-    void words([bool Function(_Word)? which]) {
-      _draw(canvas, size, c, small, (px) => px <= 40, which);
-      _draw(canvas, size, c, big, (px) => px > 40, which);
-    }
-
     if (s.widget.shape == FieldShape.envelope && s._book != null && s._opening > .8) {
-      _paintBook(canvas, size, c, s._book!, words);
+      _paintBook(canvas, size, c, s._book!);
     } else {
-      words();
+      _drawWords(canvas, size, c);
     }
     // Leaves as quickly as it came.
     final flash = s.widget.shape == FieldShape.envelope ? s._flash : s._flash * s._flash * s._flash;
@@ -793,16 +914,16 @@ class _FieldPainter extends CustomPainter {
   }
 
   /// The book leaving the envelope, with the heart burning in it and snow all around.
-  void _paintBook(Canvas canvas, Size size, Offset c, Book book, void Function([bool Function(_Word)?]) words) {
+  void _paintBook(Canvas canvas, Size size, Offset c, Book book) {
     final t = s._opening, v = s._envelope, snow = Book.snow(t) * (1 - s._flash), whole = Offset.zero & size;
     book.paintSnow(canvas, size, t, s._fireAt, snow, front: false);
-    words((w) => w.inEnvelope != null);
+    _drawWords(canvas, size, c, inside: false);
     final gone = ((Book.fly(t) - .3) / .5).clamp(0.0, 1.0);
     if (gone < 1) {
       canvas.save();
       if (Book.falling(t) == 0) {
         // Still behind the edge of the pocket.
-        final y = c.dy + s._sink, half = v.width * .455;
+        final y = c.dy + s._sink, half = v.half;
         canvas.clipPath(Path()
           ..addPolygon([Offset(c.dx - half, 0), Offset(c.dx - half, y + v.top), Offset(c.dx, y + v.tip), Offset(c.dx + half, y + v.top), Offset(c.dx + half, 0)], true));
       }
@@ -814,43 +935,42 @@ class _FieldPainter extends CustomPainter {
     if (s._fireSize > 1) {
       Book.paintGlow(canvas, t, s._fireAt, s._fireSize);
       _drawFlames(canvas, t, s._fireAt, s._fireSize);
-      words((w) => w.inEnvelope == null);
+      _drawWords(canvas, size, c, inside: true);
     }
     book.paintSnow(canvas, size, t, s._fireAt, snow, front: true);
   }
 
   /// Words that rise off the heart like tongues of fire.
   void _drawFlames(Canvas canvas, double t, Offset at, double r) {
-    const n = 300;
-    final atlas = s._small!;
-    final tr = Float32List(n * 4), rc = Float32List(n * 4);
-    final cl = Int32List(n);
+    const n = _WordFieldState._flameCount;
+    final atlas = s._small!, batch = s._flames..length = 0;
+    final glow = Book.burn(t) * (1 - Book.fly(t));
+    if (glow <= 0) return;
     for (var i = 0; i < n; i++) {
       final w = s._words[i];
       final age = (t * (.5 + .5 * w.shade) + w.tint * 7) % 1.0;
       // They leave its whole outline, rise highest in the middle and close in on a tip.
-      final from = Book.outline(2 * pi * (i + .5) / n), high = 1 - from.dx.abs();
-      final sway = sin(t * 4.2 + w.tint * 40 + age * 5) * .12 * age;
-      final x = at.dx + r * (from.dx * (1.02 - .45 * age * age) + sway);
+      final from = _outline[i], high = 1 - from.dx.abs();
+      final wave = t * 4.2 + w.tint * 40 + age * 5;
+      final x = at.dx + r * (from.dx * (1.02 - .45 * age * age) + sin(wave) * .12 * age);
       final y = at.dy + r * (from.dy - age * (.55 + .95 * high * high) * (.6 + .6 * w.shade));
       final rect = atlas.rects[w.phrase], sc = r * .15 * (1 - .7 * age) / atlas.font;
-      final turn = -pi / 2 - from.dx * .45 * age + cos(t * 4.2 + w.tint * 40 + age * 5) * .22;
-      final co = cos(turn) * sc, si = sin(turn) * sc;
-      tr[i * 4] = co;
-      tr[i * 4 + 1] = si;
-      tr[i * 4 + 2] = x - co * rect.width / 2 + si * rect.height / 2;
-      tr[i * 4 + 3] = y - si * rect.width / 2 - co * rect.height / 2;
-      rc[i * 4] = rect.left;
-      rc[i * 4 + 1] = rect.top;
-      rc[i * 4 + 2] = rect.right;
-      rc[i * 4 + 3] = rect.bottom;
-      final alpha = Book.burn(t) * (1 - Book.fly(t)) * min(1, age * 3) * (1 - age);
-      cl[i] = Book.fire(.12 + age * .8).withValues(alpha: alpha.clamp(0, 1)).toARGB32();
+      final turn = -pi / 2 - from.dx * .45 * age + cos(wave) * .22;
+      final co = cos(turn) * sc, si = sin(turn) * sc, hw = rect.width / 2, hh = rect.height / 2;
+      final ink = _fire(.12 + age * .8);
+      batch.add(rect, co, si, x - co * hw + si * hh, y - si * hw - co * hh,
+          _argb(glow * (age < 1 / 3 ? age * 3 : 1) * (1 - age), ink.r, ink.g, ink.b));
     }
-    canvas.drawRawAtlas(atlas.image, tr, rc, cl, BlendMode.modulate, null, Paint()
+    batch.draw(canvas, atlas.image, Paint()
       ..filterQuality = FilterQuality.medium
       ..blendMode = BlendMode.plus);
   }
+
+  static final _outline = [
+    for (var i = 0; i < _WordFieldState._flameCount; i++) Book.outline(2 * pi * (i + .5) / _WordFieldState._flameCount),
+  ];
+  static final _fires = [for (var i = 0; i < 128; i++) _Ink(Book.fire(i / 127))];
+  static _Ink _fire(double k) => _fires[(_unit(k) * 127 + .5).toInt()];
 
   /// A darker, richer version of a colour, for the heartbeat.
   static Color _deep(Color c) {
@@ -858,65 +978,76 @@ class _FieldPainter extends CustomPainter {
     return h.withSaturation(1).withLightness(h.lightness * .7).toColor();
   }
 
-  void _draw(Canvas canvas, Size size, Offset c, _Atlas atlas, bool Function(double) pick, [bool Function(_Word)? which]) {
-    final n = s._words.length;
-    final tr = Float32List(n * 4), rc = Float32List(n * 4);
-    final cl = Int32List(n);
-    final flush = (s._beat * .32).clamp(0.0, .4);
-    final word = Color.lerp(palette.word, _deep(palette.word), flush)!;
-    final pale = Color.lerp(palette.pale, _deep(palette.pale), flush)!;
-    final bright = Color.lerp(palette.pale, Colors.white, .45)!;
-    final emblem = s.widget.shape == FieldShape.emblem;
-    final letter = <Part, Color>{
-      Part.stripe: Color.lerp(palette.word, palette.accent, .3)!,
-      Part.stripe2: Colors.white,
-      Part.flap: Color.lerp(palette.pale, Colors.white, .85)!,
-      Part.fold: Color.lerp(palette.pale, palette.word, .42)!,
-      Part.side: Color.lerp(palette.pale, palette.word, emblem ? .5 : .78)!,
-      Part.seal: palette.word,
-      Part.sealHeart: Colors.white,
-    };
-    var k = 0;
+  late final _bright = _Ink(Color.lerp(palette.pale, Colors.white, .45)!);
+
+  /// The colours of the envelope's pieces, by [Part].
+  late final _parts = [
+    for (final part in Part.values)
+      switch (part) {
+        Part.text => null,
+        Part.sealHeart => _Ink(Colors.white),
+        Part.flap => _Ink(Color.lerp(palette.pale, Colors.white, .85)!),
+        Part.side => _Ink(Color.lerp(palette.pale, palette.word, s.widget.shape == FieldShape.emblem ? .5 : .78)!),
+      },
+  ];
+
+  /// Draws the words over some dust. While the book is out, only those that
+  /// wait [inside] the envelope, or only the others.
+  void _drawWords(Canvas canvas, Size size, Offset c, {bool? inside}) {
+    final small = s._small!, big = s._big!, batch = s._batch..length = 0, bigBatch = s._bigBatch..length = 0;
+    if (inside != true) {
+      final pale = _Ink(palette.pale);
+      for (var i = 0; i < _WordFieldState._dust; i++) {
+        final w = s._words[i], twinkle = sin(s._time * (.4 + w.tint) + i), scale = (.6 + w.tint * .8) / 11;
+        final y = (w.sy * .5 + .5 - s._time * (.004 + w.tint * .008)) % 1;
+        batch.add(small.dot, scale, 0, (w.sx * .5 + .5) * size.width - 12 * scale, y * size.height - 12 * scale,
+            _argb((.12 + .3 * twinkle * twinkle) * s._dim, pale.r, pale.g, pale.b));
+      }
+    }
+    final dust = batch.length;
+
+    final beat = s._beat * .32, flush = beat < 0 ? 0.0 : beat > .4 ? .4 : beat;
+    final word = _Ink(Color.lerp(palette.word, _deep(palette.word), flush)!), pale = _Ink(Color.lerp(palette.pale, _deep(palette.pale), flush)!);
+    final bright = _bright, parts = _parts, hero = s._hero;
+    final emblem = s.widget.shape == FieldShape.emblem, envelope = s.widget.shape == FieldShape.envelope;
+    final textAmt = s._textAmt, envelopeAmt = s._envelopeAmt, flash = s._flash, time = s._time;
+    final mix = _Mix(), strength = (1 + flush * .4) * s._dim, width = size.width, height = size.height, cx = c.dx, cy = c.dy;
     for (final w in s._order) {
-      final fs = w.size;
-      if (w.alpha < .02 || identical(w, s._hero) || !pick(fs * dpr) || which != null && !which(w)) continue;
-      final r = atlas.rects[w.phrase];
-      final sc = fs / atlas.font;
-      final x = c.dx + w.x - r.width * sc / 2, y = c.dy + w.y - r.height * sc / 2;
-      if (x > size.width || y > size.height || x + r.width * sc < 0 || y + r.height * sc < 0) continue;
-      tr[k * 4] = sc;
-      tr[k * 4 + 2] = x;
-      tr[k * 4 + 3] = y;
-      rc[k * 4] = r.left;
-      rc[k * 4 + 1] = r.top;
-      rc[k * 4 + 2] = r.right;
-      rc[k * 4 + 3] = r.bottom;
-      var col = w.tint > .78 ? pale : Color.lerp(word, pale, w.tint * .45)!;
+      if (w.alpha < .02 || identical(w, hero)) continue;
+      if (inside != null && inside != (w.inEnvelope == null)) continue;
+      final large = w.size * dpr > 40, atlas = large ? big : small;
+      final rect = atlas.rects[w.phrase], sc = w.size / atlas.font, hw = rect.width * sc / 2, hh = rect.height * sc / 2;
+      final x = cx + w.x, y = cy + w.y;
+      if (x - hw > width || y - hh > height || x + hw < 0 || y + hh < 0) continue;
+      mix.start(pale);
+      if (w.tint <= .78) mix.add(word, 1 - w.tint * .45);
       // Several tones, as in the heart, so that single words can be told apart.
-      if (s._textAmt > .01) col = Color.lerp(col, bright, s._textAmt * (.5 + .5 * w.shade))!;
-      final burning = s.widget.shape != FieldShape.envelope ? s._flash : w.inEnvelope == null ? 1.0 : 0.0;
+      if (textAmt > .01) mix.add(bright, textAmt * (.68 + .32 * w.shade));
+      final burning = !envelope ? flash : w.inEnvelope == null ? 1.0 : 0.0;
       if (burning > 0) {
         // Red, to stand out from the yellow flames, and hottest at the top.
-        final heat = w.inFire == null ? .9 : .56 + w.inFire!.y / 420 + .07 * sin(s._time * 7 + w.tint * 40);
-        col = Color.lerp(col, Book.fire(heat), burning)!;
+        final row = w.inFire;
+        mix.add(_fire(row == null ? .9 : .56 + row.y / 420 + .07 * sin(time * 7 + w.tint * 40)), burning);
       }
-      final piece = letter[(emblem ? w.inEmblem : w.inEnvelope)?.part];
-      if (s._envelopeAmt > .01 && piece != null) col = Color.lerp(col, piece, s._envelopeAmt * (.75 + .25 * w.shade))!;
-      if (emblem && piece == null) col = Color.lerp(col, bright, .25 + .4 * w.shade)!;
-      cl[k] = col.withValues(alpha: (w.alpha * (1 + flush * .4)).clamp(0, 1)).toARGB32();
-      k++;
+      final slot = emblem ? w.inEmblem : w.inEnvelope, piece = slot == null ? null : parts[slot.part.index];
+      if (piece != null) {
+        if (envelopeAmt > .01) mix.add(piece, envelopeAmt * (.75 + .25 * w.shade));
+      } else if (emblem) {
+        mix.add(bright, .25 + .4 * w.shade);
+      }
+      (large ? bigBatch : batch).add(rect, sc, 0, x - hw, y - hh, _argb(w.alpha * strength, mix.r, mix.g, mix.b));
     }
-    if (k == 0) return;
-    void stamp(double alpha) => canvas.drawRawAtlas(
-        atlas.image, Float32List.sublistView(tr, 0, k * 4), Float32List.sublistView(rc, 0, k * 4), Int32List.sublistView(cl, 0, k),
-        BlendMode.modulate, null, Paint()
-          ..filterQuality = FilterQuality.medium
-          ..color = Colors.white.withValues(alpha: alpha));
-    stamp(1);
+    final paint = Paint()..filterQuality = FilterQuality.medium;
+    batch.draw(canvas, small.image, paint);
     // Tiny letters have hairlines that nearly vanish; printing them twice
     // makes them bolder.
-    final bold = max(s._textAmt, s._envelopeAmt).clamp(0.0, 1.0);
-    if (bold > .01) stamp(dpr >= 2 ? bold : bold * .7);
+    final bold = _unit(max(textAmt, envelopeAmt)) * (dpr >= 2 ? 1 : .7);
+    final again = Paint()
+      ..filterQuality = FilterQuality.medium
+      ..color = Colors.white.withValues(alpha: bold);
+    if (bold > .01) batch.draw(canvas, small.image, again, dust);
+    bigBatch.draw(canvas, big.image, paint);
+    if (bold > .01) bigBatch.draw(canvas, big.image, again);
   }
 
   @override

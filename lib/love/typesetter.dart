@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 /// Which piece of the envelope a word belongs to.
-enum Part { text, stripe, stripe2, side, fold, flap, seal, sealHeart }
+enum Part { text, side, flap, sealHeart }
 
 /// One word set in place: its phrase, centre and size.
 class Slot {
@@ -61,9 +61,12 @@ class Typesetter {
   /// Strews words over a shape, in no rows at all: large ones first, then ever
   /// smaller ones into what is left. At least the part [within] of each lies
   /// inside, so the outline comes from where words crowd and not from an edge.
+  ///
+  /// With [fine], words half as large then go into the thin parts, where no
+  /// other fits.
   List<Slot> strew(Rect area, double size, bool Function(double x, double y) inside,
-      {Part part = Part.text, double within = .62, double crowd = .3}) {
-    final cell = max(1.0, size * .16);
+      {Part part = Part.text, double within = .62, double crowd = .3, bool fine = false}) {
+    final cell = max(1.0, size * (fine ? .1 : .16));
     final w = (area.width / cell).ceil(), h = (area.height / cell).ceil();
     // The shape as a summed table, to look up at once how much of a word is in it.
     final sum = Int32List((w + 1) * (h + 1)), cells = <int>[];
@@ -79,19 +82,20 @@ class Typesetter {
     final out = <Slot>[], taken = Uint8List(w * h);
     if (cells.isEmpty) return out;
     double r(double a, double b) => a + (b - a) * _rnd.nextDouble();
-    final tries = cells.length * 3;
-    for (var n = 0; n < tries; n++) {
+    final tries = cells.length * (fine ? 2 : 3);
+    for (var n = 0; n < (fine ? tries * 2 : tries); n++) {
+      final small = n >= tries, need = small ? within * .85 : within;
       final at = cells[_rnd.nextInt(cells.length)];
       if (taken[at] > 0) continue;
-      final k = n / tries, p = _all[_rnd.nextInt(_all.length)], upright = tall.contains(p);
-      final s = size * (1.45 - .75 * sqrt(k)) * r(.9, 1.1) * (upright ? .8 : 1);
+      final k = n % tries / tries, p = _all[_rnd.nextInt(_all.length)], upright = tall.contains(p);
+      final s = size * (small ? .66 - .2 * k : 1.45 - .75 * sqrt(k)) * r(.9, 1.1) * (upright ? .8 : 1);
       final long = (widths[p]! - .3) * s / cell, high = (upright ? .95 : lead) * s / cell;
       final x = at % w + r(-.3, .3) * long, y = at ~/ w + r(-.3, .3) * high;
       final l = (x - long / 2).round(), t = (y - high / 2).round(), rr = (x + long / 2).round(), b = (y + high / 2).round();
       final size2 = max(1, (rr - l) * (b - t));
       final cl = l.clamp(0, w), ct = t.clamp(0, h), cr = rr.clamp(0, w), cb = b.clamp(0, h);
       final within2 = (sum[cb * (w + 1) + cr] - sum[ct * (w + 1) + cr] - sum[cb * (w + 1) + cl] + sum[ct * (w + 1) + cl]) / size2;
-      if (within2 < within) continue;
+      if (within2 < need) continue;
       var busy = 0;
       for (var j = ct; j < cb; j++) {
         for (var i = cl; i < cr; i++) {
@@ -102,7 +106,7 @@ class Typesetter {
       for (var j = ct; j < cb; j++) {
         taken.fillRange(j * w + cl, j * w + cr, 1);
       }
-      out.add(Slot(p, area.left + x * cell, area.top + y * cell, s, part, tone: ((within2 - within) / (1 - within)).clamp(0, 1)));
+      out.add(Slot(p, area.left + x * cell, area.top + y * cell, s, part, tone: small ? .7 : ((within2 - within) / (1 - within)).clamp(0, 1)));
     }
     return out;
   }
@@ -160,49 +164,32 @@ class Envelope {
 
   final double width;
   double get height => width * .64;
-  double get _band => width * .055;
-  double get _half => width / 2 - _band;
+  double get half => width / 2;
 
   /// The hinge of the flap, its tip, and the seal upon it.
-  double get top => -height / 2 + _band;
-  double get tip => height * .07;
-  double get sealY => tip - height * .02;
-  double get sealRadius => width * .168;
-
-  /// Height of the pocket's edge at [x]: anything lower is inside the envelope.
-  double pocketEdge(double x) => x.abs() > _half ? -height / 2 : top + (tip - top) * (1 - x.abs() / _half);
+  double get top => -height / 2;
+  double get tip => height * .13;
+  double get sealY => tip - height * .05;
+  double get sealRadius => width * .15;
 
   bool _heart(double x, double y, double size) => inFlatHeart(x / size * 100, (y - sealY) / size * 100 - 4);
 
-  List<Slot> typeset(Typesetter t, double size, {double within = .62, double crowd = .3}) {
-    final area = Rect.fromCenter(center: Offset.zero, width: width, height: height);
-    final gap = size * 1.25; // the blank lines that separate the pieces
-    final bottom = height / 2 - _band;
-    double flapHalf(double y) => _half * (1 - (y - top) / (tip - top));
-    double foldHalf(double y) => _half * (y - tip) / (bottom - tip);
-    bool sealed(double x, double y) => x * x + (y - sealY) * (y - sealY) < pow(sealRadius + gap, 2);
-    bool inner(double x, double y) => x.abs() < _half - gap && y > top + gap * .6 && y < bottom - gap * .4;
-    // Set apart from what lies under the seal, so that its outline stays crisp.
+  /// Few words overlap and the pieces are wide apart, or one could not make out
+  /// what it is.
+  List<Slot> typeset(Typesetter t, double size) {
+    final area = Rect.fromCenter(center: Offset.zero, width: width, height: height), gap = width * .019;
+    // Height of the flap's edge.
+    double edge(double x) => tip - (tip - top) * x.abs() / half;
     List<Slot> piece(Part part, bool Function(double x, double y) inside) => [
-          ...t.strew(area, size, (x, y) => inner(x, y) && inside(x, y) && !sealed(x, y), part: part, within: within, crowd: crowd),
-          for (final s in t.strew(area, size, (x, y) => inner(x, y) && inside(x, y) && sealed(x, y), part: part, within: within, crowd: crowd))
+          ...t.strew(area, size, (x, y) => inside(x, y) && !_heart(x, y, sealRadius * 1.3), part: part, within: .74, crowd: .04),
+          // Under the heart, to be seen once it breaks.
+          for (final s in t.strew(area, size, (x, y) => inside(x, y) && _heart(x, y, sealRadius * 1.3), part: part, within: .74, crowd: .04))
             Slot(s.phrase, s.x, s.y, s.size, part, covered: true, tone: s.tone),
         ];
-    final heart = sealRadius * .64;
-    final stripe = width * .07;
-    // The heart is what one is asked to press, so it has to be plain to see.
-    final fine = size * .76, strict = max(within, .76);
     return [
-      for (final s in t.strew(
-          area, size * .92, (x, y) => x.abs() <= width / 2 && y.abs() <= height / 2 && (x.abs() > _half || y < top || y > bottom),
-          part: Part.stripe, within: within, crowd: crowd))
-        ((s.x + s.y) / stripe).floor().isEven ? s : Slot(s.phrase, s.x, s.y, s.size, Part.stripe2, tone: s.tone),
-      ...piece(Part.flap, (x, y) => y < tip && x.abs() < flapHalf(y) - gap),
-      ...piece(Part.fold, (x, y) => y > tip && x.abs() < foldHalf(y) - gap),
-      ...piece(Part.side, (x, y) => x.abs() > flapHalf(y) + gap && x.abs() > foldHalf(y) + gap),
-      ...t.strew(area, fine,
-          (x, y) => x * x + (y - sealY) * (y - sealY) < sealRadius * sealRadius && !_heart(x, y, heart * 1.28), part: Part.seal, within: within, crowd: crowd),
-      ...t.strew(area, fine, (x, y) => _heart(x, y, heart), part: Part.sealHeart, within: strict, crowd: crowd),
+      ...piece(Part.flap, (x, y) => y < edge(x) - gap),
+      ...piece(Part.side, (x, y) => y > edge(x) + gap),
+      ...t.strew(area, size * .78, (x, y) => _heart(x, y, sealRadius), part: Part.sealHeart, within: .78, crowd: .1, fine: true),
     ];
   }
 }

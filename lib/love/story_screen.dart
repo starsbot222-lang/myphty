@@ -122,25 +122,22 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
         // Dark behind words that have to be made out by themselves.
         calm: _step == _Step.cover || _step == _Step.name || _step == _Step.days,
         child: Stack(fit: StackFit.expand, children: [
-          AnimatedOpacity(
-            duration: const Duration(milliseconds: 900),
-            opacity: _step == _Step.letter ? .14 : 1,
-            child: WordField(
-              palette: p,
-              name: g.name,
-              text: _step == _Step.days ? '${daysBetween(g.since!, DateTime.now())}' : g.name,
-              shape: _shape,
-              center: Alignment(0, tight ? -.3 : _step == _Step.question ? -.38 : -.16),
-              scale: tight ? .75 : 1.05,
-              onFocus: _step == _Step.heart || _step == _Step.finale ? _look : null,
-              onMiss: _step == _Step.heart ? _skipFrom : null,
-              sealLabel: s.open,
-              onSeal: () {
-                if (_sound) startSong(); // inside a tap, so browsers allow audio
-                setState(() => _unsealed = true);
-              },
-              onOpened: () => _go(_Step.heart),
-            ),
+          WordField(
+            palette: p,
+            name: g.name,
+            text: _step == _Step.days ? '${daysBetween(g.since!, DateTime.now())}' : g.name,
+            shape: _shape,
+            dim: _step == _Step.letter ? .14 : 1,
+            center: Alignment(0, tight ? -.3 : _step == _Step.question ? -.38 : -.16),
+            scale: tight ? .75 : 1.05,
+            onFocus: _step == _Step.heart || _step == _Step.finale ? _look : null,
+            onMiss: _step == _Step.heart ? _skipFrom : null,
+            sealLabel: s.open,
+            onSeal: () {
+              if (_sound) startSong(); // inside a tap, so browsers allow audio
+              setState(() => _unsealed = true);
+            },
+            onOpened: () => _go(_Step.heart),
           ),
           SafeArea(
             child: AnimatedSwitcher(
@@ -189,23 +186,23 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
       );
 
   /// Cycles through [tour] over the length of the scene.
-  Widget _phraseTour(List<int> tour, double size) => AnimatedBuilder(
+  Widget _phraseTour(List<int> tour, double size) => _Changes(
         animation: _progress,
-        builder: (_, _) {
+        read: () {
           // Nothing until the heart has gathered.
           final length = _progress.duration!.inMilliseconds, wait = gatherTime.inMilliseconds - 150;
           final at = (_progress.value * length - wait) / (length - wait);
-          final i = at < 0 ? null : tour[min((at * tour.length).floor(), tour.length - 1)];
-          return AnimatedSwitcher(
-            duration: const Duration(milliseconds: 500),
-            // One fades out before the next fades in, or they would blur together.
-            switchInCurve: const Interval(.5, 1),
-            switchOutCurve: const Interval(.5, 1),
-            transitionBuilder: (child, a) =>
-                FadeTransition(opacity: a, child: ScaleTransition(scale: Tween(begin: .85, end: 1.0).animate(a), child: child)),
-            child: i == null ? null : KeyedSubtree(key: ValueKey(i), child: _caption(i, size)),
-          );
+          return at < 0 ? -1 : tour[min((at * tour.length).floor(), tour.length - 1)];
         },
+        builder: (i) => AnimatedSwitcher(
+          duration: const Duration(milliseconds: 500),
+          // One fades out before the next fades in, or they would blur together.
+          switchInCurve: const Interval(.5, 1),
+          switchOutCurve: const Interval(.5, 1),
+          transitionBuilder: (child, a) =>
+              FadeTransition(opacity: a, child: ScaleTransition(scale: Tween(begin: .85, end: 1.0).animate(a), child: child)),
+          child: i < 0 ? null : KeyedSubtree(key: ValueKey(i), child: _caption(i, size)),
+        ),
       );
 
   Widget _bottom(List<Widget> children) => Align(
@@ -360,6 +357,40 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
   }
 }
 
+/// Rebuilds only when [read] gives something new, not on every tick.
+class _Changes extends StatefulWidget {
+  const _Changes({required this.animation, required this.read, required this.builder});
+  final Animation<double> animation;
+  final int Function() read;
+  final Widget Function(int) builder;
+  @override
+  State<_Changes> createState() => _ChangesState();
+}
+
+class _ChangesState extends State<_Changes> {
+  late int _now = widget.read();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.animation.addListener(_look);
+  }
+
+  @override
+  void dispose() {
+    widget.animation.removeListener(_look);
+    super.dispose();
+  }
+
+  void _look() {
+    final now = widget.read();
+    if (now != _now) setState(() => _now = now);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_now);
+}
+
 /// Corner button; the ring around the arrow shows when the story moves on by itself.
 class _NextButton extends StatelessWidget {
   const _NextButton(this.label, {required this.palette, required this.progress, required this.onTap});
@@ -401,10 +432,12 @@ class _NextButton extends StatelessWidget {
                         child: const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 22),
                       ),
                     ),
-                    AnimatedBuilder(
-                      animation: progress,
-                      builder: (_, _) => CircularProgressIndicator(
-                          value: progress.value, strokeWidth: 2.5, color: palette.pale, backgroundColor: palette.pale.withValues(alpha: .18)),
+                    RepaintBoundary(
+                      child: AnimatedBuilder(
+                        animation: progress,
+                        builder: (_, _) => CircularProgressIndicator(
+                            value: progress.value, strokeWidth: 2.5, color: palette.pale, backgroundColor: palette.pale.withValues(alpha: .18)),
+                      ),
                     ),
                   ]),
                 ),
@@ -457,7 +490,7 @@ class _TogetherState extends State<_Together> {
 }
 
 /// Reveals text letter by letter without shifting the layout.
-class _Typed extends StatelessWidget {
+class _Typed extends StatefulWidget {
   const _Typed(this.text, {required this.style});
   final String text;
   final TextStyle style;
@@ -465,21 +498,34 @@ class _Typed extends StatelessWidget {
   static Duration duration(String text) => Duration(milliseconds: 600 + text.characters.length * 32);
 
   @override
-  Widget build(BuildContext context) {
-    final chars = text.characters;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: chars.length.toDouble()),
-      duration: duration(text),
-      builder: (_, v, _) => Text.rich(
-        TextSpan(children: [
-          TextSpan(text: chars.take(v.floor()).toString()),
-          TextSpan(text: chars.skip(v.floor()).toString(), style: const TextStyle(color: Colors.transparent)),
-        ]),
-        textAlign: TextAlign.center,
-        style: style,
-      ),
-    );
+  State<_Typed> createState() => _TypedState();
+}
+
+class _TypedState extends State<_Typed> with SingleTickerProviderStateMixin {
+  late final _chars = widget.text.characters.toList();
+  late final _typing = AnimationController(vsync: this, duration: _Typed.duration(widget.text))..forward();
+
+  @override
+  void dispose() {
+    _typing.dispose();
+    super.dispose();
   }
+
+  @override
+  Widget build(BuildContext context) => _Changes(
+        animation: _typing,
+        read: () => (_typing.value * _chars.length).floor(),
+        builder: (n) => RepaintBoundary(
+          child: Text.rich(
+            TextSpan(children: [
+              TextSpan(text: _chars.take(n).join()),
+              TextSpan(text: _chars.skip(n).join(), style: const TextStyle(color: Colors.transparent)),
+            ]),
+            textAlign: TextAlign.center,
+            style: widget.style,
+          ),
+        ),
+      );
 }
 
 /// "Yes" grows, "No" runs away and can never be pressed.
