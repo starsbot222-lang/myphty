@@ -11,6 +11,7 @@ import 'package:sayt/love/phrases.dart';
 import 'package:sayt/love/server.dart';
 import 'package:sayt/love/story_screen.dart';
 import 'package:sayt/love/typesetter.dart';
+import 'package:sayt/love/word_field.dart';
 import 'package:sayt/main.dart';
 
 void main() {
@@ -307,10 +308,10 @@ void main() {
     expect(asked, ['GET api/greetings/abc', 'POST api/greetings/abc/yes {}']); // the sender is told
     expect(find.text('Qayta ko‘rish'), findsOneWidget);
     expect(find.text('O‘zim ham yarataman'), findsNothing);
-    await t.tapAt(const Offset(195, 330)); // fly to a word in the heart
-    await run(t, 1500);
-    expect(find.text('Qaytish uchun yana bosing'), findsOneWidget);
-    await t.tapAt(const Offset(195, 330)); // and back
+    // The screen has closed: the words are gone, and there is nothing to tap but the button.
+    expect(find.text('Men seni sevaman'), findsOneWidget);
+    expect(find.byType(WordField), findsNothing);
+    await t.tapAt(const Offset(195, 200));
     await run(t, 1500);
     expect(find.text('Qaytish uchun yana bosing'), findsNothing);
     await t.tap(find.text('Qayta ko‘rish'));

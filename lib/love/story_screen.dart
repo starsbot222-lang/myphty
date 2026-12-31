@@ -5,12 +5,13 @@ import 'package:flutter/material.dart';
 
 import 'greeting.dart';
 import 'phrases.dart';
+import 'rose.dart';
 import 'strings.dart';
 import 'ui.dart';
 import 'web_bridge.dart';
 import 'word_field.dart';
 
-enum _Step { cover, heart, name, days, letter, question, finale }
+enum _Step { cover, heart, name, days, letter, question, rose, finale }
 
 /// What the recipient sees: a story that plays itself, scene by scene.
 class StoryScreen extends StatefulWidget {
@@ -46,6 +47,10 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
   var _sound = true;
   var _unsealed = false;
 
+  /// Whether the words have made way for the rose.
+  var _dark = false;
+  Timer? _darken;
+
   @override
   void initState() {
     super.initState();
@@ -60,6 +65,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
   @override
   void dispose() {
     _progress.dispose();
+    _darken?.cancel();
     playSong(false);
     super.dispose();
   }
@@ -69,8 +75,14 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
       _step = step;
       _unsealed = false;
       _picked = null;
+      _dark = step == _Step.finale;
     });
     _progress.stop();
+    _darken?.cancel();
+    if (step == _Step.rose) _darken = Timer(const Duration(milliseconds: 1400), () => setState(() => _dark = true));
+    // While the letter types itself out, or else in the last scene, nobody sees
+    // the picture halt for a moment.
+    if (step == _Step.letter || step == _scenes.last) prepareRose(g.palette, g.name);
     if (step == _Step.cover) playSong(false);
     if (!_scenes.contains(step)) return;
     _progress.duration = switch (step) {
@@ -86,7 +98,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
 
   void _next() {
     final i = _scenes.indexOf(_step) + 1;
-    _go(i < _scenes.length ? _scenes[i] : _Step.finale);
+    _go(i < _scenes.length ? _scenes[i] : _Step.rose);
   }
 
   /// Reading a word pauses the story.
@@ -104,7 +116,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
 
   FieldShape get _shape => switch (_step) {
         _Step.cover => FieldShape.envelope,
-        _Step.letter => FieldShape.flight,
+        _Step.letter || _Step.rose || _Step.finale => FieldShape.flight,
         _Step.name || _Step.days => FieldShape.text,
         _ => FieldShape.heart,
       };
@@ -114,7 +126,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
     final p = g.palette;
     // On wide screens the heart is limited by height and has to leave room for the text below.
     final size = MediaQuery.sizeOf(context);
-    final tight = size.width * .40 > size.height * .30 && (_step == _Step.question || _step == _Step.finale);
+    final tight = size.width * .40 > size.height * .30 && _step == _Step.question;
     return Scaffold(
       backgroundColor: p.dark,
       body: LoveBackground(
@@ -122,23 +134,37 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
         // Dark behind words that have to be made out by themselves.
         calm: _step == _Step.cover || _step == _Step.name || _step == _Step.days,
         child: Stack(fit: StackFit.expand, children: [
-          WordField(
-            palette: p,
-            name: g.name,
-            text: _step == _Step.days ? '${daysBetween(g.since!, DateTime.now())}' : g.name,
-            shape: _shape,
-            dim: _step == _Step.letter ? .14 : 1,
-            center: Alignment(0, tight ? -.3 : _step == _Step.question ? -.38 : -.16),
-            scale: tight ? .75 : 1.05,
-            onFocus: _step == _Step.heart || _step == _Step.finale ? _look : null,
-            onMiss: _step == _Step.heart ? _skipFrom : null,
-            sealLabel: s.open,
-            onSeal: () {
-              if (_sound) startSong(); // inside a tap, so browsers allow audio
-              setState(() => _unsealed = true);
-            },
-            onOpened: () => _go(_Step.heart),
+          Offstage(
+            offstage: _dark,
+            child: TickerMode(
+              enabled: !_dark,
+              child: WordField(
+                palette: p,
+                name: g.name,
+                text: _step == _Step.days ? '${daysBetween(g.since!, DateTime.now())}' : g.name,
+                shape: _shape,
+                dim: _step == _Step.letter ? .14 : 1,
+                center: Alignment(0, tight ? -.3 : _step == _Step.question ? -.38 : -.16),
+                scale: tight ? .75 : 1.05,
+                onFocus: _step == _Step.heart ? _look : null,
+                onMiss: _step == _Step.heart ? _skipFrom : null,
+                sealLabel: s.open,
+                onSeal: () {
+                  if (_sound) startSong(); // inside a tap, so browsers allow audio
+                  setState(() => _unsealed = true);
+                },
+                onOpened: () => _go(_Step.heart),
+              ),
+            ),
           ),
+          IgnorePointer(
+            child: AnimatedOpacity(
+              duration: const Duration(milliseconds: 700),
+              opacity: _dark ? 1 : 0,
+              child: const ColoredBox(color: Colors.black),
+            ),
+          ),
+          if (_step == _Step.rose) Rose(onDone: () => _go(_Step.finale)),
           SafeArea(
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 600),
@@ -327,31 +353,18 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
           widget.onYes?.call();
           _next();
         });
+      case _Step.rose:
+        return const SizedBox();
       case _Step.finale:
-        // The empty area lets taps through to the words behind it.
-        return Stack(children: [
-          IgnorePointer(child: _hint(small)),
-          _bottom([
-            IgnorePointer(
-              child: SizedBox(
-                height: 104,
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 250),
-                  child: _picked == null ? _caption(s.ru ? 1 : 0, 38) : _language(),
-                ),
-              ),
+        // The screen has closed; this is written on the dark that is left.
+        return Stack(fit: StackFit.expand, children: [
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: FittedBox(fit: BoxFit.scaleDown, child: Text(s.finale, style: serifStyle(46, weight: 600))),
             ),
-            IgnorePointer(
-              ignoring: _picked != null,
-              child: AnimatedOpacity(
-                duration: const Duration(milliseconds: 400),
-                opacity: _picked == null ? 1 : 0,
-                child: Column(children: [
-                  LoveButton(s.again, palette: p, outlined: true, onTap: () => _go(_Step.cover)),
-                ]),
-              ),
-            ),
-          ]),
+          ),
+          _bottom([LoveButton(s.again, palette: p, outlined: true, onTap: () => _go(_Step.cover))]),
         ]);
     }
   }
