@@ -3,9 +3,9 @@
     "short_name": "Morphy",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0E0E16",
-    "theme_color": "#0E0E16",
-    "description": "Animated greeting cards with particles, morphing and 3D.",
+    "background_color": "#1E000F",
+    "theme_color": "#1E000F",
+    "description": "Sevgingizni 40 tilda izhor qiling.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

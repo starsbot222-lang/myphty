@@ -1,0 +1,311 @@
+"""Runs the real server against a stand-in for Telegram.
+
+    pip install -r requirements.txt pytest pytest-asyncio pgserver
+    pytest server/tests
+
+Without pgserver only SQLite is tested, not Postgres.
+"""
+import hashlib
+import hmac
+import json
+import sys
+import time
+from pathlib import Path
+from urllib.parse import urlencode
+
+import pytest
+import pytest_asyncio
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import main  # noqa: E402
+from db import clean_url  # noqa: E402
+from telegram import check_init_data  # noqa: E402
+
+try:
+    import pgserver
+except ImportError:
+    pgserver = None
+
+TOKEN, ADMIN, URL = "123:abc", 1, "https://morphy.example"
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 50
+GREETING = {"name": "Madina <3", "letter": "Salom", "question": "Meni sevasanmi?", "theme": "tun", "lang": "uz", "since": "2025-01-01"}
+
+
+def init_data(user_id, token=TOKEN, age=0, **more):
+    fields = {"auth_date": str(int(time.time()) - age), "query_id": "q", "signature": "s", "user": json.dumps({"id": user_id, "first_name": "Ali", **more})}
+    text = "\n".join(f"{k}={v}" for k, v in sorted(fields.items()))
+    secret = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
+    return urlencode({**fields, "hash": hmac.new(secret, text.encode(), hashlib.sha256).hexdigest()})
+
+
+class World:
+    """The server, a stand-in for Telegram, and people using them."""
+
+    def __init__(self):
+        self.calls, self.failing = [], set()
+
+    async def telegram(self, request):
+        method = request.match_info["method"]
+        if request.content_type == "application/json":
+            params = await request.json()
+        else:
+            params = {}
+            async for part in await request.multipart():
+                raw = await part.read()
+                params[part.name] = raw if part.filename else raw.decode()
+            params["chat_id"], params["reply_markup"] = int(params["chat_id"]), json.loads(params["reply_markup"])
+        self.calls.append((method, params))
+        if method in self.failing or (method, params.get("chat_id")) in self.failing:
+            return web.json_response({"ok": False, "description": "Forbidden"}, status=403)
+        return web.json_response({"ok": True, "result": {"getMe": {"username": "morphy_bot"}, "getChat": {"first_name": "Vali"}}.get(method, True)})
+
+    def sent(self, chat, method="sendMessage"):
+        return [p for m, p in self.calls if m == method and p["chat_id"] == chat]
+
+    async def api(self, method, path, user=None, status=200, **kwargs):
+        headers = {"Authorization": "tma " + (user if isinstance(user, str) else init_data(user))} if user else {}
+        async with self.client.request(method, "/api/" + path, headers=headers, **kwargs) as r:
+            body = await r.json()
+            assert r.status == status, body
+            return body
+
+    async def update(self, status=200, secret=None, **update):
+        headers = {"X-Telegram-Bot-Api-Secret-Token": secret or main.webhook_secret(TOKEN)}
+        async with self.client.post("/telegram", json={"update_id": 1, **update}, headers=headers) as r:
+            assert r.status == status
+
+    async def write(self, user, text=None, **message):
+        await self.update(message={"message_id": 5, "chat": {"id": user, "type": "private"}, "from": {"id": user, "first_name": "Ali"},
+                                   **({"text": text} if text else {}), **message})
+
+    async def press(self, user, data, caption="Chek\n\nPul tushgan bo‘lsa"):
+        await self.update(callback_query={"id": "c", "from": {"id": user}, "data": data,
+                                          "message": {"message_id": 9, "chat": {"id": user}, "caption": caption}})
+
+    async def open_shop(self, price="15 000 so‘m"):
+        for button, answer in ("ask:price", price), ("ask:card", "8600 1234 5678 9012  Aliyev  Vali"):
+            await self.press(ADMIN, button)
+            await self.write(ADMIN, answer)
+
+
+@pytest.fixture(scope="session")
+def postgres(tmp_path_factory):
+    if not pgserver:
+        pytest.skip("pgserver is not installed")
+    server = pgserver.get_server(tmp_path_factory.mktemp("pg"))
+    yield server.get_uri()
+    server.cleanup()
+
+
+@pytest_asyncio.fixture(params=["sqlite", "postgres"])
+async def world(request, tmp_path):
+    w, url = World(), ""
+    if request.param == "postgres":
+        url = request.getfixturevalue("postgres")
+        import asyncpg
+        c = await asyncpg.connect(url)
+        await c.execute("DROP TABLE IF EXISTS settings, free_users, orders")
+        await c.close()
+        url += ("&" if "?" in url else "?") + "channel_binding=prefer"  # as in the strings Neon hands out
+    fake = web.Application(client_max_size=30_000_000)
+    fake.router.add_post("/bot" + TOKEN + "/{method}", w.telegram)
+    async with TestServer(fake) as telegram:
+        app = await main.create_app(TOKEN, ADMIN, URL + "/", url, str(telegram.make_url("")).rstrip("/"), str(tmp_path / "db"))
+        async with TestClient(TestServer(app)) as w.client:
+            yield w
+
+
+async def test_introduces_itself_to_telegram(world):
+    calls = dict(world.calls)
+    assert calls["setWebhook"]["url"] == URL + "/telegram"
+    assert calls["setChatMenuButton"]["menu_button"]["web_app"]["url"] == URL + "/"
+    await world.write(7, "/start")
+    assert world.sent(7)[0]["reply_markup"]["inline_keyboard"][0][0]["web_app"]["url"] == URL + "/"
+    assert not world.sent(ADMIN)
+    await world.write(7, "/id")
+    assert "<code>7</code>" in world.sent(7)[1]["text"]
+
+
+async def test_paid_link_from_app_to_answer(world):
+    await world.open_shop()
+    me = await world.api("GET", "me", 7)
+    assert me == {"free": False, "price": 15000, "order": None}
+    order = await world.api("POST", "orders", 7, json=GREETING)
+    assert (order["status"], order["price"], order["card"], order["holder"], order["link"]) == (
+        "unpaid", 15000, "8600 1234 5678 9012", "Aliyev Vali", "")
+    assert "15 000 so‘m" in world.sent(7)[0]["text"] and "Madina &lt;3" in world.sent(7)[0]["text"]
+
+    # Changing the greeting before paying does not make a second order, or a second bill.
+    again = await world.api("POST", "orders", 7, json={**GREETING, "letter": "Yangi"})
+    assert again["id"] == order["id"] and len(world.sent(7)) == 1
+
+    path = f"orders/{order['id']}"
+    review = await world.api("POST", path + "/receipt", 7, data=PNG)
+    assert review["status"] == "review" and review["link"] == ""
+    [check] = world.sent(ADMIN, "sendPhoto")
+    assert check["photo"] == PNG and "15 000" in check["caption"] and "<code>7</code>" in check["caption"]
+    yes, no = check["reply_markup"]["inline_keyboard"][0]
+    assert (yes["callback_data"], no["callback_data"]) == (f"ok:{order['id']}", f"no:{order['id']}")
+
+    # Only the admin can approve, and only once.
+    await world.press(7, yes["callback_data"])
+    assert (await world.api("GET", path, 7))["status"] == "review"
+    await world.press(ADMIN, yes["callback_data"])
+    done = await world.api("GET", path, 7)
+    assert done["status"] == "done" and done["link"].startswith(URL + "/?g=")
+    assert done["link"] in world.sent(7)[-1]["text"]
+    assert world.sent(ADMIN, "editMessageCaption")[0]["caption"] == "Chek\n\n✅ Tasdiqlandi"
+    before = len(world.sent(7))
+    await world.press(ADMIN, no["callback_data"])
+    assert (await world.api("GET", path, 7))["link"] == done["link"] and len(world.sent(7)) == before
+    assert (await world.api("GET", "me", 7))["order"]["link"] == done["link"]
+
+    # The recipient has no Telegram data at all.
+    token = done["link"].split("=")[1]
+    assert await world.api("GET", "greetings/" + token) == {**GREETING, "letter": "Yangi"}
+    for _ in range(8):
+        await world.api("POST", f"greetings/{token}/yes")
+    answers = [m["text"] for m in world.sent(7)[before:]]
+    assert len(answers) == 5 and "Meni sevasanmi?" in answers[0] and "Madina &lt;3" in answers[0]
+
+
+async def test_receipt_in_the_chat_and_rejection(world):
+    await world.open_shop()
+    photo = {"photo": [{"file_id": "small"}, {"file_id": "large"}]}
+    await world.write(7, **photo)
+    assert "Avval ilovada" in world.sent(7)[-1]["text"]
+    order = await world.api("POST", "orders", 7, json={**GREETING, "lang": "ru"})
+    await world.write(7, **photo)
+    assert world.sent(ADMIN, "sendPhoto")[0]["photo"] == "large"
+    await world.write(7, **photo)
+    assert len(world.sent(ADMIN, "sendPhoto")) == 1 and "tekshirilmoqda" in world.sent(7)[-1]["text"]
+    await world.press(ADMIN, f"no:{order['id']}")
+    assert "не подтверждён" in world.sent(7)[-1]["text"]
+    assert (await world.api("GET", f"orders/{order['id']}", 7))["status"] == "rejected"
+    await world.write(7, document={"file_id": "pdf"})
+    assert world.sent(ADMIN, "sendDocument")[0]["document"] == "pdf"
+    await world.press(ADMIN, f"ok:{order['id']}")
+    assert "?g=" in world.sent(7)[-1]["text"]
+
+
+async def test_free_for_life(world):
+    await world.open_shop()
+    await world.press(ADMIN, "ask:free")
+    await world.write(ADMIN, "vali")
+    assert "faqat raqam" in world.sent(ADMIN)[-1]["text"]
+    await world.write(ADMIN, "777777")
+    assert "bepul" in world.sent(777777)[0]["text"]
+    for user in 777777, ADMIN:
+        assert (await world.api("GET", "me", user))["free"]
+        first, second = [await world.api("POST", "orders", user, json=GREETING) for _ in range(2)]
+        assert first["status"] == second["status"] == "done" and first["link"] != second["link"]
+    await world.press(ADMIN, "list")
+    [[button]] = world.sent(ADMIN)[-1]["reply_markup"]["inline_keyboard"]
+    assert button["text"] == "❌ 777777 Vali"
+    await world.press(ADMIN, button["callback_data"])
+    assert (await world.api("POST", "orders", 777777, json=GREETING))["status"] == "unpaid"
+
+
+async def test_admin_settings(world):
+    order = await world.api("POST", "orders", 7, json=GREETING, status=409)
+    assert order == {"error": "not_ready"} and "kiritilmagan" in world.sent(ADMIN)[-1]["text"]
+    await world.open_shop()
+    panel = world.sent(ADMIN)[-1]["text"]
+    assert "15 000 so‘m" in panel and "8600 1234 5678 9012" in panel and "Aliyev Vali" in panel
+    # A wrong answer changes nothing and may be corrected.
+    await world.press(ADMIN, "ask:card")
+    await world.write(ADMIN, "8600 1234 Vali")
+    await world.write(ADMIN, "9860123456789012 Karimova")
+    assert (await world.api("POST", "orders", 7, json=GREETING))["card"] == "9860 1234 5678 9012"
+    # Nobody else gets at them.
+    await world.press(7, "ask:price")
+    await world.write(7, "/admin")
+    await world.write(7, "1")
+    assert (await world.api("GET", "me", 7))["price"] == 15000
+    # A new price means a new bill; zero means free for all.
+    await world.press(ADMIN, "ask:price")
+    await world.write(ADMIN, "20000")
+    assert (await world.api("POST", "orders", 7, json=GREETING))["price"] == 20000
+    assert "20 000" in world.sent(7)[-1]["text"]
+    await world.press(ADMIN, "ask:price")
+    await world.write(ADMIN, "0")
+    assert (await world.api("POST", "orders", 7, json=GREETING))["status"] == "done"
+
+
+async def test_only_genuine_users(world):
+    await world.open_shop()
+    for bad in [None, "", "hash=1", init_data(7, token="1:x"), init_data(7, age=90000), init_data(7).replace("%22id%22%3A+7", "%22id%22%3A+1")]:
+        assert await world.api("GET", "me", bad, status=401) == {"error": "telegram"}
+        await world.api("POST", "orders", bad, status=401, json=GREETING)
+    assert check_init_data(init_data(7), TOKEN)["id"] == 7
+    order = await world.api("POST", "orders", 7, json=GREETING)
+    await world.api("GET", f"orders/{order['id']}", 8, status=404)
+    await world.api("POST", f"orders/{order['id']}/receipt", 8, status=404, data=PNG)
+    await world.update(status=403, secret="x", callback_query={"id": "c", "from": {"id": ADMIN}, "data": f"ok:{order['id']}"})
+    assert (await world.api("GET", f"orders/{order['id']}", 7))["status"] == "unpaid"
+
+
+async def test_bad_input(world):
+    await world.open_shop()
+    for bad in [[], "x", {}, {"name": " "}, {"name": 5}, {**GREETING, "letter": "x" * 3001}, {**GREETING, "since": "kecha"}]:
+        await world.api("POST", "orders", 7, status=409, json=bad)
+    await world.api("POST", "orders", 7, status=409, data=b"{")
+    order = await world.api("POST", "orders", 7, json=GREETING)
+    path = f"orders/{order['id']}/receipt"
+    for bad in b"", b"<html>", b"MZ" + b"0" * 99:
+        assert await world.api("POST", path, 7, status=409, data=bad) == {"error": "bad_file"}
+    # When the admin cannot be reached the receipt may be sent again.
+    world.failing = {("sendPhoto", ADMIN), ("sendDocument", ADMIN)}
+    assert await world.api("POST", path, 7, status=409, data=PNG) == {"error": "send_failed"}
+    world.failing = {("sendPhoto", ADMIN)}  # Telegram refuses some pictures as photos
+    assert (await world.api("POST", path, 7, data=PNG))["status"] == "review"
+    assert world.sent(ADMIN, "sendDocument")[-1]["document"] == PNG
+    await world.api("GET", "greetings/nope", status=404)
+
+
+async def test_receipts_do_not_flood_the_admin(world):
+    await world.open_shop()
+    for i in range(4):
+        order = await world.api("POST", "orders", 7, json=GREETING)
+        await world.api("POST", f"orders/{order['id']}/receipt", 7, status=200 if i < 3 else 409, data=PNG)
+    assert len(world.sent(ADMIN, "sendPhoto")) == 3
+
+
+async def test_link_expires(world):
+    order = await world.api("POST", "orders", ADMIN, json=GREETING)
+    token, shop = order["link"].split("=")[1], world.client.app[main.SHOP]
+    [row] = await shop.db.run("SELECT expires - created AS life FROM orders")
+    assert row["life"] == 24 * 3600
+    await shop.db.run("UPDATE orders SET expires = $1", int(time.time()) - 1)
+    assert await world.api("GET", "greetings/" + token, status=410) == {"error": "expired", "theme": "tun", "lang": "uz"}
+    sent = len(world.sent(ADMIN))
+    await world.api("POST", f"greetings/{token}/yes")
+    assert len(world.sent(ADMIN)) == sent
+    assert (await world.api("GET", "me", ADMIN))["order"] is None
+
+
+async def test_failing_update_is_not_repeated(world):
+    await world.press(ADMIN, "ok:nonsense")
+    assert "Xatolik" in world.sent(ADMIN)[-1]["text"]
+
+
+async def test_website(world):
+    for path, kind in ("/", "text/html"), ("/?g=abc", "text/html"), ("/main.dart.js", "javascript"), ("/music/song.m4a", ""):
+        async with world.client.get(path) as r:
+            assert r.status == 200 and kind in r.headers["Content-Type"] and r.headers["Cache-Control"] == "no-cache"
+    async with world.client.get("/music/song.m4a", headers={"Range": "bytes=0-9"}) as r:
+        assert r.status == 206 and len(await r.read()) == 10  # iPhones insist on this
+    async with world.client.get("/bot", allow_redirects=False) as r:
+        assert r.headers["Location"] == "https://t.me/morphy_bot"
+    for path in "/../server/main.py", "/%2e%2e/server/main.py", "/nothing":
+        async with world.client.get(path) as r:
+            assert r.status == 404
+    async with world.client.head("/healthz") as r:
+        assert r.status == 200
+
+
+def test_database_address():
+    neon = "postgresql://u:p%40ss@ep-x-pooler.eu.neon.tech/db?sslmode=require&channel_binding=require"
+    assert clean_url(neon) == "postgresql://u:p%40ss@ep-x-pooler.eu.neon.tech/db?sslmode=require"

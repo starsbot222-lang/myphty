@@ -1,0 +1,321 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sayt/love/book.dart';
+import 'package:sayt/love/emblems.dart';
+import 'package:sayt/love/greeting.dart';
+import 'package:sayt/love/link_screen.dart';
+import 'package:sayt/love/phrases.dart';
+import 'package:sayt/love/server.dart';
+import 'package:sayt/love/story_screen.dart';
+import 'package:sayt/love/typesetter.dart';
+import 'package:sayt/main.dart';
+
+void main() {
+  test('there really are 40 languages', () {
+    expect(phrases.map((p) => p.$2).toSet().length, 40);
+  });
+
+  test('every colour is distinct, readable and survives the server', () {
+    expect(palettes.length, 14);
+    for (final f in [(LovePalette p) => p.id, (LovePalette p) => p.uz, (LovePalette p) => p.ru, (LovePalette p) => p.accent]) {
+      expect(palettes.map(f).toSet().length, 14);
+    }
+    double contrast(Color a, Color b) {
+      final l = [a.computeLuminance(), b.computeLuminance()]..sort();
+      return (l[1] + .05) / (l[0] + .05);
+    }
+
+    for (final p in palettes) {
+      expect(contrast(Colors.white, p.accent), greaterThan(4), reason: p.id);
+      expect(contrast(p.pale, p.mid), greaterThan(4.5), reason: p.id);
+      expect(contrast(p.word, p.dark), greaterThan(4.5), reason: p.id);
+      expect(Greeting.fromJson(Greeting(name: 'A', theme: p.id).toJson()).palette, p);
+    }
+  });
+
+  test('strewn words draw every emblem', () {
+    final widths = {0: 2.4, 1: 3.1, 2: 5.5};
+    for (final e in Emblem.values) {
+      final slots = typesetEmblem(e, Typesetter(widths, Random(1)));
+      expect(slots.length, inInclusiveRange(80, 950), reason: e.name);
+      expect(slots.every((s) => s.x.abs() < 115 && s.y.abs() < 105), isTrue, reason: e.name);
+    }
+  });
+
+  test('strewn words crowd inside the shape and leave no straight edge', () {
+    final widths = {0: 2.4, 1: 3.1, 2: 5.5};
+    bool inside(double x, double y) => x > 40 && x < 160;
+    final all = Typesetter(widths, Random(1)).strew(const Rect.fromLTWH(0, 0, 200, 200), 8, inside);
+    // Leave out the top and the bottom, to look at the left and right edges only.
+    final slots = all.where((s) => s.y > 8 && s.y < 192).toList();
+    double right(Slot s) => s.x + (widths[s.phrase]! - .3) * s.size / 2;
+    // No two words next to each other at the edge end at the same place.
+    final ends = slots.where((s) => right(s) > 150).map(right).toList();
+    expect(ends.length, greaterThan(8));
+    expect(ends.reduce(max) - ends.reduce(min), greaterThan(12));
+    // At least 62% of every word lies inside (give or take the grid it is
+    // measured on), and the more of it sticks out, the fainter it is.
+    for (final s in slots) {
+      final wide = (widths[s.phrase]! - .3) * s.size;
+      final out = max(0.0, max(right(s) - 160, 40 - (right(s) - wide))) / wide;
+      expect(out, lessThan(.38 + 1.3 / wide * 2));
+      expect(s.tone, closeTo(1 - out / .38, .2));
+    }
+    // And there are no rows.
+    expect(slots.map((s) => s.y.round()).toSet().length, greaterThan(60));
+  });
+
+  test('a greeting survives the server', () {
+    final g = Greeting(
+        name: 'Bobur', letter: 'Сени севаман ❤️\nHa & yo‘q?', question: 'Meni sevasanmi?', theme: 'tun', lang: 'ru', since: DateTime(2025, 2, 3));
+    final d = Greeting.fromJson(jsonDecode(jsonEncode(g.toJson())) as Map<String, dynamic>);
+    expect(d.toJson(), g.toJson());
+    expect(Greeting.fromJson(const Greeting(name: 'A').toJson()).since, isNull);
+  });
+
+  /// Until the envelope, and the book in it, have opened into the heart.
+  final inside = revealTime.inMilliseconds + 50;
+
+  void phone(WidgetTester t) {
+    t.view.physicalSize = const Size(390, 780);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+  }
+
+  Future<void> run(WidgetTester t, int ms) async {
+    for (var i = 0; i < ms; i += 50) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  /// Stands in for the server: answers by `METHOD path` and notes what was asked.
+  List<String> serve(Map<String, Object> answers) {
+    final asked = <String>[];
+    Server.account.value = null;
+    Server.send = (method, path, body) async {
+      asked.add('$method $path${body == null ? '' : ' $body'}');
+      final a = answers['$method $path'];
+      if (a == null) throw Exception('offline');
+      return a is (int, Object) ? '${a.$1}\n${jsonEncode(a.$2)}' : '200\n${jsonEncode(a)}';
+    };
+    return asked;
+  }
+
+  Map<String, Object?> order(String status) => {
+        'id': 12, 'name': 'Bobur', 'status': status, 'price': 15000, 'card': '8600 1234 5678 9012', 'holder': 'Aliyev Vali', //
+        'link': status == 'done' ? 'https://morphy.example/?g=abc' : '',
+      };
+
+  Future<void> fill(WidgetTester t, String create) async {
+    phone(t);
+    await t.pumpWidget(const LoveApp());
+    await run(t, 300);
+    await t.enterText(find.byType(TextField), 'Bobur');
+    await t.ensureVisible(find.text('Havola yaratish'));
+    await run(t, 100);
+    await t.tap(find.text('Havola yaratish'));
+    await run(t, 800);
+    await t.ensureVisible(find.text('Izhor'));
+    await run(t, 100);
+    await t.tap(find.text('Izhor'));
+    await t.ensureVisible(find.text(create));
+    await run(t, 100);
+    await t.tap(find.text(create));
+    await run(t, 600);
+  }
+
+  testWidgets('those who need not pay get the link at once', (t) async {
+    final asked = serve({'GET api/me': {'free': true, 'price': 15000, 'order': null}, 'POST api/orders': order('done')});
+    await fill(t, 'Havola yaratish');
+    expect(find.text('Havola tayyor'), findsOneWidget);
+    expect(find.text('https://morphy.example/?g=abc'), findsOneWidget);
+    expect(asked.singleWhere((a) => a.startsWith('POST')), contains('eng aziz insonsan'));
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('others pay, send the receipt and wait for approval', (t) async {
+    final answers = <String, Object>{
+      'GET api/me': {'free': false, 'price': 15000, 'order': null},
+      'POST api/orders': order('unpaid'),
+      'GET api/orders/12': order('unpaid'),
+      'POST api/orders/12/receipt': (409, {'error': 'bad_file'}),
+    };
+    serve(answers);
+    await fill(t, 'Havola yaratish · 15\u00A0000\u00A0so‘m');
+    expect(find.text('8600 1234 5678 9012'), findsOneWidget);
+    expect(find.text('Aliyev Vali'), findsOneWidget);
+    expect(find.text('Havola tayyor'), findsNothing);
+    await t.tap(find.text('Chekni yuborish'));
+    await run(t, 300);
+    expect(find.textContaining('rasm yoki PDF'), findsOneWidget);
+    answers['POST api/orders/12/receipt'] = answers['GET api/orders/12'] = order('review');
+    await t.tap(find.text('Chekni yuborish'));
+    await run(t, 300);
+    expect(find.text('Chek tekshirilmoqda'), findsOneWidget);
+    answers['GET api/orders/12'] = order('rejected');
+    await run(t, 4500);
+    expect(find.textContaining('Chek tasdiqlanmadi'), findsOneWidget);
+    answers['GET api/orders/12'] = order('done');
+    await run(t, 4500);
+    expect(find.text('Havola tayyor'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('an unfinished order waits on the first page', (t) async {
+    phone(t);
+    serve({'GET api/me': {'free': false, 'price': 15000, 'order': order('unpaid')}, 'GET api/orders/12': order('unpaid')});
+    await t.pumpWidget(const LoveApp());
+    await run(t, 300);
+    await t.ensureVisible(find.text('Bobur: to‘lov kutilmoqda'));
+    await run(t, 100);
+    await t.tap(find.text('Bobur: to‘lov kutilmoqda'));
+    await run(t, 600);
+    expect(find.text('Chekni yuborish'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('without a connection the order can be tried again', (t) async {
+    final answers = <String, Object>{};
+    serve(answers);
+    await fill(t, 'Havola yaratish');
+    expect(find.textContaining('Server javob bermadi'), findsOneWidget);
+    answers['POST api/orders'] = order('done');
+    await t.tap(find.text('Qayta urinish'));
+    await run(t, 300);
+    expect(find.text('Havola tayyor'), findsOneWidget);
+  });
+
+  test('time together is counted by calendar', () {
+    expect(calendarDiff(DateTime(2025, 11, 14), DateTime(2026, 12, 31)), (1, 1, 17));
+    expect(calendarDiff(DateTime(2026, 1, 31), DateTime(2026, 3, 1)), (0, 1, 1));
+    expect(calendarDiff(DateTime(2026, 5, 5), DateTime(2026, 5, 5)), (0, 0, 0));
+    expect(daysBetween(DateTime(2025, 11, 14), DateTime(2026, 12, 31)), 412);
+  });
+
+  testWidgets('a link that cannot be opened says why', (t) async {
+    phone(t);
+    final answers = <String, Object>{'GET api/greetings/abc': (410, {'error': 'expired', 'theme': 'tun', 'lang': 'uz'})};
+    serve(answers);
+    await t.pumpWidget(const MaterialApp(home: LinkScreen(key: ValueKey(1), token: 'abc')));
+    await run(t, 300);
+    expect(find.text('Havola muddati tugagan'), findsOneWidget);
+    expect(find.text('O‘zim ham yarataman'), findsOneWidget);
+    answers['GET api/greetings/abc'] = (404, {'error': 'no_link'});
+    await t.pumpWidget(const MaterialApp(home: LinkScreen(key: ValueKey(2), token: 'abc')));
+    await run(t, 300);
+    expect(find.text('Bunday havola yo‘q'), findsOneWidget);
+    answers.clear();
+    await t.pumpWidget(const MaterialApp(home: LinkScreen(key: ValueKey(3), token: 'abc')));
+    await run(t, 300);
+    answers['GET api/greetings/abc'] = const Greeting(name: 'Otabek').toJson();
+    await t.tap(find.text('Qayta urinish'));
+    await run(t, 300);
+    expect(find.byType(StoryScreen), findsOneWidget);
+    expect(find.text('Otabek'), findsOneWidget);
+  });
+
+  testWidgets('the envelope and the book open into the heart in time with the song', (t) async {
+    phone(t);
+    await t.pumpWidget(const MaterialApp(home: StoryScreen(greeting: Greeting(name: 'Otabek'))));
+    await run(t, 1500);
+    expect(find.text('Otabek'), findsOneWidget);
+    expect(find.textContaining('gapim bor'), findsNothing);
+    await t.tap(find.byKey(const ValueKey('seal')));
+    await run(t, inside - 200);
+    expect(find.byKey(const ValueKey('seal')), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await run(t, 300);
+    expect(find.byKey(const ValueKey('seal')), findsNothing);
+    expect(find.text('Я тебя люблю'), findsNothing);
+    await run(t, 1400); // as the chorus starts
+    expect(find.text('Я тебя люблю'), findsOneWidget);
+  });
+
+  test('typeset words stay inside the shape and end at its edges', () {
+    final t = Typesetter({0: 2.4, 1: 3.1, 2: 5.5}, Random(1));
+    final slots = t.fill(const Rect.fromLTWH(0, 0, 200, 60), 10, (x, y) => x > 20 && x < 180);
+    expect(slots, isNotEmpty);
+    for (final row in {for (final s in slots) s.y}) {
+      final line = slots.where((s) => s.y == row);
+      final left = line.map((s) => s.x - t.widths[s.phrase]! * s.size / 2).reduce(min);
+      final right = line.map((s) => s.x + t.widths[s.phrase]! * s.size / 2).reduce(max);
+      expect(left, closeTo(20, 3));
+      expect(right, closeTo(180, 3));
+    }
+  });
+
+  testWidgets('looking at a word pauses the story', (t) async {
+    phone(t);
+    await t.pumpWidget(const MaterialApp(home: StoryScreen(greeting: Greeting(name: 'Otabek'))));
+    await run(t, 200);
+    await t.tap(find.byKey(const ValueKey('seal')));
+    await run(t, inside);
+    await run(t, 3000);
+    await t.tapAt(const Offset(195, 330));
+    await run(t, 20000); // far longer than the scene
+    expect(find.text('Qaytish uchun yana bosing'), findsOneWidget);
+    await t.tapAt(const Offset(195, 330));
+    await run(t, 11500);
+    expect(find.text('mening sevgim'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('without a date the story skips the day counter', (t) async {
+    phone(t);
+    const g = Greeting(name: 'Otabek', question: 'Meni sevasanmi?');
+    await t.pumpWidget(const MaterialApp(home: StoryScreen(greeting: g)));
+    await run(t, 200);
+    await t.tap(find.byKey(const ValueKey('seal')));
+    await run(t, inside);
+    await run(t, 12400);
+    expect(find.text('mening sevgim'), findsOneWidget);
+    await run(t, 7500);
+    expect(find.text('kun birgamiz'), findsNothing);
+    expect(find.text('Meni sevasanmi?'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('story plays to the question, "No" always escapes, "Yes" ends it', (t) async {
+    phone(t);
+    final g = Greeting(name: 'Madina', letter: 'Salom', question: 'Meni sevasanmi?', since: DateTime(2025, 1, 1));
+    final asked = serve({'GET api/greetings/abc': g.toJson(), 'POST api/greetings/abc/yes': <String, Object>{}});
+    await t.pumpWidget(const MaterialApp(home: LinkScreen(token: 'abc')));
+    await run(t, 200);
+    await t.tap(find.byKey(const ValueKey('seal')));
+    await run(t, inside);
+    await run(t, 12400); // the heart plays on its own
+    expect(find.text('mening sevgim'), findsOneWidget);
+    await run(t, 7500);
+    expect(find.text('kun birgamiz'), findsOneWidget);
+    await run(t, 9000);
+    expect(find.text('Davom etish'), findsOneWidget);
+    await run(t, 6500); // the letter moves on by itself
+    expect(find.text('Davom etish'), findsNothing);
+    for (var i = 0; i < 12; i++) {
+      final before = t.getCenter(find.text('Yo‘q'));
+      await t.tap(find.text('Yo‘q'), warnIfMissed: false);
+      await run(t, 400);
+      expect((t.getCenter(find.text('Yo‘q')) - before).distance, greaterThan(60));
+      expect(find.text('Meni sevasanmi?'), findsOneWidget);
+    }
+    expect(asked, ['GET api/greetings/abc']);
+    await t.tap(find.text('Ha'));
+    await run(t, 1000);
+    expect(asked, ['GET api/greetings/abc', 'POST api/greetings/abc/yes {}']); // the sender is told
+    expect(find.text('Qayta ko‘rish'), findsOneWidget);
+    expect(find.text('O‘zim ham yarataman'), findsNothing);
+    await t.tapAt(const Offset(195, 330)); // fly to a word in the heart
+    await run(t, 1500);
+    expect(find.text('Qaytish uchun yana bosing'), findsOneWidget);
+    await t.tapAt(const Offset(195, 330)); // and back
+    await run(t, 1500);
+    expect(find.text('Qaytish uchun yana bosing'), findsNothing);
+    await t.tap(find.text('Qayta ko‘rish'));
+    await run(t, 1000);
+    expect(find.byKey(const ValueKey('seal')), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+}

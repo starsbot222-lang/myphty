@@ -1,55 +1,28 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
-import 'editor/editor_screen.dart';
-import 'editor/widgets/controls.dart';
-import 'model/project.dart';
-import 'model/templates.dart';
-import 'scene/scene_view.dart';
-import 'screens/home_screen.dart';
+import 'love/greeting.dart';
+import 'love/link_screen.dart';
+import 'love/start_screen.dart';
 
-void main() {
-  runApp(const GreetingStudioApp());
-}
+void main() => runApp(const LoveApp());
 
-class GreetingStudioApp extends StatelessWidget {
-  const GreetingStudioApp({super.key});
+class LoveApp extends StatelessWidget {
+  const LoveApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: AppColors.accent,
-      brightness: Brightness.dark,
-      primary: AppColors.accent,
-      secondary: AppColors.accent2,
-      surface: AppColors.panel,
-    );
+    final token = Uri.base.queryParameters['g']; // in a shared link
     return MaterialApp(
       title: 'Morphy',
       debugShowCheckedModeBanner: false,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: const [Locale('uz'), Locale('ru')],
       theme: ThemeData(
-        colorScheme: scheme,
-        useMaterial3: true,
-        scaffoldBackgroundColor: AppColors.bg,
-        dialogTheme: const DialogThemeData(backgroundColor: AppColors.panel),
-        tooltipTheme: const TooltipThemeData(waitDuration: Duration(milliseconds: 500)),
-        sliderTheme: const SliderThemeData(activeTrackColor: AppColors.accent, thumbColor: Colors.white, inactiveTrackColor: AppColors.border),
-        snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+        colorScheme: ColorScheme.fromSeed(seedColor: palettes.first.accent, brightness: Brightness.dark),
+        scaffoldBackgroundColor: palettes.first.dark,
       ),
-      home: _initialScreen(),
+      home: token == null ? const StartScreen() : LinkScreen(token: token),
     );
   }
-}
-
-/// Deep links: `?template=rose&mode=advanced` opens the editor,
-/// `?view=galaxy` plays a template full screen like a published greeting.
-Widget _initialScreen() {
-  final q = Uri.base.queryParameters;
-  GreetingTemplate? find(String? id) => templates.where((t) => t.id == id).firstOrNull;
-  final view = find(q['view']);
-  final at = double.tryParse(q['t'] ?? '') ?? 0;
-  if (view != null) return Scaffold(body: GreetingViewer(project: view.build(), startAt: at));
-  final t = find(q['template']);
-  if (t != null) return EditorScreen(project: t.build(), advanced: q['mode'] != 'easy', startAt: at);
-  if (q['mode'] == 'blank') return EditorScreen(project: Project(background: BackgroundConfig(effects: [])));
-  return const HomeScreen();
 }

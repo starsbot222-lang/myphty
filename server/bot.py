@@ -1,0 +1,145 @@
+"""What happens in the chat: receipts from customers, settings for the admin."""
+import re
+from html import escape
+
+from shop import Refused
+from telegram import TelegramError
+from texts import card_text, money, texts
+
+ASK = {
+    "price": "💰 Bitta havola necha so‘m? Raqam yozing, masalan: <code>15000</code>\n\n0 yozsangiz, hammaga bepul bo‘ladi.",
+    "card": "💳 Karta raqami va egasining ismini bitta xabarda yozing, masalan:\n<code>8600 1234 5678 9012 Aliyev Vali</code>",
+    "free": "🎁 Kimga bepul qilamiz? Uning Telegram ID raqamini yozing.\n\nU ID raqamini botga /id deb yozib bilib oladi.",
+}
+
+
+class Bot:
+    def __init__(self, shop):
+        self.shop, self.telegram = shop, shop.telegram
+        self.name = ""  # known once Telegram has been asked
+
+    async def handle(self, update):
+        if query := update.get("callback_query"):
+            if query["from"]["id"] == self.shop.admin:
+                await self._pressed(query)
+            return
+        message = update.get("message")
+        if not message or message["chat"]["type"] != "private" or "from" not in message:
+            return
+        user, text = message["from"], message.get("text", "")
+        t, say = texts(user.get("language_code")), lambda *a: self.shop.tell(user["id"], *a)
+        admin = user["id"] == self.shop.admin
+        command = re.match(r"/(\w+)", text)
+        if command and admin:
+            await self.shop.set("asked", "")  # a command cancels a question
+        if command and command[1] == "id":
+            await say(t["your_id"].format(id=user["id"]))
+        elif command and command[1] == "admin" and admin:
+            await self._panel()
+        elif admin and not command and text and (asked := await self.shop.setting("asked")):
+            await self._answered(asked, text)
+        elif message.get("photo") or message.get("document"):
+            await self._receipt(message, t, say)
+        else:
+            await say(t["start"], [[{"text": t["open_app"], "web_app": {"url": self.shop.url + "/"}}]])
+            if admin:
+                await self._panel()
+
+    async def _receipt(self, message, t, say):
+        file = {"photo": message["photo"][-1]["file_id"]} if message.get("photo") else {"document": message["document"]["file_id"]}
+        try:
+            await self.shop.submit_receipt(message["from"], **file)
+            await say(t["review"])
+        except Refused as e:
+            await say(t[str(e)])
+
+    # The admin
+
+    async def _panel(self):
+        shop = self.shop
+        price, (card, holder), free = await shop.price(), await shop.card(), await shop.free_users()
+        lines = [
+            "⚙️ <b>Admin</b>\n",
+            "💰 Narx: " + ("<b>kiritilmagan</b>" if price is None else "<b>hammaga bepul</b>" if price == 0 else f"<b>{money(price)}</b>"),
+            "💳 Karta: " + (f"<code>{card_text(card)}</code> {escape(holder)}" if card else "<b>kiritilmagan</b>"),
+            f"🎁 Bepul foydalanuvchilar: <b>{len(free)}</b>",
+        ]
+        if not shop.db.lasting:
+            lines.append("\n⚠️ DATABASE_URL yo‘q: server qayta yonganda narx, karta, bepul ro‘yxat va havolalar o‘chib ketadi.")
+        await shop.tell(shop.admin, "\n".join(lines), [
+            [{"text": "💰 Narx", "callback_data": "ask:price"}, {"text": "💳 Karta", "callback_data": "ask:card"}],
+            [{"text": "🎁 Bepul berish", "callback_data": "ask:free"}, {"text": "📋 Bepullar", "callback_data": "list"}],
+        ])
+
+    async def _pressed(self, query):
+        shop, (action, _, value) = self.shop, query["data"].partition(":")
+        note = None
+        if action in ("ok", "no"):
+            note = await self._verdict(query, int(value), action == "ok")
+        elif action == "ask" and value in ASK:
+            await shop.set("asked", value)
+            await shop.tell(shop.admin, ASK[value])
+        elif action == "list":
+            await self._list()
+        elif action == "drop":
+            await shop.unmake_free(int(value))
+            note = "Ro‘yxatdan olindi"
+            await self._list()
+        try:
+            await self.telegram.call("answerCallbackQuery", callback_query_id=query["id"], text=note)
+        except TelegramError:
+            pass  # pressed too long ago, while the server slept
+
+    async def _verdict(self, query, order_id, paid):
+        order = await self.shop.decide(order_id, paid)
+        if not order:
+            return "Bu chek bo‘yicha javob berilgan"
+        note = "✅ Tasdiqlandi" if paid else "❌ Rad etildi"
+        if not order["reached"]:
+            note += " (mijozga xabar bormadi, u botni bloklagan bo‘lishi mumkin)"
+        if message := query.get("message"):
+            try:
+                await self.telegram.call("editMessageCaption", chat_id=message["chat"]["id"], message_id=message["message_id"],
+                                         caption=message.get("caption", "").rpartition("\n\n")[0] + "\n\n" + note)
+            except TelegramError as e:
+                print("caption not changed:", e, flush=True)
+        return note
+
+    async def _answered(self, asked, text):
+        shop = self.shop
+        if asked == "price":
+            digits = re.sub(r"[\s.,]|so.?m|сум", "", text.lower())
+            if not re.fullmatch(r"\d{1,9}", digits):
+                return await shop.tell(shop.admin, "Faqat raqam yozing, masalan: <code>15000</code>")
+            await shop.set("price", int(digits))
+        elif asked == "card":
+            number = re.search(r"(?:\d[ -]?){15}\d(?!\d)", text)
+            holder = re.sub(r"\s+", " ", text.replace(number[0], " ")).strip() if number else ""
+            if not number or not holder:
+                return await shop.tell(shop.admin, "16 xonali karta raqami va egasining ismini yozing, masalan:\n<code>8600 1234 5678 9012 Aliyev Vali</code>")
+            await shop.set("card", re.sub(r"\D", "", number[0]) + " " + holder[:60])
+        elif asked == "free":
+            if not re.fullmatch(r"\d{5,15}", text.strip()):
+                return await shop.tell(shop.admin, "ID faqat raqamlardan iborat, masalan: <code>123456789</code>")
+            await self._make_free(int(text))
+        await shop.set("asked", "")
+        await self._panel()
+
+    async def _make_free(self, user_id):
+        shop, name = self.shop, ""
+        try:
+            chat = await self.telegram.call("getChat", chat_id=user_id)
+            name = " ".join(filter(None, [chat.get("first_name"), chat.get("last_name")]))
+        except TelegramError:
+            pass  # has not opened the bot yet
+        await shop.make_free(user_id, name)
+        told = await shop.tell(user_id, texts("uz")["free"])
+        await shop.tell(shop.admin, f"✅ <code>{user_id}</code> {escape(name)} endi butun umrga bepul."
+                        + ("" if told else "\nU botni hali ochmagan, shuning uchun xabar bormadi. Bepul baribir ishlaydi."))
+
+    async def _list(self):
+        users = await self.shop.free_users()
+        if not users:
+            return await self.shop.tell(self.shop.admin, "Hozircha hech kimga bepul berilmagan.")
+        await self.shop.tell(self.shop.admin, f"🎁 Bepul foydalanuvchilar: {len(users)}\nRo‘yxatdan olish uchun ustiga bosing.",
+                             [[{"text": f"❌ {u['user_id']} {u['name']}".strip(), "callback_data": f"drop:{u['user_id']}"}] for u in users[:90]])

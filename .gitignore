@@ -43,3 +43,10 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Server
+__pycache__/
+.pytest_cache/
+.env
+/data.sqlite3
+/public/**/*.gz

@@ -6,8 +6,8 @@
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <meta name="description" content="Morphy: animated greeting cards with particles, morphing, 3D and interactive effects.">
-  <meta name="theme-color" content="#0E0E16">
+  <meta name="description" content="Sevgingizni 40 tilda izhor qiling: ism yozing, so‘zlar unga aylanadi.">
+  <meta name="theme-color" content="#1E000F">
 
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -22,16 +22,16 @@
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 
   <style>
-    html, body { margin: 0; height: 100%; background: #0E0E16; overscroll-behavior: none; }
+    html, body { margin: 0; height: 100%; background: #1E000F; overscroll-behavior: none; }
     #boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
-            color: #9a9ab4; font: 15px system-ui, sans-serif; transition: opacity .3s; }
-    #boot i { width: 34px; height: 34px; margin-right: 12px; border-radius: 50%;
-              border: 3px solid #2A2A3C; border-top-color: #ff5c9a; animation: s 0.9s linear infinite; }
+            color: #ffc2d6; font: 15px system-ui, sans-serif; transition: opacity .3s; }
+    #boot i { width: 34px; height: 34px; border-radius: 50%;
+              border: 3px solid #6A0238; border-top-color: #FF2D5E; animation: s 0.9s linear infinite; }
     @keyframes s { to { transform: rotate(360deg); } }
   </style>
 </head>
 <body>
-  <div id="boot"><i></i>Loading…</div>
+  <div id="boot"><i></i></div>
   <script>
     (function () {
       var tg = window.Telegram && window.Telegram.WebApp;
@@ -40,9 +40,9 @@
         tg.ready();
         tg.expand();
         if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); // canvas drags must not close the app
-        if (tg.setHeaderColor) tg.setHeaderColor('#0E0E16');
-        if (tg.setBackgroundColor) tg.setBackgroundColor('#0E0E16');
-        if (tg.setBottomBarColor) tg.setBottomBarColor('#0E0E16');
+        if (tg.setHeaderColor) tg.setHeaderColor('#1E000F');
+        if (tg.setBackgroundColor) tg.setBackgroundColor('#1E000F');
+        if (tg.setBottomBarColor) tg.setBottomBarColor('#1E000F');
         if (tg.enableClosingConfirmation) tg.enableClosingConfirmation();
       } catch (e) {}
     })();
@@ -50,6 +50,104 @@
       var b = document.getElementById('boot');
       if (b) { b.style.opacity = '0'; setTimeout(function () { b.remove(); }, 400); }
     });
+  </script>
+  <script>
+    // The song. The clip is cut so that its chorus comes 11.8 s in, which is when
+    // the heart has gathered after the seal is pressed: revealTime in
+    // lib/love/book.dart plus gatherTime in lib/love/word_field.dart.
+    (function () {
+      var audio, ready = false, playing = false, startedAt = 0;
+      // A moment of silence. Phones let a tap unlock the player only once, so if
+      // the song is still loading this plays in its place.
+      function silence() {
+        var n = 800, b = new Uint8Array(44 + n).fill(128), v = new DataView(b.buffer);
+        [0x52494646, 0x57415645, 0x666d7420, 0x64617461].forEach(function (tag, i) { v.setUint32([0, 8, 12, 36][i], tag); });
+        v.setUint32(4, 36 + n, true); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+        v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+        v.setUint32(40, n, true);
+        return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+      }
+      window.loveSongLoad = function () {
+        if (audio) return;
+        audio = new Audio();
+        audio.loop = true;
+        audio.preload = 'auto';
+        // Held in memory: phones ignore preload, and streaming would start late.
+        fetch('music/song.m4a').then(function (r) {
+          if (!r.ok) throw new Error(r.status);
+          return r.arrayBuffer();
+        }).then(function (data) {
+          ready = true;
+          audio.src = URL.createObjectURL(new Blob([data], { type: 'audio/mp4' }));
+          if (playing) play();
+        }).catch(function () { audio.pause(); });
+        // However late playback begins, catch up with the picture.
+        audio.addEventListener('playing', function () {
+          if (!ready || !startedAt) return;
+          var late = (performance.now() - startedAt) / 1000 - audio.currentTime;
+          startedAt = 0;
+          if (Math.abs(late) > 0.04) audio.currentTime += late;
+        });
+        document.addEventListener('visibilitychange', function () {
+          if (document.hidden) audio.pause();
+          else if (playing) play();
+        });
+      };
+      function play() {
+        if (!audio.src) audio.src = silence();
+        var p = audio.play();
+        // Some browsers only allow sound from the click that ends the tap.
+        if (p) p.catch(function () {
+          document.addEventListener('click', function () { if (playing) audio.play().catch(function () {}); }, { once: true });
+        });
+      }
+      window.loveSongStart = function () {
+        window.loveSongLoad();
+        playing = true;
+        startedAt = performance.now();
+        if (ready) audio.currentTime = 0;
+        play();
+      };
+      window.loveSongPlay = function (on) {
+        if (!audio) return;
+        playing = on;
+        if (on) play(); else { startedAt = 0; audio.pause(); }
+      };
+      window.loveShare = function (url, text) {
+        var link = 'https://t.me/share/url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(text);
+        var tg = window.Telegram && window.Telegram.WebApp;
+        if (tg && tg.initData && tg.openTelegramLink) tg.openTelegramLink(link);
+        else window.open(link, '_blank');
+      };
+    })();
+
+    // The server. Telegram signs who the user is; without that it only serves
+    // greetings to whoever has a link.
+    (function () {
+      var receipt = null;
+      function initData() { return (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) || ''; }
+      window.loveInTelegram = function () { return !!initData(); };
+      window.loveOpenBot = function () { location.href = 'bot'; };
+      window.lovePickReceipt = function () {
+        return new Promise(function (done) {
+          var input = document.createElement('input');
+          input.type = 'file';
+          input.accept = 'image/*,application/pdf';
+          input.style.display = 'none';
+          input.onchange = function () { receipt = input.files[0]; input.remove(); if (receipt) done(true); };
+          input.oncancel = function () { input.remove(); };
+          document.body.appendChild(input); // or iPhones forget it before it is used
+          input.click();
+        });
+      };
+      window.loveRequest = function (method, path, body) {
+        return fetch(path, {
+          method: method,
+          headers: { Authorization: 'tma ' + initData() },
+          body: method === 'GET' ? undefined : body == null ? receipt : body
+        }).then(function (r) { return r.text().then(function (t) { return r.status + '\n' + t; }); });
+      };
+    })();
   </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>

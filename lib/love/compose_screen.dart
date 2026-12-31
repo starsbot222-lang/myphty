@@ -1,0 +1,191 @@
+import 'package:flutter/material.dart';
+
+import 'greeting.dart';
+import 'order_sheet.dart';
+import 'server.dart';
+import 'story_screen.dart';
+import 'strings.dart';
+import 'ui.dart';
+import 'word_field.dart';
+
+/// Letter, closing question and colour, then the finished link.
+class ComposeScreen extends StatefulWidget {
+  const ComposeScreen({super.key, required this.name, required this.lang});
+  final String name, lang;
+  @override
+  State<ComposeScreen> createState() => _ComposeScreenState();
+}
+
+class _ComposeScreenState extends State<ComposeScreen> {
+  late final _name = TextEditingController(text: widget.name);
+  final _letter = TextEditingController();
+  final _question = TextEditingController();
+  var _palette = palettes.first;
+  DateTime? _since;
+  late final s = S(widget.lang == 'ru');
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _letter.dispose();
+    _question.dispose();
+    super.dispose();
+  }
+
+  Greeting get _greeting {
+    final n = _name.text.trim();
+    return Greeting(
+      name: n.isEmpty ? widget.name : n,
+      letter: _letter.text.trim(),
+      question: _question.text.trim(),
+      theme: _palette.id,
+      lang: widget.lang,
+      since: _since,
+    );
+  }
+
+  Future<void> _pickDate() async {
+    FocusScope.of(context).unfocus();
+    final now = DateTime.now();
+    final d = await showDatePicker(
+      context: context,
+      locale: Locale(widget.lang),
+      initialDate: _since ?? now,
+      firstDate: DateTime(1950),
+      lastDate: now,
+    );
+    if (d != null && mounted) setState(() => _since = d);
+  }
+
+  void _preview() {
+    FocusScope.of(context).unfocus();
+    Navigator.push(context, MaterialPageRoute(builder: (_) => StoryScreen(greeting: _greeting, preview: true)));
+  }
+
+  void _link() {
+    FocusScope.of(context).unfocus();
+    showOrderSheet(context, greeting: _greeting, s: s, palette: _palette);
+  }
+
+  Widget _label(String text, [String? note]) => Padding(
+        padding: const EdgeInsets.only(top: 28, bottom: 10),
+        child: Text.rich(TextSpan(children: [
+          TextSpan(text: text, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600)),
+          if (note != null) TextSpan(text: '  $note', style: TextStyle(color: _palette.pale, fontSize: 14)),
+        ])),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final p = _palette;
+    const text = TextStyle(color: Colors.white, fontSize: 17, height: 1.4);
+    return Scaffold(
+      backgroundColor: p.dark,
+      body: LoveBackground(
+        palette: p,
+        calm: true,
+        center: const Alignment(0, -.6),
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: IconButton(
+                        tooltip: s.back, onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back, color: Colors.white)),
+                  ),
+                  _label(s.forWhom),
+                  TextField(controller: _name, maxLength: maxName, cursorColor: Colors.white, style: serifStyle(24), decoration: loveInput(p, s.nameHint)),
+                  _label(s.since, s.optional),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _pickDate,
+                    child: InputDecorator(
+                      isEmpty: _since == null,
+                      decoration: loveInput(p, s.sinceHint).copyWith(
+                        suffixIcon: _since == null
+                            ? Icon(Icons.calendar_today_outlined, color: p.pale, size: 20)
+                            : IconButton(
+                                tooltip: s.clear, color: p.pale, icon: const Icon(Icons.close), onPressed: () => setState(() => _since = null)),
+                      ),
+                      child: _since == null
+                          ? null
+                          : Text(Greeting.isoDay(_since!).split('-').reversed.join('.'), style: text),
+                    ),
+                  ),
+                  _label(s.letter, s.letterLimit),
+                  TextField(
+                      controller: _letter, maxLength: maxLetter, minLines: 5, maxLines: 10, cursorColor: Colors.white, style: text, decoration: loveInput(p, s.letterHint)),
+                  const SizedBox(height: 12),
+                  Wrap(spacing: 10, runSpacing: 10, children: [
+                    for (final (label, body) in s.letters) LoveChip(label, palette: p, onTap: () => _letter.text = body),
+                  ]),
+                  _label(s.question, s.optional),
+                  TextField(controller: _question, maxLength: maxQuestion, cursorColor: Colors.white, style: text, decoration: loveInput(p, s.questionHint)),
+                  const SizedBox(height: 12),
+                  Wrap(spacing: 10, runSpacing: 10, children: [
+                    for (final q in s.questions) LoveChip(q, palette: p, onTap: () => _question.text = q),
+                  ]),
+                  const SizedBox(height: 12),
+                  Text(s.runaway, style: TextStyle(color: p.pale, fontSize: 14)),
+                  _label(s.theme),
+                  LayoutBuilder(builder: (context, box) {
+                    final columns = box.maxWidth < 440 ? 5 : 7;
+                    return Wrap(runSpacing: 14, children: [
+                      for (final t in palettes) SizedBox(width: (box.maxWidth / columns).floorToDouble(), child: _swatch(t)),
+                    ]);
+                  }),
+                  const SizedBox(height: 32),
+                  LoveButton(s.preview, palette: p, outlined: true, onTap: _preview),
+                  const SizedBox(height: 14),
+                  ValueListenableBuilder(
+                    valueListenable: Server.account,
+                    builder: (_, account, _) {
+                      final price = account?.price ?? 0;
+                      return LoveButton(price == 0 ? s.create : '${s.create} · ${s.money(price)}', palette: p, onTap: _link);
+                    },
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _swatch(LovePalette t) {
+    final on = t.id == _palette.id;
+    return Semantics(
+      button: true,
+      selected: on,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(() => _palette = t),
+        child: Column(children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            height: 58,
+            padding: const EdgeInsets.all(4),
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18), border: Border.all(color: on ? Colors.white : Colors.transparent, width: 3)),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(color: Colors.white.withValues(alpha: .22)),
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [t.glow, t.mid]),
+              ),
+              child: const SizedBox.expand(),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(s.ru ? t.ru : t.uz, maxLines: 1, softWrap: false, style: const TextStyle(color: Colors.white, fontSize: 13)),
+        ]),
+      ),
+    );
+  }
+}

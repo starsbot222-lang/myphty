@@ -1,0 +1,49 @@
+import 'package:flutter/material.dart';
+
+import 'greeting.dart';
+import 'notice_screen.dart';
+import 'server.dart';
+import 'story_screen.dart';
+import 'strings.dart';
+
+/// Where a shared link leads: fetches the greeting, then plays it.
+class LinkScreen extends StatefulWidget {
+  const LinkScreen({super.key, required this.token});
+  final String token;
+  @override
+  State<LinkScreen> createState() => _LinkScreenState();
+}
+
+class _LinkScreenState extends State<LinkScreen> {
+  late var _greeting = Server.open(widget.token);
+  var _answered = false;
+
+  void _yes() {
+    if (_answered) return; // once, however often it is watched again
+    _answered = true;
+    Server.sayYes(widget.token);
+  }
+
+  void _retry() => setState(() {
+        _greeting = Server.open(widget.token);
+      });
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+        future: _greeting,
+        builder: (context, now) {
+          if (now.connectionState != ConnectionState.done) {
+            return Scaffold(body: Center(child: CircularProgressIndicator(color: palettes.first.pale)));
+          }
+          if (now.data case final g?) return StoryScreen(greeting: g, onYes: _yes);
+          final e = now.error is ServerError ? now.error! as ServerError : const ServerError('offline');
+          final s = S(e.details['lang'] == 'ru');
+          final palette = paletteOf(e.details['theme']);
+          return switch (e.code) {
+            'expired' => NoticeScreen(s.expired, s.expiredSub, s: s, palette: palette),
+            'no_link' => NoticeScreen(s.noLink, s.noLinkSub, s: s, palette: palette),
+            _ => NoticeScreen(s.problem(e.code), '', s: s, palette: palette, onRetry: _retry),
+          };
+        },
+      );
+}

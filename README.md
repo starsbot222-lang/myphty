@@ -1,19 +1,47 @@
 # Morphy
 
-Animated greeting-card studio built with Flutter Web: particles that morph into names, roses and hearts, a free canvas with layers, a keyframe timeline, 3D objects, animated backgrounds and interactive effects (tap, swipe-to-reveal, envelope, blow out candles). Also works as a Telegram Mini App.
+"I love you" in 40 languages: a Telegram bot with a Mini App (Flutter Web). The sender types a name, adds an optional letter, date and closing question, picks a colour and watches the result for free. The link to send costs money. The recipient opens it in any browser: they break the seal of an envelope, a book rises out of it, and the camera flies into the heart burning above its pages. Hundreds of small "I love you"s then form a big heart, the name and the number of days together, then the letter and a question whose "No" button runs away. A "Yes" is reported to the sender in the bot.
 
-## Run locally
+## How a link is sold
+
+1. The app shows the price and the card number; the bot sends the same to the chat.
+2. The customer transfers the money and sends the receipt (picture or PDF), in the app or in the chat.
+3. The admin gets the receipt with **✅ Ha / ❌ Yo'q**.
+4. After "Ha" the link appears in the app and in the chat. It works for one day from then.
+
+The admin sets everything with `/admin` in the bot: price (0 makes it free for all), card, and who gets links for free for life, by Telegram ID. Customers find their ID with `/id`.
+
+## Deploy on Render
+
+New → **Web Service**, connect this repo.
+
+| | |
+|---|---|
+| Language | Python 3 |
+| Build Command | `pip install -r requirements.txt` |
+| Start Command | `python server/main.py` |
+
+| Environment variable | |
+|---|---|
+| `BOT_TOKEN` | from @BotFather |
+| `ADMIN_ID` | the admin's Telegram ID, a number |
+| `DATABASE_URL` | Postgres connection string, e.g. from neon.com |
+
+Without `DATABASE_URL` everything is kept in a file that Render's free plan deletes on every restart: price, card, free users, orders and links. The webhook and the menu button are set up by the server itself; nothing else is needed in BotFather. Outside Render also set `BASE_URL`, the public `https://` address.
+
+## Code
+
+- `server/`: website, API and bot in one Python process (aiohttp)
+- `lib/love/`: the app
+- `public/`: the built app, which the server serves
 
 ```
-flutter pub get
-flutter run -d chrome
+pip install -r requirements.txt pytest pytest-asyncio pgserver
+pytest
+flutter test
 ```
 
-## Deploy
-
-The ready-built site is in `public/`. On Render: **New → Static Site**, connect this repo, leave the build command empty, set **Publish directory** to `public` (or use `render.yaml` via Blueprint).
-
-After changing code, rebuild and refresh `public/`:
+After changing the app, rebuild and refresh `public/`:
 
 ```
 flutter build web --release

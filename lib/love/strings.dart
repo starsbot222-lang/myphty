@@ -1,0 +1,111 @@
+/// UI copy, Uzbek and Russian.
+class S {
+  const S(this.ru);
+  final bool ru;
+  String _(String uz, String r) => ru ? r : uz;
+
+  String get title => _('Sevgingizni\n40 tilda izhor qiling', 'Признайтесь в любви\nна 40 языках');
+  String get nameHint => _('Ism yozing', 'Введите имя');
+  String get create => _('Havola yaratish', 'Создать ссылку');
+  String get needName => _('Avval ismni yozing', 'Сначала введите имя');
+  String get forWhom => _('Kimga', 'Кому');
+  String get letter => _('Maktubingiz', 'Ваше письмо');
+  String get letterLimit => _('400 belgigacha', 'до 400 символов');
+  String get letterHint => _('Masalan: birinchi uchrashuvimiz hali ham yodimda. Sen bilan har kunim avvalgisidan go‘zal',
+      'Например: я до сих пор помню нашу первую встречу. С тобой каждый день прекраснее прежнего');
+  String get since => _('Qachondan beri birgasiz?', 'С какого дня вы вместе?');
+  String get sinceHint => _('Sanani tanlang (shart emas)', 'Выберите дату (не обязательно)');
+  String get clear => _('O‘chirish', 'Очистить');
+  String get myLove => _('mening sevgim', 'моя любовь');
+  String daysTogether(int n) => ru ? '${_plural(n, 'день', 'дня', 'дней')} вместе' : 'kun birgamiz';
+  String span((int, int, int) d) {
+    final (y, m, k) = d;
+    return [
+      if (y > 0) ru ? '$y ${_plural(y, 'год', 'года', 'лет')}' : '$y yil',
+      if (m > 0) ru ? '$m ${_plural(m, 'месяц', 'месяца', 'месяцев')}' : '$m oy',
+      if (k > 0 || y + m == 0) ru ? '$k ${_plural(k, 'день', 'дня', 'дней')}' : '$k kun',
+    ].join(' ');
+  }
+
+  static String _plural(int n, String one, String few, String many) {
+    final a = n % 10, b = n % 100;
+    if (a == 1 && b != 11) return one;
+    return a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
+  }
+
+  String get question => _('Yakundagi savol', 'Вопрос в конце');
+  String get optional => _('ixtiyoriy', 'необязательно');
+  String get questionHint => _('O‘z savolingiz yoki quyidan tanlang', 'Свой вопрос или выберите ниже');
+  String get runaway => _('«Yo‘q» tugmasi qochib ketadi. «Ha» desa, javobi sizga botda keladi.',
+      'Кнопка «Нет» будет убегать. Ответ «Да» придёт вам в чат бота.');
+  String get theme => _('Rang', 'Цвет');
+  String get preview => _('Ko‘rib chiqish', 'Посмотреть');
+  String get ready => _('Havola tayyor', 'Ссылка готова');
+  String get lasts => _('Havola 1 kun amal qiladi', 'Ссылка действует 1 день');
+  String get expired => _('Havola muddati tugagan', 'Срок действия ссылки истёк');
+  String get expiredSub => _('Havola faqat 1 kun ishlaydi. Yangisini yuborishni so‘rang.', 'Ссылка работает только 1 день. Попросите прислать новую.');
+  String get copy => _('Nusxa olish', 'Скопировать');
+  String get copied => _('Nusxa olindi', 'Скопировано');
+  String get copyFail => _('Nusxa olinmadi, havolani belgilab oling', 'Не удалось скопировать, выделите ссылку вручную');
+  String get telegram => _('Telegramda yuborish', 'Отправить в Telegram');
+  String get shareText => _('Senga bir narsa aytmoqchiman ❤️', 'Хочу тебе кое-что сказать ❤️');
+  String get open => _('Ochish', 'Открыть');
+  String get sealHint => _('Ochish uchun yurakchani bosing', 'Нажмите на сердечко, чтобы открыть');
+  String get tapBack => _('Qaytish uchun yana bosing', 'Нажмите ещё раз, чтобы вернуться');
+  String get next => _('Davom etish', 'Дальше');
+  String get yes => _('Ha', 'Да');
+  String get no => _('Yo‘q', 'Нет');
+  String get finale => _('Men seni sevaman', 'Я тебя люблю');
+  String money(int n) => '${'$n'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => '\u00A0')}\u00A0${_('so‘m', 'сум')}';
+  String get openBot => _('Telegram botda ochish', 'Открыть в Telegram');
+  String get payTitle => _('To‘lov', 'Оплата');
+  String get payHint => _('Shu kartaga o‘tkazing va chekni yuboring. Tasdiqlangach havola ochiladi.',
+      'Переведите на эту карту и отправьте чек. Ссылка откроется после подтверждения.');
+  String get copyCard => _('Karta raqamini nusxalash', 'Скопировать номер карты');
+  String get sendReceipt => _('Chekni yuborish', 'Отправить чек');
+  String get sending => _('Yuborilmoqda…', 'Отправляем…');
+  String get receiptInChat => _('Ilovani yopsangiz ham bo‘ladi: chekni botning chatiga yuboring.',
+      'Приложение можно закрыть и отправить чек прямо в чат бота.');
+  String get reviewTitle => _('Chek tekshirilmoqda', 'Чек проверяется');
+  String get reviewHint => _('Tasdiqlangach havola shu yerda va botning chatida chiqadi.',
+      'После подтверждения ссылка появится здесь и в чате бота.');
+  String get rejected => _('Chek tasdiqlanmadi. To‘lovni tekshirib, qaytadan yuboring.', 'Чек не подтверждён. Проверьте перевод и отправьте снова.');
+  String get retry => _('Qayta urinish', 'Повторить');
+  String pending(String name, String status) => switch (status) {
+        'done' => _('$name: havola tayyor', '$name: ссылка готова'),
+        'review' => _('$name: chek tekshirilmoqda', '$name: чек проверяется'),
+        _ => _('$name: to‘lov kutilmoqda', '$name: ждём оплату'),
+      };
+
+  /// What went wrong, by the code the server gives.
+  String problem(String code) => switch (code) {
+        'not_ready' => _('Hozircha havola olib bo‘lmaydi. Birozdan keyin urinib ko‘ring.', 'Сейчас получить ссылку нельзя. Попробуйте чуть позже.'),
+        'in_review' => _('Oldingi cheklaringiz tekshirilmoqda. Biroz kuting.', 'Ваши предыдущие чеки проверяются. Подождите немного.'),
+        'bad_file' => _('Chek rasm yoki PDF bo‘lishi kerak.', 'Чек должен быть изображением или PDF.'),
+        'too_large' => _('Fayl juda katta. 20 MB dan kichigini tanlang.', 'Файл слишком большой. Выберите файл меньше 20 МБ.'),
+        'send_failed' => _('Chekni yuborib bo‘lmadi. Birozdan keyin qayta urinib ko‘ring.', 'Не удалось отправить чек. Попробуйте чуть позже.'),
+        'telegram' => _('Ilovani yopib, botdan qayta oching.', 'Закройте приложение и откройте его из бота снова.'),
+        _ => _('Server javob bermadi. Internetni tekshirib, qayta urinib ko‘ring.', 'Сервер не ответил. Проверьте интернет и повторите.'),
+      };
+  String get noLink => _('Bunday havola yo‘q', 'Такой ссылки нет');
+  String get noLinkSub => _('Havola to‘liq nusxalanganini tekshiring.', 'Проверьте, полностью ли скопирована ссылка.');
+  String get again => _('Qayta ko‘rish', 'Посмотреть снова');
+  String get own => _('O‘zim ham yarataman', 'Создать своё');
+  String get back => _('Orqaga', 'Назад');
+  String get sound => _('Ovoz', 'Звук');
+
+  List<(String, String)> get letters => ru
+      ? const [
+          ('Нежно', 'С тобой даже самый обычный день становится тёплым. Спасибо, что ты есть рядом.'),
+          ('Признание', 'Я давно хочу тебе это сказать: ты мой самый дорогой человек. Я люблю тебя.'),
+          ('На Новый год', 'Пусть в новом году у нас будет ещё больше счастливых дней вместе. С Новым годом, любовь моя!'),
+        ]
+      : const [
+          ('Mayin', 'Sen bilan eng oddiy kun ham iliq bo‘lib qoladi. Yonimda borliging uchun rahmat.'),
+          ('Izhor', 'Buni senga anchadan beri aytmoqchi edim: sen men uchun eng aziz insonsan. Men seni sevaman.'),
+          ('Yangi yilga', 'Yangi yilda birga o‘tadigan baxtli kunlarimiz yanada ko‘p bo‘lsin. Yangi yiling bilan, sevgilim!'),
+        ];
+  List<String> get questions => ru
+      ? const ['Ты меня любишь?', 'Выйдешь за меня?', 'Пойдём на свидание?']
+      : const ['Meni sevasanmi?', 'Menga turmushga chiqasanmi?', 'Uchrashuvga chiqamizmi?'];
+}
