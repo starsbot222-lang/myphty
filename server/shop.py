@@ -14,7 +14,6 @@ from texts import card_text, money, texts
 LINK_LIFE = 24 * 3600  # seconds, counted from when the recipient first opens the link; it waits for that as long as need be
 REMEMBER = 60  # seconds for which settings are not asked of the database again
 MAX_ANSWERS = 5  # so that nobody can flood a sender through an open link
-MAX_WISH = 1000
 MAX_IN_REVIEW = 3  # nor the admin with receipts
 
 
@@ -237,22 +236,14 @@ class Shop:
         return json.loads(order["greeting"]), order["expires"] is None or order["expires"] > now
 
     async def said_yes(self, token):
-        order, g = await self._answered(token)
-        if order and g["question"]:
-            await self.tell(order["user_id"], texts(g["lang"])["yes"].format(name=escape(g["name"]), question=escape(g["question"])))
-
-    async def wished(self, token, wish):
-        order, g = await self._answered(token)
-        if order and g.get("kind") == "birthday":
-            wish = " ".join(wish.split()) if isinstance(wish, str) else ""
-            await self.tell(order["user_id"], texts(g["lang"])["wish" if wish else "secret"].format(name=escape(g["name"]), wish=escape(wish[:MAX_WISH])))
-
-    async def _answered(self, token):
-        """The order and greeting behind a link, or two Nones once it has expired or too many have answered."""
+        """The answer to the question, or for a birthday, thanks."""
         rows = await self.db.run(
             "UPDATE orders SET answers = answers + 1 WHERE token = $1 AND expires > $2 AND answers < $3 RETURNING *",
             token, int(time.time()), MAX_ANSWERS)
-        return (rows[0], json.loads(rows[0]["greeting"])) if rows else (None, None)
+        g = rows and json.loads(rows[0]["greeting"])
+        if g and (g.get("kind") == "birthday" or g["question"]):
+            text = texts(g["lang"])["thanks" if g.get("kind") == "birthday" else "yes"]
+            await self.tell(rows[0]["user_id"], text.format(name=escape(g["name"]), question=escape(g["question"])))
 
     async def tell(self, chat, text, buttons=None):
         """Sends a message. False if it cannot be delivered, say to someone who blocked the bot."""

@@ -20,10 +20,10 @@ class _LinkScreenState extends State<LinkScreen> {
   var _answered = false;
 
   /// Lets the sender know, once, however often the greeting is watched again.
-  void _answer(Future<void> Function() send) {
+  void _answer() {
     if (_answered) return;
     _answered = true;
-    send();
+    Server.sayYes(widget.token);
   }
 
   void _retry() => setState(() {
@@ -39,8 +39,8 @@ class _LinkScreenState extends State<LinkScreen> {
           }
           if (now.data case final g?) {
             return g.birthday
-                ? BirthdayScreen(greeting: g, onWish: (wish) => _answer(() => Server.sendWish(widget.token, wish)))
-                : StoryScreen(greeting: g, onYes: () => _answer(() => Server.sayYes(widget.token)));
+                ? BirthdayScreen(greeting: g, onThanks: _answer)
+                : StoryScreen(greeting: g, onYes: _answer);
           }
           final e = now.error is ServerError ? now.error! as ServerError : const ServerError('offline');
           final s = S(e.details['lang'] == 'ru');

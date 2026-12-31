@@ -26,7 +26,7 @@ const palettes = [
   LovePalette('qora', 'Qora', 'Чёрный', Color(0xFF3A1016), Color(0xFF16080A), Color(0xFF040203), Color(0xFFC01529), Color(0xFFF0283C), Color(0xFFFFD0D2)),
 ];
 
-const maxName = 20, maxLetter = 400, maxQuestion = 80, maxWish = 200;
+const maxName = 20, maxLetter = 400, maxQuestion = 80;
 
 /// Everything a greeting contains. The server keeps it and hands out links.
 class Greeting {

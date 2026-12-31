@@ -78,15 +78,11 @@ abstract final class Server {
 
   static Future<Greeting> open(String token) async => Greeting.fromJson(await _call('GET', 'greetings/${Uri.encodeComponent(token)}'));
 
-  /// Let the sender know in the bot. Nobody waits for this.
-  static Future<void> sayYes(String token) => _tell(token, 'yes', const {});
-
-  /// An empty wish is one that is kept secret.
-  static Future<void> sendWish(String token, String wish) => _tell(token, 'wish', {'text': wish});
-
-  static Future<void> _tell(String token, String what, Object body) async {
+  /// Lets the sender know in the bot that the answer was "Yes", or of the thanks
+  /// for a birthday. Nobody waits for this.
+  static Future<void> sayYes(String token) async {
     try {
-      await _call('POST', 'greetings/${Uri.encodeComponent(token)}/$what', body);
+      await _call('POST', 'greetings/${Uri.encodeComponent(token)}/yes', const {});
     } on ServerError catch (_) {}
   }
 }

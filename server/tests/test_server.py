@@ -191,7 +191,7 @@ async def test_settings_are_remembered_but_not_for_long(world, monkeypatch):
     assert (await world.api("GET", "me", 7))["price"] == 30000
 
 
-async def test_birthday_and_its_wish(world):
+async def test_birthday_and_the_thanks(world):
     await world.open_shop()
     party = {**GREETING, "question": "", "kind": "birthday", "whom": "ona"}
     order = await world.api("POST", "orders", ADMIN, json=party)
@@ -201,20 +201,16 @@ async def test_birthday_and_its_wish(world):
     token = order["link"].split("=")[1]
     assert await world.api("GET", "greetings/" + token) == party
     before = len(world.sent(ADMIN))
-    for body in {"text": " Dunyoni\n ko‘rish <3 "}, {"text": ""}, {"text": 5}, [], {"text": "x" * 5000}, {"text": "ortiqcha"}:
-        await world.api("POST", f"greetings/{token}/wish", json=body)
+    for _ in range(8):
+        await world.api("POST", f"greetings/{token}/yes")
     told = [m["text"] for m in world.sent(ADMIN)[before:]]
-    assert len(told) == 5 and "«Dunyoni ko‘rish &lt;3»" in told[0] and "Madina &lt;3" in told[0]
-    assert all("sir tutdi" in m for m in told[1:4]) and len(told[4]) < 1200
+    assert len(told) == 5 and "Madina &lt;3" in told[0] and "rahmat" in told[0]
 
     # Friends are not spoken to as elders are, and love is neither.
     friend = await world.api("POST", "orders", ADMIN, json={**party, "whom": "dost", "lang": "ru"})
     assert friend["invitation"] == "У меня для тебя подарок 🎁"
     love = await world.api("POST", "orders", ADMIN, json=GREETING)
     assert "aytmoqchiman" in love["invitation"]
-    before = len(world.sent(ADMIN))
-    await world.api("POST", f"greetings/{love['link'].split('=')[1]}/wish", json={"text": "?"})
-    assert len(world.sent(ADMIN)) == before
 
     # Orders from before there were birthdays have no kind at all.
     old = {k: v for k, v in GREETING.items() if k not in ("kind", "whom")}

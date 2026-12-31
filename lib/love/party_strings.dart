@@ -71,7 +71,7 @@ class PartyS {
   String get born => _('Tug‘ilgan sanasi', 'Дата рождения');
   String get letter => _('Tabrigingiz', 'Ваше поздравление');
   String get letterHint => _('Masalan: borligingga shukur, doim shunday kulib yur', 'Например: спасибо, что ты есть, всегда улыбайся так же');
-  String get wishNote => _('Oxirida tilak tilaydi, tilagi sizga botda keladi.', 'В конце именинник загадает желание, и оно придёт вам в чат бота.');
+  String get thanksNote => _('Oxirida «Rahmat» desa, sizga botda keladi.', 'Если в конце скажут «Спасибо», оно придёт вам в чат бота.');
   String get open => _('Sovg‘ani ochish', 'Открыть подарок');
   String get openHint => _by('Ochish uchun sovg‘ani bos', 'Ochish uchun sovg‘ani bosing', 'Нажми на подарок, чтобы открыть', 'Нажмите на подарок, чтобы открыть');
   String get happy => _by('Tug‘ilgan kuning bilan!', 'Tug‘ilgan kuningiz bilan!', 'С днём рождения!', 'С днём рождения!');
@@ -106,11 +106,8 @@ class PartyS {
     return a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
   }
 
-  String get whatWish => _by('Nima tilading?', 'Nima tiladingiz?', 'Расскажи своё желание', 'Расскажите своё желание');
-  String get wishHint => _by('Tilagingni yoz', 'Tilagingizni yozing', 'Напиши своё желание', 'Напишите своё желание');
-  String get wishGoes => _by('Uni seni tabriklagan inson o‘qiydi', 'Uni sizni tabriklagan inson o‘qiydi', 'Его прочитает тот, кто тебя поздравил', 'Его прочитает тот, кто вас поздравил');
-  String get sendWish => _('Tilakni yuborish', 'Отправить желание');
-  String get keepWish => _('Ichimda qolsin', 'Оставлю в секрете');
+  String get thank => _('Rahmat aytish', 'Сказать спасибо');
+  String get thanked => _by('Rahmating yetkazildi', 'Rahmatingiz yetkazildi', 'Спасибо передано', 'Спасибо передано');
 
   List<(String, String)> get letters => ru
       ? siz

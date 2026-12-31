@@ -382,12 +382,12 @@ void main() {
     await run(t, 2000);
   }
 
-  testWidgets('a birthday: present, candles, name, age, letter, and the wish goes to the sender', (t) async {
+  testWidgets('a birthday: present, candles, name, age, letter, and the thanks go to the sender', (t) async {
     phone(t);
     final born = DateTime.now().subtract(const Duration(days: 9000));
     final asked = serve({
       'GET api/greetings/abc': Greeting(name: 'Madina', letter: 'Doim kul', birthday: true, whom: 'dost', since: born).toJson(),
-      'POST api/greetings/abc/wish': <String, Object>{},
+      'POST api/greetings/abc/yes': <String, Object>{},
     });
     await t.pumpWidget(const MaterialApp(home: LinkScreen(token: 'abc')));
     await t.pump();
@@ -407,21 +407,20 @@ void main() {
     await run(t, 800);
     await t.tap(find.text('Davom etish'));
     await run(t, 800);
-    expect(find.text('Ichimda qolsin'), findsOneWidget);
-    await t.enterText(find.byType(TextField), ' Dunyoni ko‘rish ');
-    await run(t, 100);
-    await t.tap(find.text('Tilakni yuborish'));
-    await run(t, 800);
-    expect(asked.last, 'POST api/greetings/abc/wish {"text":"Dunyoni ko‘rish"}');
     expect(find.text('Tug‘ilgan kuning bilan!'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing); // nothing to write for the one celebrated
+    expect(asked.length, 1);
+    await t.tap(find.text('Rahmat aytish'));
+    await run(t, 300);
+    expect(asked.last, 'POST api/greetings/abc/yes {}');
+    await t.tap(find.text('Rahmating yetkazildi'));
 
     // Again from the start, with the candles lit anew; the sender hears of it once.
     await t.tap(find.text('Qayta ko‘rish'));
     await light(t);
     await pinch(t);
     await run(t, 13000 + 9000 + 8000);
-    await t.tap(find.text('Ichimda qolsin'));
-    await run(t, 800);
+    expect(find.text('Rahmating yetkazildi'), findsOneWidget);
     expect(asked.length, 2);
     await t.pumpWidget(const SizedBox());
   });

@@ -150,7 +150,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
                     ]),
                   ],
                   const SizedBox(height: 12),
-                  Text(widget.birthday ? t.wishNote : s.runaway, style: TextStyle(color: p.pale, fontSize: 14)),
+                  Text(widget.birthday ? t.thanksNote : s.runaway, style: TextStyle(color: p.pale, fontSize: 14)),
                   _label(s.theme),
                   LayoutBuilder(builder: (context, box) {
                     final columns = box.maxWidth < 440 ? 5 : 7;

@@ -12,17 +12,16 @@ import 'strings.dart';
 import 'ui.dart';
 import 'word_field.dart';
 
-enum _Step { gift, cake, name, age, letter, wish, finale }
+enum _Step { gift, cake, name, age, letter, finale }
 
-/// A birthday: a present to open, a cake with candles to blow out, and a wish.
+/// A birthday: a present to open, a cake with candles to blow out, and a letter.
 class BirthdayScreen extends StatefulWidget {
-  const BirthdayScreen({super.key, required this.greeting, this.preview = false, this.onWish});
+  const BirthdayScreen({super.key, required this.greeting, this.preview = false, this.onThanks});
   final Greeting greeting;
   final bool preview;
 
-  /// Called with what the recipient wished for, or with nothing if they would
-  /// rather not tell.
-  final ValueChanged<String>? onWish;
+  /// Called when the recipient says thank you.
+  final VoidCallback? onThanks;
   @override
   State<BirthdayScreen> createState() => _BirthdayScreenState();
 }
@@ -46,9 +45,8 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
   ];
   late final AnimationController _progress;
   var _step = _Step.gift;
-  var _sound = true, _opened = false;
+  var _sound = true, _opened = false, _thanked = false;
   final _captions = Captions();
-  final _wish = TextEditingController();
 
   final _wind = ValueNotifier(0.0);
   late final Ticker _hearing = createTicker((_) => _wind.value = breath());
@@ -77,7 +75,6 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
     _hearing.dispose();
     _wind.dispose();
     _captions.dispose();
-    _wish.dispose();
     _progress.dispose();
     playParty(false);
     super.dispose();
@@ -111,7 +108,7 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
 
   void _next() {
     final i = _scenes.indexOf(_step) + 1;
-    _go(i < _scenes.length ? _scenes[i] : _Step.wish);
+    _go(i < _scenes.length ? _scenes[i] : _Step.finale);
   }
 
   void _skipFrom(double x) => x < .3 ? _go(_scenes[max(0, _scenes.indexOf(_step) - 1)]) : _next();
@@ -139,10 +136,10 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
     _go(_Step.name);
   }
 
-  void _tell(String wish) {
-    FocusManager.instance.primaryFocus?.unfocus();
-    widget.onWish?.call(wish);
-    _go(_Step.finale);
+  void _thank() {
+    if (_thanked) return;
+    setState(() => _thanked = true);
+    widget.onThanks?.call();
   }
 
   String get _letterText => '${g.name},\n${g.letter}';
@@ -164,11 +161,11 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
             shape: switch (_step) {
               _Step.gift => FieldShape.gift,
               _Step.cake => FieldShape.cake,
-              _Step.letter || _Step.wish => FieldShape.flight,
+              _Step.letter => FieldShape.flight,
               _ => FieldShape.text,
             },
             festive: _step == _Step.name || _step == _Step.finale,
-            dim: _step == _Step.letter || _step == _Step.wish ? .16 : 1,
+            dim: _step == _Step.letter ? .16 : 1,
             center: Alignment(0, _step == _Step.cake ? -.1 : -.16),
             sealLabel: t.open,
             onSeal: () {
@@ -320,49 +317,16 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
           ),
           Positioned(right: 20, bottom: 24, child: NextButton(s.next, palette: p, progress: _progress, onTap: _next)),
         ]);
-      case _Step.wish:
-        return Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 72, 24, 28),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                _title(t.whatWish, 38),
-                const SizedBox(height: 22),
-                TextField(
-                  controller: _wish,
-                  maxLength: maxWish,
-                  minLines: 3,
-                  maxLines: 6,
-                  textCapitalization: TextCapitalization.sentences,
-                  cursorColor: Colors.white,
-                  style: const TextStyle(color: Colors.white, fontSize: 18, height: 1.4),
-                  decoration: loveInput(p, t.wishHint),
-                ),
-                const SizedBox(height: 10),
-                _note(t.wishGoes),
-                const SizedBox(height: 22),
-                ValueListenableBuilder(
-                  valueListenable: _wish,
-                  builder: (_, value, _) {
-                    final wish = value.text.trim();
-                    return LoveButton(wish.isEmpty ? t.keepWish : t.sendWish, palette: p, outlined: wish.isEmpty, onTap: () => _tell(wish));
-                  },
-                ),
-              ]),
-            ),
-          ),
-        );
       case _Step.finale:
         return _bottom([
           _title(t.happy, 36),
           const SizedBox(height: 8),
           Text(t.dear, textAlign: TextAlign.center, style: serifStyle(24, color: p.pale)),
           const SizedBox(height: 28),
-          LoveButton(s.again, palette: p, outlined: true, onTap: () {
-            _wish.clear();
-            _go(_Step.gift);
-          }),
+          LoveButton(_thanked ? t.thanked : t.thank,
+              palette: p, icon: _thanked ? Icons.check_rounded : Icons.favorite_rounded, onTap: _thank),
+          const SizedBox(height: 12),
+          LoveButton(s.again, palette: p, outlined: true, onTap: () => _go(_Step.gift)),
         ]);
     }
   }
