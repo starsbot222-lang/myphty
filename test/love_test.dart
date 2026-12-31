@@ -14,6 +14,7 @@ import 'package:sayt/love/phrases.dart';
 import 'package:sayt/love/server.dart';
 import 'package:sayt/love/story_screen.dart';
 import 'package:sayt/love/typesetter.dart';
+import 'package:sayt/love/ui.dart';
 import 'package:sayt/love/word_field.dart';
 import 'package:sayt/main.dart';
 
@@ -425,7 +426,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('blowing puts the candles out, a weak breath does not', (t) async {
+  testWidgets('a light breath puts the candles out, noise does not', (t) async {
     phone(t);
     final wind = ValueNotifier(0.0);
     var blown = 0;
@@ -437,16 +438,18 @@ void main() {
     await run(t, 1500);
     wind.value = 0;
     await run(t, 3000);
-    wind.value = .2;
+    wind.value = .08;
     await run(t, 4000);
     expect(blown, 0);
-    wind.value = 1;
-    await run(t, 400);
-    wind.value = 0; // short of breath, they flare up again
-    await run(t, 2500);
-    expect(blown, 0);
-    wind.value = 1;
-    await run(t, 3000);
+    // Two short, light puffs.
+    for (var i = 0; i < 2; i++) {
+      expect(blown, 0);
+      wind.value = .45;
+      await run(t, 500);
+      wind.value = 0;
+      await run(t, 700);
+    }
+    await run(t, 1500);
     expect(blown, 1);
     await t.pumpWidget(const SizedBox());
   });
@@ -460,16 +463,22 @@ void main() {
     });
     await t.pumpWidget(const LoveApp());
     await run(t, 300);
-    await t.ensureVisible(find.text('Tug‘ilgan kun'));
+    final turn = find.byType(TurnButton);
+    await t.ensureVisible(turn);
     await run(t, 100);
     // There, back to love, and there again; pressing twice is no more than once.
-    for (final (press, title) in [('Tug‘ilgan kun', 'tabriklang'), ('Sevgi', 'izhor'), ('Tug‘ilgan kun', 'tabriklang')]) {
-      await t.tap(find.text(press));
+    for (final (title, arrow) in [
+      ('tabriklang', Icons.arrow_back_rounded),
+      ('izhor', Icons.arrow_forward_rounded),
+      ('tabriklang', Icons.arrow_back_rounded),
+    ]) {
+      await t.tap(turn);
       await run(t, 100);
-      await t.tap(find.text(press));
+      await t.tap(turn);
       await run(t, 1500);
       expect(find.textContaining(title), findsOneWidget);
-      expect(find.text(press), findsNothing);
+      expect(find.descendant(of: turn, matching: find.byIcon(arrow)), findsOneWidget);
+      expect(find.descendant(of: turn, matching: find.byType(Text)), findsNothing); // nothing but the arrow
     }
     await t.enterText(find.byType(TextField), 'Onajon');
     await t.ensureVisible(find.text('Havola yaratish'));

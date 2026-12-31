@@ -164,7 +164,8 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
               _Step.letter => FieldShape.flight,
               _ => FieldShape.text,
             },
-            festive: _step == _Step.name || _step == _Step.finale,
+            fireworks: _step == _Step.name || _step == _Step.finale,
+            balloons: _step == _Step.age || _step == _Step.finale,
             dim: _step == _Step.letter ? .16 : 1,
             center: Alignment(0, _step == _Step.cake ? -.1 : -.16),
             sealLabel: t.open,
@@ -324,7 +325,7 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
           Text(t.dear, textAlign: TextAlign.center, style: serifStyle(24, color: p.pale)),
           const SizedBox(height: 28),
           LoveButton(_thanked ? t.thanked : t.thank,
-              palette: p, icon: _thanked ? Icons.check_rounded : Icons.favorite_rounded, onTap: _thank),
+              palette: p, outlined: _thanked, icon: _thanked ? Icons.check_rounded : Icons.favorite_rounded, onTap: _thank),
           const SizedBox(height: 12),
           LoveButton(s.again, palette: p, outlined: true, onTap: () => _go(_Step.gift)),
         ]);

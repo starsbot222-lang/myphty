@@ -51,7 +51,7 @@
 
   // The microphone
 
-  var context, stream, ear, waves, floor, since, level = 0, at = 0;
+  var context, stream, ear, waves, floor, since, level = 0, at = 0, lasting = 0;
 
   function deafen() {
     if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
@@ -83,7 +83,7 @@
       ear.fftSize = 2048;
       waves = new Float32Array(ear.fftSize);
       context.createMediaStreamSource(got).connect(ear);
-      floor = 0.02;
+      floor = 0.01;
       since = performance.now();
       return Promise.resolve(context.resume()).then(function () { return true; });
     }).catch(function () {
@@ -104,13 +104,17 @@
     for (i = 0; i < n; i++) mean += waves[i] / n;
     for (i = 0; i < n; i++) sum += (waves[i] - mean) * (waves[i] - mean);
     var loud = Math.sqrt(sum / n);
-    // How quiet it is otherwise; a loud room raises it, a breath hardly does.
+    // How quiet it is otherwise: listened to for a moment first, then a loud room
+    // still raises it slowly, which a breath is too short to do.
     if (loud < floor) floor += (loud - floor) * 0.2;
-    else if (t - since < 500) floor += (Math.min(loud, 0.05) - floor) * 0.1;
-    else floor += (Math.min(loud, 0.08) - floor) * 0.003;
-    var least = Math.max(0.035, floor * 3), hard = loud <= least ? 0 : Math.min(1, 0.35 + (loud - least) / 0.12);
+    else floor += (Math.min(loud, 0.03) - floor) * (t - since < 400 ? 0.15 : 0.003);
+    if (t - since < 400) return level = 0;
+    // The slightest breath will do.
+    var least = Math.max(0.009, floor * 1.8), hard = loud <= least ? 0 : Math.min(1, 0.4 + (loud - least) / 0.05);
     if (hard && tone() > 0.75) hard = 0;
-    return level = hard;
+    // A breath goes on; what only flashes by is part of a word or a click.
+    lasting = hard ? lasting + 1 : 0;
+    return level = lasting > 2 ? hard : 0;
   };
 
   // How well the waves match themselves a period later, for the pitches of a

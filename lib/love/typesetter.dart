@@ -3,11 +3,11 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 /// Which piece of the envelope, the present or the cake a word belongs to.
-enum Part { text, side, flap, sealHeart, lid, candle, plate }
+enum Part { text, side, flap, sealHeart, lid, candle, plate, berry }
 
 /// One word set in place: its phrase, centre and size.
 class Slot {
-  const Slot(this.phrase, this.x, this.y, this.size, this.part, {this.covered = false, this.tone = 1, this.turn = 0});
+  const Slot(this.phrase, this.x, this.y, this.size, this.part, {this.covered = false, this.tone = 1, this.turn = 0, this.hue = 0});
   final int phrase;
   final double x, y, size;
   final Part part;
@@ -21,6 +21,9 @@ class Slot {
 
   /// The angle it is written at.
   final double turn;
+
+  /// Which of the party's colours, for a candle.
+  final int hue;
 }
 
 /// Draws shapes with nothing but words: [fill] sets them in tight rows that end

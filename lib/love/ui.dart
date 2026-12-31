@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'greeting.dart';
-import 'word_field.dart';
 
 class LoveButton extends StatelessWidget {
   const LoveButton(this.label, {super.key, required this.onTap, required this.palette, this.outlined = false, this.icon});
@@ -51,9 +50,11 @@ InputDecoration loveInput(LovePalette p, String hint, {TextStyle? hintStyle}) {
   );
 }
 
-/// Leads to the other kind of greeting; its arrow keeps beckoning.
+/// An arrow that leads to the other kind of greeting and keeps beckoning.
 class TurnButton extends StatefulWidget {
   const TurnButton(this.label, {super.key, required this.onTap, required this.palette, this.back = false});
+
+  /// Where it leads, for those who listen to the page.
   final String label;
   final VoidCallback onTap;
   final LovePalette palette;
@@ -83,29 +84,25 @@ class _TurnButtonState extends State<TurnButton> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     final p = widget.palette, side = widget.back ? -1.0 : 1.0;
-    final arrow = RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _step,
-        builder: (_, child) => Transform.translate(offset: Offset(5 * side * _step.value, 0), child: child),
-        child: DecoratedBox(
-          decoration: BoxDecoration(shape: BoxShape.circle, color: p.accent),
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Icon(widget.back ? Icons.arrow_back_rounded : Icons.arrow_forward_rounded, color: Colors.white, size: 20),
+    return Semantics(
+      button: true,
+      label: widget.label,
+      child: RepaintBoundary(
+        child: AnimatedBuilder(
+          animation: _step,
+          builder: (_, child) => Transform.translate(offset: Offset(5 * side * _step.value, 0), child: child),
+          child: Material(
+            color: p.accent,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: widget.onTap,
+              child: Padding(
+                padding: const EdgeInsets.all(11),
+                child: Icon(widget.back ? Icons.arrow_back_rounded : Icons.arrow_forward_rounded, color: Colors.white, size: 26),
+              ),
+            ),
           ),
-        ),
-      ),
-    );
-    // Smaller where the letters are set large.
-    final label = Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(widget.label, style: serifStyle(23, weight: 600))));
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: widget.onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-          child: Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: widget.back ? [arrow, label] : [label, arrow]),
         ),
       ),
     );

@@ -17,11 +17,11 @@ List<Slot> typesetEmblem(Emblem emblem, Typesetter type) => switch (emblem) {
       Emblem.book => _book(type),
       Emblem.infinity => _infinity(type),
       Emblem.cake => _raised(Cake(212).picture(type, 4.6), 0),
-      Emblem.gift => _raised(Gift(172).typeset(type, 5), 8),
+      Emblem.gift => _raised(Gift(162).typeset(type, 5), 14),
     };
 
 List<Slot> _raised(List<Slot> slots, double by) =>
-    [for (final s in slots) Slot(s.phrase, s.x, s.y + by, s.size, s.part, tone: s.tone, turn: s.turn)];
+    [for (final s in slots) Slot(s.phrase, s.x, s.y + by, s.size, s.part, tone: s.tone, turn: s.turn, hue: s.hue)];
 
 /// A closed envelope, plainer than the one in the story: a flap, what it lies
 /// on and a heart, with wide gaps between them.

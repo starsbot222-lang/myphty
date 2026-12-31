@@ -6,7 +6,7 @@ import 'typesetter.dart';
 /// Words that rest at a place of the cake, given as on a cylinder: how far from
 /// its axis, how far round from the front, and [y] downwards.
 class Spot extends Slot {
-  Spot(Slot s, {required this.r, required this.a, required double y, this.dx = 0, this.at = Place.side, super.turn, Part? part})
+  Spot(Slot s, {required this.r, required this.a, required double y, this.dx = 0, this.at = Place.side, super.turn, super.hue, Part? part})
       : super(s.phrase, s.x, y, s.size, part ?? s.part, tone: s.tone);
   final double r, a;
 
@@ -15,7 +15,7 @@ class Spot extends Slot {
   final Place at;
 }
 
-enum Place { plate, lowerTop, upperTop, side, candle }
+enum Place { plate, lowerTop, upperTop, side, candle, berry }
 
 /// A birthday cake with two layers and five candles, seen a little from above.
 /// All in pixels from its middle, y downwards.
@@ -86,6 +86,10 @@ class Cake {
         return (x, y, 1, 3);
       case Place.candle:
         return (x, y, 1, 6 + z / width);
+      case Place.berry:
+        // Those of the lower layer go round behind the upper one.
+        final lower = s.r > _r2;
+        return (x, y, lower && z < 0 && _behind(x, y, _r2, _step) ? 0 : 1, lower || z > 0 ? 5 + z / width : 3.5);
     }
   }
 
@@ -125,10 +129,22 @@ class Cake {
     flat(0, _r2 - 5 * _k, _top, Part.flap, Place.upperTop);
     side(_r1, _step, _base, 25 * _k);
     side(_r2, _top, _step, 20 * _k);
+    /// Berries round the rim of a layer.
+    void rim(double r, double y, int n) {
+      final ball = 6.4 * _k, area = Rect.fromCircle(center: Offset.zero, radius: ball);
+      for (var i = 0; i < n; i++) {
+        for (final s in t.strew(area, size * .8, (x, y) => x * x + y * y < ball * ball, part: Part.berry, within: .62, crowd: .12, fine: true)) {
+          out.add(Spot(s, r: r, a: 2 * pi * (i + .5) / n, y: y - ball * .8 + s.y / _cp, dx: s.x, at: Place.berry));
+        }
+      }
+    }
+
+    rim(_r1 - 8 * _k, _step, 14);
+    rim(_r2 - 7 * _k, _top, 9);
     for (var i = 0; i < candles; i++) {
       // Lines of words that run up it.
       for (final s in t.fill(Rect.fromLTWH(0, -candleWide / 2, candleHigh, candleWide), min(size * .92, candleWide * .66), (x, y) => true, part: Part.candle)) {
-        out.add(Spot(s, r: _far(i), a: _round(i), y: _top - s.x / _cp, dx: s.y, at: Place.candle, turn: -pi / 2));
+        out.add(Spot(s, r: _far(i), a: _round(i), y: _top - s.x / _cp, dx: s.y, at: Place.candle, turn: -pi / 2, hue: i));
       }
     }
     return out;
@@ -141,7 +157,7 @@ class Cake {
     return [
       for (final s in typeset(t, size))
         if (place(s, 0, s.turn == 0 ? t.widths[s.phrase]! * s.size / 2 : 0) case (final x, final y, final seen, _) when seen > .3)
-          Slot(s.phrase, x, y, s.size, s.part, tone: s.tone, turn: s.turn),
+          Slot(s.phrase, x, y, s.size, s.part, tone: s.tone, turn: s.turn, hue: s.hue),
       for (var i = 0; i < candles; i++)
         for (final s in t.strew(flame, size * .72, (x, y) => y.abs() < 6.5 * _k * sin(pi * pow(x / flameHigh, .6)), part: Part.candle, fine: true))
           Slot(s.phrase, wick(i, 0).dx + s.y, wick(i, 0).dy - s.x, s.size, s.part, tone: s.tone, turn: -pi / 2),
@@ -184,23 +200,25 @@ class Gift {
     final k = this.k, gap = 2.3 * k, band = 13 * k;
     bool ribbon(double x) => x.abs() < band - gap;
     bool beside(double x) => x.abs() > band + gap;
-    // One loop of the bow: a leaning ring.
-    bool loop(double x, double y) {
-      final u = x.abs() / k - 38, v = y / k + 73, c = cos(-.42), s = sin(-.42);
-      final a = u * c - v * s, b = u * s + v * c;
-      return a * a / (36 * 36) + b * b / (24 * 24) < 1 && a * a / (20 * 20) + b * b / (10.5 * 10.5) > 1;
+    // The loops of the bow leave the knot like petals, and are open inside.
+    bool petal(double x, double y, double from, double long, double wide) {
+      const lean = .4;
+      final u = x.abs() / k, v = -(y / k + 56), a = u * cos(lean) + v * sin(lean) - from, b = v * cos(lean) - u * sin(lean);
+      if (a <= 0 || a >= long) return false;
+      return b.abs() < wide * sin(pi * pow(a / long, 1.25));
     }
 
+    bool loop(double x, double y) => petal(x, y, 0, 82, 29) && !petal(x, y, 33, 35, 9.5);
     bool knot(double x, double y) => x * x + pow(y + 56 * k, 2) < pow(11.5 * k, 2);
     bool aroundKnot(double x, double y) => x * x + pow(y + 56 * k, 2) < pow(14.5 * k, 2);
     final box = Rect.fromLTRB(-78 * k, -9 * k, 78 * k, 84 * k), lid = Rect.fromLTRB(-90 * k, -43 * k, 90 * k, -15 * k);
-    final bow = Rect.fromLTRB(-80 * k, -106 * k, 80 * k, -40 * k);
+    final bow = Rect.fromLTRB(-90 * k, -124 * k, 90 * k, -40 * k);
     return [
       ...t.strew(box, size, (x, y) => beside(x), part: Part.side, within: .74, crowd: .04),
       ...t.strew(box, size, (x, y) => ribbon(x), part: Part.flap, within: .74, crowd: .04),
       ...t.strew(lid, size, (x, y) => beside(x), part: Part.lid, within: .74, crowd: .04),
       ...t.strew(lid, size, (x, y) => ribbon(x), part: Part.flap, within: .74, crowd: .04),
-      ...t.strew(bow, size * .85, (x, y) => y < -45 * k && loop(x, y) && !aroundKnot(x, y), part: Part.sealHeart, within: .74, crowd: .06, fine: true),
+      ...t.strew(bow, size * .85, (x, y) => y < -46 * k && loop(x, y) && !aroundKnot(x, y), part: Part.sealHeart, within: .74, crowd: .06, fine: true),
       ...t.strew(bow, size * .85, knot, part: Part.sealHeart, within: .7, crowd: .1),
     ];
   }

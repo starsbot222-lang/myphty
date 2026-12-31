@@ -57,7 +57,8 @@ class WordField extends StatefulWidget {
     this.words = phrases,
     this.wind,
     this.onBlown,
-    this.festive = false,
+    this.fireworks = false,
+    this.balloons = false,
     this.away = 0,
   });
   final LovePalette palette;
@@ -101,8 +102,8 @@ class WordField extends StatefulWidget {
   final ValueListenable<double>? wind;
   final VoidCallback? onBlown;
 
-  /// Fireworks behind the words of [FieldShape.text].
-  final bool festive;
+  /// What there is behind the words of [FieldShape.text].
+  final bool fireworks, balloons;
 
   /// Sweeps the words off to the left (-1) or the right (1). With other [words]
   /// and no longer away, they come back in from the opposite side.
@@ -203,7 +204,7 @@ int _argb(double alpha, double r, double g, double b) =>
     (_unit(alpha) * 255 + .5).toInt() << 24 | (r + .5).toInt() << 16 | (g + .5).toInt() << 8 | (b + .5).toInt();
 
 class _WordFieldState extends State<WordField> with SingleTickerProviderStateMixin {
-  static const _count = 1700, _main = 950, _dust = 36, _flameCount = 300;
+  static const _count = 1700, _main = 950, _dust = 36, _flameCount = 300, _balloonMost = 110;
   final _rnd = Random(7);
   final _frame = ValueNotifier(0);
   late final List<_Word> _words;
@@ -216,11 +217,20 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
   int _textJob = 0;
   double _burst = 0;
   late double _dim = widget.dim;
-  final _batch = _Batch(_count + _dust), _bigBatch = _Batch(_count), _flames = _Batch(_flameCount);
+  final _batch = _Batch(_count + _dust), _bigBatch = _Batch(_count), _flames = _Batch(_flameCount), _airy = _Batch(_balloonMost * 6);
 
   /// How far the words have taken on the colours of a spelled text, or of the
   /// envelope.
   double _textAmt = 0, _envelopeAmt = 0;
+
+  /// How much of the fireworks and balloons there is.
+  double _boom = 0, _lift = 0;
+
+  /// A balloon 50 in radius.
+  late final _balloon = _typesetter(lead: .62).strew(const Rect.fromLTRB(-50, -60, 50, 62), 9.5, (x, y) {
+    final k = y < 0 ? y / 58 : y / 62, wide = 50 * sqrt(max(0, 1 - k * k)) * (y > 0 ? 1 - .22 * k * k : 1);
+    return x.abs() < wide;
+  }, within: .72, crowd: .05).take(_balloonMost - 8).toList();
 
   late Envelope _envelope;
   Duration? _pressed; // when the seal was
@@ -392,6 +402,15 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
   static double _litAt(int i) => 2.1 + .22 * i;
   double _flame(int i) => _burning[i] * Curves.easeOutBack.transform(_unit((_sinceShape - _litAt(i)) / .5));
 
+  /// How much light all the candles give, 0..1.
+  double get _light {
+    var sum = 0.0;
+    for (var i = 0; i < Cake.candles; i++) {
+      sum += _flame(i).clamp(0, 1);
+    }
+    return sum / Cake.candles;
+  }
+
   void _blow(double dt) {
     _wind += ((widget.wind?.value ?? 0) - _wind) * (1 - exp(-dt * 14));
     if (_sinceShape < _litAt(Cake.candles) + .3) return;
@@ -400,8 +419,8 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
         _out[i] += dt;
         continue;
       }
-      // A weak breath only makes them flicker, and they recover.
-      final loss = _wind < .22 ? -.7 : _wind * (1.5 + .7 * sin(i * 2.4));
+      // Even a light breath puts them out, and one may take several.
+      final loss = _wind < .12 ? -.2 : (.7 + _wind) * (1.6 + .5 * sin(i * 2.4));
       _burning[i] = (_burning[i] - loss * dt).clamp(0, 1);
     }
     if (!_blown && _out.every((t) => t > 1.1)) {
@@ -708,6 +727,9 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
     final ramp = min(1.0, _sinceShape / 1.5);
     _dim += (widget.dim - _dim) * (1 - exp(-dt * 4));
     _textAmt += ((shape == FieldShape.text && _burst == 0 ? 1 : 0) - _textAmt) * (1 - exp(-dt * 3));
+    final spelt = shape == FieldShape.text && _burst == 0;
+    _boom += ((spelt && widget.fireworks ? 1 : 0) - _boom) * (1 - exp(-dt * 3));
+    _lift += ((spelt && widget.balloons ? 1 : 0) - _lift) * (1 - exp(-dt * 2));
     final pieces = shape == FieldShape.envelope || shape == FieldShape.emblem || shape == FieldShape.gift || shape == FieldShape.cake;
     _envelopeAmt += ((pieces ? 1 : 0) - _envelopeAmt) * (1 - exp(-dt * 3));
     // Words change their phrase in flight, where nobody can tell.
@@ -846,7 +868,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
             tx = slot.x;
             ty = slot.y - .05 * _beat * b.height * (1 - _unit(opening * 4));
             ts = slot.size;
-            ta = _soft(w, slot);
+            ta = _clear(w, slot);
             w.depth = slot.tone;
             if (slot.part == Part.sealHeart) {
               // The bow comes undone.
@@ -917,7 +939,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
             tx = (slot.x * swayC + w.hz * 7 * swayS) * k;
             ty = slot.y * k + sin(_time * .9 + w.tint * 40) * 1.2;
             ts = slot.size * k * (1 + w.hz * .12);
-            ta = widget.emblem == Emblem.cake ? _clear(w, slot) : _soft(w, slot);
+            ta = widget.emblem == Emblem.cake || widget.emblem == Emblem.gift ? _clear(w, slot) : _soft(w, slot);
             turn = slot.turn;
             w.depth = slot.tone;
           }
@@ -1108,7 +1130,9 @@ class _FieldPainter extends CustomPainter {
     if (s.widget.shape == FieldShape.envelope && s._book != null && s._opening > .8) {
       _paintBook(canvas, size, c, s._book!);
     } else {
-      if (s.widget.festive && s._textAmt > .5) _drawFireworks(canvas, size); // behind the name
+      // Behind what is spelled.
+      if (s._lift > .02) _drawBalloons(canvas, size);
+      if (s._boom > .02) _drawFireworks(canvas, size);
       _drawWords(canvas, size, c);
       if (s._book != null && s._pressed == null) _rehearse(canvas, size, s._book!);
       if (s.widget.shape == FieldShape.cake) _drawCandles(canvas, c);
@@ -1228,16 +1252,21 @@ class _FieldPainter extends CustomPainter {
 
   /// A flame of rising words. [k] is how well it burns, [lean] how far it is blown aside.
   void _drawFlame(Canvas canvas, Offset at, double high, double k, double lean, int from) {
-    const n = 22;
+    const n = 34;
     final atlas = s._small!, batch = s._flames..length = 0, t = s._time;
+    // Its bright heart.
+    canvas.drawCircle(at - Offset(-lean * high * .2, high * .3 * k), high * .34 * k, Paint()
+      ..blendMode = BlendMode.plus
+      ..shader = ui.Gradient.radial(at - Offset(-lean * high * .2, high * .3 * k), high * .34 * k + .01,
+          [const Color(0xFFFFE7A8).withValues(alpha: .6 * k), const Color(0x00FFB04A)]));
     for (var i = 0; i < n; i++) {
       final w = s._words[from + i], age = (t * (.9 + .5 * w.shade) + w.tint * 7 + i / n) % 1.0;
       // Widest near its foot, and pointed.
-      final wide = high * .56 * sin(pi * min(1, age * .8 + .22)), rise = age * high * (.45 + .55 * k);
+      final wide = high * .5 * sin(pi * pow(min(1, age * .86 + .12), .72)), rise = age * high * (.45 + .55 * k);
       final x = at.dx + wide * w.fx * .5 + (lean + .1 * sin(t * 5 + from)) * rise * age;
       final y = at.dy - rise;
-      final rect = atlas.rects[w.phrase], sc = high * .22 * (1 - .5 * age) / atlas.font;
-      final turn = -pi / 2 + lean * .8 * age, co = cos(turn) * sc, si = sin(turn) * sc, hw = min(rect.width, atlas.font * 2) / 2, hh = rect.height / 2;
+      final rect = atlas.rects[w.phrase], sc = high * .15 * (1 - .4 * age) / atlas.font;
+      final turn = -pi / 2 + lean * .8 * age, co = cos(turn) * sc, si = sin(turn) * sc, hw = min(rect.width, atlas.font * 2.2) / 2, hh = rect.height / 2;
       final ink = _fire(.04 + age * .62);
       batch.add(Rect.fromLTWH(rect.left, rect.top, hw * 2, rect.height), co, si, x - co * hw + si * hh, y - si * hw - co * hh,
           _argb(k * (1 - age * age) * .75, ink.r, ink.g, ink.b));
@@ -1250,13 +1279,16 @@ class _FieldPainter extends CustomPainter {
   void _drawCandles(Canvas canvas, Offset c) {
     final cake = s._cake, high = cake.flameHigh, atlas = s._small!, smoke = s._bigBatch..length = 0;
     final pale = _Ink(palette.pale);
+    // All together they light up the room.
+    final light = s._light;
+    if (light > .01) _drawGlow(canvas, c + cake.wick(2, 0), cake.width * 1.15, .34 * light * (1 + .03 * sin(s._time * 7)));
     for (var i = 0; i < Cake.candles; i++) {
       final at = c + cake.wick(i, s._cakeYaw), k = s._flame(i), out = s._out[i];
       if (k > .01) {
         final flicker = 1 + .06 * sin(s._time * 9 + i * 2) + .05 * sin(s._time * 14 + i);
         final lean = s._wind * (1.3 + .5 * sin(s._time * 23 + i * 3));
         _drawGlow(canvas, at - Offset(0, high * .4), high * 2.4 * k, .75 * k * flicker);
-        _drawFlame(canvas, at, high * flicker * (1 - .35 * s._wind), k, lean, i * 22);
+        _drawFlame(canvas, at, high * flicker * (1 - .35 * s._wind), k, lean, i * 34);
       } else if (out > 0 && out < 2.2) {
         for (var j = 0; j < 7; j++) {
           final w = s._words[100 + i * 7 + j], age = out - j * .12;
@@ -1274,13 +1306,13 @@ class _FieldPainter extends CustomPainter {
   void _drawFireworks(Canvas canvas, Size size) {
     const rockets = 4, sparks = 60, cycle = 2.9;
     final atlas = s._small!, batch = s._flames..length = 0;
-    final reach = min(size.width * .36, size.height * .22), show = _unit((s._textAmt - .5) * 2);
+    final reach = min(size.width * .36, size.height * .22), show = s._boom;
     for (var i = 0; i < rockets; i++) {
       final all = s._time / cycle + i / rockets, turn = all.floor(), t = (all - turn) * cycle;
       double some(int n) => (sin((turn * 7.13 + i * 3.7 + n) * 12.9898) * 43758.5453) % 1;
       final top = Offset(size.width * (.14 + .72 * some(1)), size.height * (.1 + .24 * some(2)));
-      final ink = _confetti[(some(3) * _confetti.length).toInt()];
-      void spark(double x, double y, int word, double high, double angle, double alpha) {
+      final one = (some(3) * _party.length).toInt(), ink = _party[one], other = _party[(one + 1 + (some(5) * 2).toInt()) % _party.length];
+      void spark(double x, double y, int word, double high, double angle, double alpha, _Ink ink) {
         final rect = atlas.rects[s._words[word].phrase], sc = high / atlas.font;
         final co = cos(angle) * sc, si = sin(angle) * sc, hw = rect.width / 2, hh = rect.height / 2;
         batch.add(rect, co, si, x - co * hw + si * hh, y - si * hw - co * hh, _argb(alpha * show, ink.r, ink.g, ink.b));
@@ -1290,7 +1322,7 @@ class _FieldPainter extends CustomPainter {
       if (t < climb) {
         final k = t / climb, y = size.height * (1.02 - .2 * (1 - k)) + (top.dy - size.height * 1.02) * (1 - (1 - k) * (1 - k));
         for (var j = 0; j < 5; j++) {
-          spark(top.dx, y + j * 15, i * sparks + j, 8, -pi / 2, (1 - j / 5) * _unit(k * 6) * .9);
+          spark(top.dx, y + j * 15, i * sparks + j, 8, -pi / 2, (1 - j / 5) * _unit(k * 6) * .9, ink);
         }
         continue;
       }
@@ -1302,12 +1334,44 @@ class _FieldPainter extends CustomPainter {
         final z = 1 - 2 * (j + .5) / sparks, a = j * 2.39996, r = sqrt(1 - z * z) * reach * open * (.8 + .4 * some(4));
         final x = cos(a) * r, y = sin(a) * r;
         spark(top.dx + x, top.dy + y + 34 * age * age, i * sparks + j, 5.5 + 3 * w.shade, atan2(y, x) + (x < 0 ? pi : 0),
-            fade * fade * (.55 + .45 * w.shade));
+            fade * fade * (.55 + .45 * w.shade), j.isEven ? ink : other);
       }
     }
     batch.draw(canvas, atlas.image, Paint()
       ..filterQuality = FilterQuality.medium
       ..blendMode = BlendMode.plus);
+  }
+
+  /// Balloons of words that rise past what is spelled, each on a string.
+  void _drawBalloons(Canvas canvas, Size size) {
+    const n = 6, places = [.13, .84, .33, .95, .04, .66];
+    final atlas = s._small!, batch = s._airy..length = 0;
+    for (var i = 0; i < n; i++) {
+      final all = s._time / (13 + i % 3 * 2) + i * .37 + .55, turn = all.floor(), t = all - turn;
+      final r = min(size.width * .13, 74) * (1 - .1 * (i % 3)), k = r / 50;
+      final y = size.height * (1.16 - 1.4 * t), sway = sin(s._time * .8 + i * 2);
+      final x = size.width * places[(i + turn) % n] + sway * r * .22, lean = sway * .1, ink = _party[(i + turn) % _party.length];
+      // Faint where the text is.
+      final clear = s._lift * (.2 + .7 * _unit((.8 - y / size.height) / .14));
+      final cl = cos(lean), sl = sin(lean);
+      void put(int phrase, double u, double v, double high, double angle, double alpha, double shine) {
+        final rect = atlas.rects[phrase], sc = high / atlas.font, co = cos(angle) * sc, si = sin(angle) * sc, hw = rect.width / 2, hh = rect.height / 2;
+        final px = x + u * cl - v * sl, py = y + u * sl + v * cl;
+        batch.add(rect, co, si, px - co * hw + si * hh, py - si * hw - co * hh,
+            _argb(alpha * clear, ink.r + (255 - ink.r) * shine, ink.g + (255 - ink.g) * shine, ink.b + (255 - ink.b) * shine));
+      }
+
+      for (final slot in s._balloon) {
+        // Light falls on it from the upper left.
+        final dx = slot.x + 20, dy = slot.y + 24, shine = _unit(1 - (dx * dx + dy * dy) / 900) * .75;
+        put(slot.phrase, slot.x * k, slot.y * k, slot.size * k, lean, .45 + .5 * slot.tone, shine);
+      }
+      for (var j = 0; j < 5; j++) {
+        final v = 74.0 + j * 19, wave = sin(s._time * 1.6 + j * .9 + i);
+        put(s._words[i * 5 + j].own, wave * 3.2 * k, v * k, 6.4 * k, pi / 2 + cos(s._time * 1.6 + j * .9 + i) * .18, .55 - .08 * j, .3);
+      }
+    }
+    batch.draw(canvas, atlas.image, Paint()..filterQuality = FilterQuality.medium);
   }
 
   /// Words that rise off the heart like tongues of fire.
@@ -1349,25 +1413,32 @@ class _FieldPainter extends CustomPainter {
   }
 
   static const _gold = Color(0xFFFFCB52);
+
+  /// Not only the colours of the palette, or it would be no party.
+  static final _party = [for (final c in const [_gold, Color(0xFFFF7FB4), Color(0xFF62CDFF), Color(0xFF6FE6B4), Color(0xFFFF8A6B)]) _Ink(c)];
+  static final _warm = _Ink(const Color(0xFFFFC98A));
   late final _confetti = [
-    for (final c in [Colors.white, _gold, palette.word, palette.pale, Color.lerp(palette.accent, Colors.white, .35)!, _gold]) _Ink(c),
+    _Ink(Colors.white), _Ink(palette.word), ..._party,
   ];
   late final _bright = _Ink(Color.lerp(palette.pale, Colors.white, .45)!);
 
   /// Whether the emblem is of many pieces, which have to differ all the more.
   bool get _piled => s.widget.emblem == Emblem.cake || s.widget.emblem == Emblem.gift;
 
+  bool get _isGift => switch (s.widget.shape) { FieldShape.gift => true, FieldShape.emblem => s.widget.emblem == Emblem.gift, _ => false };
+
   /// The colours of the pieces, by [Part].
   late final _parts = [
     for (final part in Part.values)
       switch (part) {
         Part.text => null,
-        Part.sealHeart => _Ink(Colors.white),
-        Part.flap => _Ink(Color.lerp(palette.pale, Colors.white, .85)!),
+        Part.sealHeart => _Ink(_isGift ? Color.lerp(_gold, Colors.white, .3)! : Colors.white),
+        Part.flap => _Ink(_isGift ? _gold : Color.lerp(palette.pale, Colors.white, .85)!),
         Part.side => _Ink(Color.lerp(palette.pale, palette.word, s.widget.shape == FieldShape.emblem && !_piled ? .5 : .78)!),
         Part.lid => _Ink(Color.lerp(palette.pale, palette.word, .36)!),
         Part.candle => _Ink(Color.lerp(palette.pale, _gold, .72)!),
-        Part.plate => _Ink(Color.lerp(palette.pale, palette.mid, .2)!),
+        Part.plate => _Ink(Color.lerp(palette.pale, _gold, .55)!),
+        Part.berry => _Ink(const Color(0xFFFF5C74)),
       },
   ];
 
@@ -1391,6 +1462,9 @@ class _FieldPainter extends CustomPainter {
     final bright = _bright, parts = _parts, hero = s._hero;
     final shape = s.widget.shape, emblem = shape == FieldShape.emblem, envelope = shape == FieldShape.envelope;
     final textAmt = s._textAmt, envelopeAmt = s._envelopeAmt, flash = s._flash, time = s._time;
+    final cake = shape == FieldShape.cake ? s._cake : null, light = cake == null ? 0.0 : s._light;
+    // Now and then a gleam runs over the name.
+    final gleam = (time % 4.2) / 1.5 * 1.6 - .8, gleams = s._boom > .02;
     final mix = _Mix(), strength = (1 + flush * .4) * s._dim, width = size.width, height = size.height, cx = c.dx, cy = c.dy;
     for (final w in s._order) {
       if (w.alpha < .02 || identical(w, hero)) continue;
@@ -1417,13 +1491,19 @@ class _FieldPainter extends CustomPainter {
       };
       final piece = slot == null ? null : parts[slot.part.index];
       if (piece != null) {
-        if (envelopeAmt > .01) mix.add(piece, envelopeAmt * (.75 + .25 * w.shade));
+        if (envelopeAmt > .01) mix.add(slot!.part == Part.candle ? _party[slot.hue % _party.length] : piece, envelopeAmt * (.75 + .25 * w.shade));
+        // The nearer to the candles, the more of their light.
+        if (cake != null) mix.add(_warm, light * .3 * _unit(.75 - w.y / cake.width * 1.7));
       } else if (emblem) {
         mix.add(bright, .25 + .4 * w.shade);
       } else if (shape == FieldShape.gift || shape == FieldShape.cake) {
         mix.add(_confetti[(w.tint * _confetti.length).toInt()], .85);
       }
-      final color = _argb(w.alpha * strength, mix.r, mix.g, mix.b);
+      if (gleams && shape == FieldShape.text) {
+        final d = (w.x / width + w.y / height * .3 - gleam) / .09;
+        if (d.abs() < 3) mix.add(_party[0], exp(-d * d) * .95 * s._boom);
+      }
+      final color = _argb(w.alpha * (cake == null ? strength : strength * (.72 + .28 * light)), mix.r, mix.g, mix.b);
       if (w.turn.abs() < .01) {
         (large ? bigBatch : batch).add(rect, sc, 0, x - hw, y - hh, color);
       } else {
