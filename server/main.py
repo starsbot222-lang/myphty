@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import os
 import sys
+import time
 from pathlib import Path
 
 from aiohttp import web
@@ -20,7 +21,8 @@ from telegram import Telegram, TelegramError, check_init_data
 from texts import UZ, texts
 
 PUBLIC = Path(__file__).resolve().parent.parent / "public"
-SHOP, BOT, TOKEN, READY = (web.AppKey(k) for k in ("shop", "bot", "token", "ready"))
+SHOP, BOT, TOKEN, READY, RECOVERY = (web.AppKey(k) for k in ("shop", "bot", "token", "ready", "recovery"))
+HANDOVER = 120  # seconds after which the server that ran before this one is surely gone
 
 
 def telegram_user(request):
@@ -156,6 +158,12 @@ async def introduce(app):
     print(f"@{bot.name} tayyor: {url}", flush=True)
 
 
+async def recover(shop):
+    started = int(time.time())
+    await asyncio.sleep(HANDOVER)
+    await shop.recover(started)
+
+
 def compress():
     """Packs the large text files once; they are then sent packed."""
     for path in [*PUBLIC.glob("*.js"), *PUBLIC.glob("assets/**/*.[ot]tf")]:
@@ -180,9 +188,11 @@ async def create_app(token, admin, url, database="", api="https://api.telegram.o
     async def get_ready(_):
         # Meanwhile it already answers: whoever woke the server up is waiting.
         app[READY] = asyncio.create_task(introduce(app))
+        app[RECOVERY] = asyncio.create_task(recover(app[SHOP]))
 
     async def stop(_):
         app[READY].cancel()
+        app[RECOVERY].cancel()
 
     app.on_startup.append(get_ready)
     app.on_cleanup.append(stop)

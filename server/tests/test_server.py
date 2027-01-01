@@ -129,7 +129,7 @@ async def world(request, tmp_path, monkeypatch):
         url = request.getfixturevalue("postgres")
         import asyncpg
         c = await asyncpg.connect(url)
-        await c.execute("DROP TABLE IF EXISTS settings, free_users, orders, receipts, doubted_users, ended")
+        await c.execute("DROP TABLE IF EXISTS settings, free_users, orders, receipts, distrusted, ended, undelivered")
         await c.close()
         url += ("&" if "?" in url else "?") + "channel_binding=prefer"  # as in the strings Neon hands out
     fake = web.Application(client_max_size=30_000_000)
@@ -458,6 +458,49 @@ async def test_a_payment_ended_and_taken_back_may_be_made_after_all(world):
     assert again["id"] == order["id"] and (await world.api("GET", "me", 700001))["free"]
 
 
+async def test_a_receipt_lost_when_the_server_stops_is_asked_for_again(world):
+    await world.open_shop()
+    shop = world.client.app[main.SHOP]
+    lost, fine = [await world.api("POST", "orders", user, json=GREETING) for user in (7, 8)]
+    await world.api("POST", f"orders/{fine['id']}/receipt", 8, data=PNG)
+    await world.settle()
+    assert not await shop.db.run("SELECT * FROM undelivered")
+
+    async def stops(*_, **__):
+        raise asyncio.CancelledError
+    call, shop.telegram.call = shop.telegram.call, stops
+    with pytest.raises(asyncio.CancelledError):
+        await shop.submit_receipt({"id": 7, "first_name": "Ali"}, lost["id"], file=PNG)
+    shop.telegram.call = call
+    assert (await world.api("GET", "me", 7))["order"]["status"] == "review"
+    # It might still be on its way from the server that is about to stop.
+    await shop.recover(int(time.time()) - 60)
+    assert (await world.api("GET", "me", 7))["order"]["status"] == "review"
+    told = len(world.sent(8))
+    await shop.recover(int(time.time()) + 1)
+    assert (await world.api("GET", "me", 7))["order"]["status"] == "unpaid" and "qaytadan yuboring" in world.sent(7)[-1]["text"]
+    assert (await world.api("GET", "me", 8))["order"]["status"] == "review" and len(world.sent(8)) == told
+    assert (await order_with(world, 7, good_receipt(world)))["status"] == "done"
+
+
+async def test_the_admin_finds_what_waits_for_an_answer(world):
+    await world.open_shop()
+    assert "waiting" not in buttons(world.sent(ADMIN)[-1])
+    await world.press(ADMIN, "waiting")
+    assert "yo‘q" in world.sent(ADMIN)[-1]["text"]
+    orders = [await order_with(world, user, PNG) for user in (7, 8)]
+    await world.write(ADMIN, "/admin")
+    assert buttons(world.sent(ADMIN)[-1])["waiting"].endswith(": 2")
+    await world.press(ADMIN, "waiting")
+    for order, user, message in zip(orders, (7, 8), world.sent(ADMIN)[-2:]):
+        assert f"#{order['id']}" in message["text"] and f"<code>{user}</code>" in message["text"] and "Madina &lt;3" in message["text"]
+        assert set(buttons(message)) == {f"ok:{order['id']}", f"no:{order['id']}"}
+    await world.update(callback_query={"id": "c", "from": {"id": ADMIN}, "data": f"ok:{orders[0]['id']}",
+                                       "message": {"message_id": 9, "chat": {"id": ADMIN}, "text": "Buyurtma\n\nCheki"}})
+    assert world.sent(ADMIN, "editMessageText")[-1]["text"] == "Buyurtma\n\n✅ Tasdiqlandi"
+    assert (await world.api("GET", f"orders/{orders[0]['id']}", 7))["status"] == "done"
+
+
 async def test_many_buyers_are_shown_in_pages(world):
     db = world.client.app[main.SHOP].db
     for user in range(700001, 700013):
@@ -616,10 +659,10 @@ async def test_the_bot_approves_a_faultless_receipt_and_the_admin_may_take_it_ba
 
     # From now on the admin judges this customer, until one of the receipts turns out well.
     order = await order_with(world, 7, good_receipt(world, number="5550001112", minute="13:01"))
-    assert order["status"] == "review" and "oldingi cheki rad etilgan" in world.sent(ADMIN, "editMessageCaption")[-1]["caption"]
+    assert order["status"] == "review" and "oldin puli tushmagan" in world.sent(ADMIN, "editMessageCaption")[-1]["caption"]
     await world.press(ADMIN, f"ok:{order['id']}")
     db = world.client.app[main.SHOP].db
-    assert (await world.api("GET", "me", 7))["free"] and not await db.run("SELECT * FROM doubted_users")
+    assert (await world.api("GET", "me", 7))["free"] and not await db.run("SELECT * FROM distrusted")
 
 
 async def test_with_a_real_receipt(world, monkeypatch):
@@ -641,10 +684,13 @@ async def test_a_doubtful_receipt_is_left_to_the_admin(world):
     [edit] = world.sent(ADMIN, "editMessageCaption")
     assert "15 000 so‘m topilmadi, chekda 5 000 so‘m bor" in edit["caption"]
     assert [b["callback_data"] for b in edit["reply_markup"]["inline_keyboard"][0]] == [f"ok:{order['id']}", f"no:{order['id']}"]
-    # Once refused, a better one does not slip through either.
+    # Once refused it stays so, however often it is sent. But whoever then sends the right one need not wait.
     await world.press(ADMIN, f"no:{order['id']}")
-    assert (await order_with(world, 7, good_receipt(world)))["status"] == "review"
-    # Nor does a file that cannot be read, or fetched.
+    assert (await order_with(world, 7, good_receipt(world, price="5 000")))["status"] == "review"
+    assert "oldin ham yuborilgan" in world.sent(ADMIN, "editMessageCaption")[-1]["caption"]
+    await world.press(ADMIN, f"no:{order['id']}")
+    assert (await order_with(world, 7, good_receipt(world, number="77203418865", minute="12:50")))["status"] == "done"
+    # A file that cannot be fetched is for the admin, too.
     await world.api("POST", "orders", 8, json=GREETING)
     await world.write(8, photo=[{"file_id": "gone"}])
     await world.settle()

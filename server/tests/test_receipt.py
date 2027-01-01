@@ -38,6 +38,11 @@ def test_a_faultless_receipt():
     assert judge(russian) == ([], ["2027-01-01 12:45", "#3390157742"])
 
 
+def test_a_receipt_without_a_number():
+    text = "10:30 22 %\n1 января 2027, 10:30\nUS\nВы перевели\n5 000 сум.\nVali A.\nна карту *9012\nКомиссия\n55 сум.\nКатегория\nПеревод\nБесплатные\nпереводы\n"
+    assert judge(text) == ([], ["2027-01-01 10:30"])
+
+
 @pytest.mark.parametrize("written, price", [
     ("5 000 so'm", 5000), ("5000 сум", 5000), ("5,000.00 UZS", 5000), ("-5 000,00 so‘m", 5000), ("5.000 sum", 5000), ("15 000 so'm", 15000),
     ("1 250 000 so'm", 1250000), ("Jami 5\u00a0000so'm", 5000),

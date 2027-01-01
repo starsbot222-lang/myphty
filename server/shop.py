@@ -240,6 +240,7 @@ class Shop:
         if not rows:
             raise Refused("in_review" if waiting else "no_order")
         order = rows[0]
+        await self.db.run("INSERT INTO undelivered (order_id, since) VALUES ($1, $2) ON CONFLICT (order_id) DO UPDATE SET since = excluded.since", order["id"], int(time.time()))
         g = json.loads(order["greeting"])
         name = " ".join(filter(None, [user.get("first_name"), user.get("last_name")]))
         nick = f" @{user['username']}" if user.get("username") else ""
@@ -258,13 +259,31 @@ class Shop:
             else:
                 message = await self.telegram.call("sendDocument", document=document, **common)
         except TelegramError as e:
-            await self.db.run("UPDATE orders SET status = 'unpaid' WHERE id = $1 AND status = 'review'", order["id"])
+            await self._take_back(order["id"])
             print("receipt not delivered:", e, flush=True)
             raise Refused("send_failed") from None
+        await self.db.run("DELETE FROM undelivered WHERE order_id = $1", order["id"])
         order["status"] = "review"
         if await self.checks_receipts():
             self._checks[order["id"]] = self.later(self._check(order, file or photo or document, message["message_id"], common))
         return order
+
+    async def _take_back(self, order_id):
+        """Lets a receipt be sent again that the admin has not got. None if that is not needed."""
+        rows = await self.db.run("UPDATE orders SET status = 'unpaid' WHERE id = $1 AND status = 'review' RETURNING *", order_id)
+        await self.db.run("DELETE FROM undelivered WHERE order_id = $1", order_id)
+        return rows[0] if rows else None
+
+    async def recover(self, before):
+        """Asks again for the receipts that were on their way to the admin when the server stopped, at some time before this one."""
+        for row in await self.db.run("SELECT order_id FROM undelivered WHERE since < $1", before):
+            if order := await self._take_back(row["order_id"]):
+                g = json.loads(order["greeting"])
+                await self.tell(order["user_id"], texts(g["lang"])["send_again"].format(name=escape(g["name"])))
+
+    async def waiting(self):
+        """Orders whose receipts wait for a verdict, the oldest first."""
+        return await self.db.run("SELECT * FROM orders WHERE status = 'review' ORDER BY id")
 
     async def _send_file(self, data, common):
         kind = file_kind(data)
@@ -313,8 +332,8 @@ class Shop:
     async def _history(self, order, marks):
         """What speaks against a receipt from before. Remembers it, so that it is never approved unseen a second time."""
         doubts, before = [], None
-        if await self.db.run("SELECT 1 AS yes FROM doubted_users WHERE user_id = $1", order["user_id"]):
-            doubts.append("bu mijozning oldingi cheki rad etilgan yoki o‘zi chiqarilgan")
+        if await self.db.run("SELECT 1 AS yes FROM distrusted WHERE user_id = $1", order["user_id"]):
+            doubts.append("bu mijoz chiqarilgan yoki oldin puli tushmagan")
         for mark in marks:
             if not await self.db.run("INSERT INTO receipts (mark, order_id) VALUES ($1, $2) ON CONFLICT (mark) DO NOTHING RETURNING mark", mark, order["id"]):
                 [before] = await self.db.run("SELECT order_id FROM receipts WHERE mark = $1", mark)
@@ -324,8 +343,8 @@ class Shop:
 
     async def _doubt(self, user_id, doubted):
         """Whether receipts of this customer are for the admin alone to judge."""
-        await self.db.run("INSERT INTO doubted_users (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING" if doubted
-                          else "DELETE FROM doubted_users WHERE user_id = $1", user_id)
+        await self.db.run("INSERT INTO distrusted (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING" if doubted
+                          else "DELETE FROM distrusted WHERE user_id = $1", user_id)
 
     def later(self, work):
         """Does something without anybody waiting for it."""
@@ -353,7 +372,8 @@ class Shop:
         else:
             g = json.loads(order["greeting"])
             reached = await self.tell(order["user_id"], texts(g["lang"])["rejected"].format(name=escape(g["name"])))
-        await self._doubt(order["user_id"], not paid)
+        if paid:
+            await self._doubt(order["user_id"], False)
         return {**order, "reached": reached}
 
     async def revoke(self, order_id):
