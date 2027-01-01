@@ -1,4 +1,4 @@
-# Morphy
+# Myphty
 
 "I love you" in 40 languages: a Telegram bot with a Mini App (Flutter Web). The sender types a name, adds an optional letter, date and closing question, picks a colour and watches the result for free. The link to send costs money. The recipient opens it in any browser: they break the seal of an envelope, a book rises out of it, and the camera flies into the heart burning above its pages. Hundreds of small "I love you"s then form a big heart, the name and the number of days together, then the letter and a question whose "No" button runs away. A "Yes" is reported to the sender in the bot. A rose under glass closes the story; its petals float around "I love you" until one closes the page, watches again, or goes to the bot to make one of their own.
 
@@ -12,12 +12,12 @@ The sky (`lib/love/sky.dart`) is the real one over Uzbekistan in the night after
 
 1. The app shows the price and the card number; the bot sends the same to the chat.
 2. The customer transfers the money and sends the receipt (picture or PDF), in the app or in the chat.
-3. The admin gets the receipt with **✅ Ha / ❌ Yo'q**. Meanwhile the server reads it. If the sum, the card (or the holder's name) and the date are right and the receipt has not been used before, the bot approves it by itself and the admin gets **❌ Pul tushmagan** instead, which takes the link back. Otherwise it says what is in doubt and leaves the verdict to the admin.
+3. The admin gets the receipt with **✅ Ha / ❌ Yo'q**. Meanwhile the server reads it. If the sum, the card (or the holder's name) and the date are right and the receipt has not been used before, the bot approves it by itself and the admin gets **🗑 Pul tushmadi** instead, which takes the link back. Otherwise it says what is in doubt and leaves the verdict to the admin.
 4. After the approval the link appears in the app and in the chat. It waits to be sent for as long as one likes, and works for one day from when the recipient first opens it. The sender's own look through the bot's button does not count.
 
 A customer pays for a link once. After the first approved payment every later link is free for that Telegram account. Flowers, the hundred and one roses and the portrait made from a photo work the same way: anyone may look at them and try them out, and the first paid order that has any of them opens all of them for good. While a receipt is being checked nothing else can be ordered that costs something, so nobody pays twice.
 
-Receipts are read on the server itself with [Tesseract](https://github.com/tesseract-ocr/tesseract): no account, no cost, and nothing is sent to anybody. It reads what a receipt says, not whether the money has arrived, so a well-made forgery passes; the admin should still compare receipts with the card now and then. A refused receipt may be followed by a better one, which the bot approves as usual; but after a link was taken back, that customer's receipts wait for the admin. To see how the bot reads a receipt, the admin sends one to the bot. `/admin` has a button that turns all this off.
+Receipts are read on the server itself with [Tesseract](https://github.com/tesseract-ocr/tesseract): no account, no cost, and nothing is sent to anybody. It reads quickly first, in Latin letters alone, and if anything is in doubt once more and in Russian too. If the server stops meanwhile, the next one begins anew two minutes later. It reads what a receipt says, not whether the money has arrived, so a well-made forgery passes; the admin should still compare receipts with the card now and then. A refused receipt may be followed by a better one, which the bot approves as usual; but after a link was taken back, that customer's receipts wait for the admin. To see how the bot reads a receipt, the admin sends one to the bot. `/admin` has a button that turns all this off.
 
 The admin sets everything with `/admin` in the bot: price (0 makes it free for all), what the flowers add to it (customers are offered none until this is set), card, and who gets links for free for life, by Telegram ID. Customers find their ID with `/id`.
 

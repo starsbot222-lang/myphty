@@ -9,7 +9,7 @@ from html import escape
 from urllib.parse import quote
 
 from ocr import read_text
-from receipt import doubts_and_marks, may_be_receipt
+from receipt import doubts_and_marks, may_be_receipt, read_well
 from telegram import TelegramError
 from texts import card_text, money, texts
 
@@ -18,6 +18,8 @@ REMEMBER = 60  # seconds for which settings are not asked of the database again
 MAX_ANSWERS = 5  # so that nobody can flood a sender through an open link
 MAX_IN_REVIEW = 3  # nor the admin with receipts
 MAX_WRONG = 3  # pictures in a row that the bot refuses by itself
+PAUSE = 3  # seconds before a file that could not be fetched is asked for again
+CHECKING = "⏳ <b>Bot tekshiryapti</b>, bir-ikki daqiqa kuting. Mos kelsa, o‘zi tasdiqlaydi, tugmani bosish shart emas."
 UNREACHED = "(mijozga xabar bormadi, u botni bloklagan bo‘lishi mumkin)"
 PAID = "status = 'done' AND price > 0 AND id NOT IN (SELECT order_id FROM ended)"  # orders that give their customer something for good
 BOUQUET = re.compile("|".join(f"([a-zA-D][a-h]){{{n}}}" for n in (1, 3, 5, 7)))  # kind and colour of each flower
@@ -264,12 +266,10 @@ class Shop:
         name = " ".join(filter(None, [user.get("first_name"), user.get("last_name")]))
         nick = f" @{user['username']}" if user.get("username") else ""
         caption = (f"🧾 <b>Chek</b> · buyurtma #{order['id']}\n💰 <b>{money(order['price'])}</b>\n👤 {escape(name)}{escape(nick)}\n"
-                   f"🆔 <code>{user['id']}</code>\n💌 Kimga: {escape(g['name'])}{''.join(' · ' + WITH[extra] for extra in extras_of(g))}\n\nPul tushgan bo‘lsa, tasdiqlang.")
-        buttons = {"inline_keyboard": [[
-            {"text": "✅ Ha", "callback_data": f"ok:{order['id']}"},
-            {"text": "❌ Yo‘q", "callback_data": f"no:{order['id']}"},
-        ]]}
-        common = {"chat_id": self.admin, "caption": caption, "parse_mode": "HTML", "reply_markup": buttons}
+                   f"🆔 <code>{user['id']}</code>\n💌 Kimga: {escape(g['name'])}{''.join(' · ' + WITH[extra] for extra in extras_of(g))}\n\n")
+        checks = await self.checks_receipts()
+        common = {"chat_id": self.admin, "caption": caption + (CHECKING if checks else "Pul tushgan bo‘lsa, tasdiqlang."),
+                  "parse_mode": "HTML", "reply_markup": verdict_buttons(order["id"])}
         try:
             if file:
                 message = await self._send_file(file, common)
@@ -283,8 +283,9 @@ class Shop:
             raise Refused("send_failed") from None
         await self.db.run("DELETE FROM undelivered WHERE order_id = $1", order["id"])
         order["status"] = "review"
-        if await self.checks_receipts():
-            self._checks[order["id"]] = self.later(self._check(order, file or photo or document, message["message_id"], common))
+        if checks:
+            there = photo or document or (message.get("photo") or [message.get("document") or {}])[-1].get("file_id", "")
+            self._checks[order["id"]] = self.later(self._check(order, file or there, there, message["message_id"], caption))
         return order
 
     async def _take_back(self, order_id):
@@ -294,11 +295,18 @@ class Shop:
         return rows[0] if rows else None
 
     async def recover(self, before):
-        """Asks again for the receipts that were on their way to the admin when the server stopped, at some time before this one."""
+        """Takes up what was left undone when the server stopped, at some time before this one: reads the receipts that it
+        had not read to the end, and asks again for those that were on their way to the admin."""
         for row in await self.db.run("SELECT order_id FROM undelivered WHERE since < $1", before):
             if order := await self._take_back(row["order_id"]):
                 g = json.loads(order["greeting"])
                 await self.tell(order["user_id"], texts(g["lang"])["send_again"].format(name=escape(g["name"])))
+        for row in await self.db.run("SELECT * FROM unread WHERE since < $1 ORDER BY order_id", before):
+            orders = await self.db.run("SELECT * FROM orders WHERE id = $1 AND status = 'review'", row["order_id"])
+            if orders and row["order_id"] not in self._checks:
+                self._checks[row["order_id"]] = self.later(self._check(orders[0], row["file"], row["file"], row["message_id"], row["caption"], again=True))
+            elif not orders:
+                await self.db.run("DELETE FROM unread WHERE order_id = $1", row["order_id"])
 
     async def waiting(self):
         """Orders whose receipts wait for a verdict, the oldest first."""
@@ -316,16 +324,39 @@ class Shop:
 
     async def read(self, receipt, price):
         """What a receipt says, None if it cannot be read, and what doubts and marks that leaves. It is given as bytes, or as Telegram's id of a file."""
-        data = receipt if isinstance(receipt, bytes) else await self.telegram.download(receipt)
+        data = receipt if isinstance(receipt, bytes) else await self._fetch(receipt)
+        card = await self.card()
         async with self._reading:
             text = await read_text(data) if file_kind(data) else None
-        return text, *doubts_and_marks(text or "", price, *await self.card())
+            doubts, marks = doubts_and_marks(text or "", price, *card)
+            if text is not None and not read_well(text, doubts) and (more := await read_text(data, "thorough")):
+                text += "\n" + more  # what the one misreads the other may get right
+                doubts, marks = doubts_and_marks(text, price, *card)
+        return text, doubts, marks
+
+    async def _fetch(self, file_id):
+        try:
+            return await self.telegram.download(file_id)
+        except TelegramError:  # once more, as the net may have been down for a moment
+            await asyncio.sleep(PAUSE)
+            return await self.telegram.download(file_id)
 
     async def is_other_picture(self, text, price):
         """Whether it was read well and has nothing to do with a payment."""
         return text is not None and not may_be_receipt(text, price, *await self.card())
 
-    async def _check(self, order, receipt, message_id, sent):
+    async def _check(self, order, receipt, there, message_id, caption, again=False):
+        """Judges a receipt, or if the server stops before that, lets the next one do it, which finds it [there] at Telegram."""
+        try:
+            await self.db.run("INSERT INTO unread (order_id, since, file, message_id, caption) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (order_id) DO UPDATE"
+                              " SET since = excluded.since, file = excluded.file, message_id = excluded.message_id, caption = excluded.caption",
+                              order["id"], int(time.time()), there, message_id, caption)
+        except Exception as e:  # it can be judged all the same
+            print("receipt not noted:", type(e).__name__, e, flush=True)
+        await self._judge(order, receipt, message_id, caption, again)
+        await self.db.run("DELETE FROM unread WHERE order_id = $1", order["id"])
+
+    async def _judge(self, order, receipt, message_id, caption, again):
         """Approves a receipt in the admin's place if nothing about it is in doubt, and refuses what is no receipt. Otherwise says what is in doubt.
 
         Reads it to the end even if the admin is faster, to know it again."""
@@ -334,7 +365,7 @@ class Shop:
             text, doubts, marks = await self.read(receipt, order["price"])
             other = await self.is_other_picture(text, order["price"])
             if not other:
-                doubts += await self._history(order, marks)
+                doubts += await self._history(order, marks, again)
         except Exception as e:  # whatever it is, the admin has the receipt
             print("receipt not checked:", type(e).__name__, e, flush=True)
             doubts = ["chekni o‘qib bo‘lmadi"]
@@ -352,27 +383,32 @@ class Shop:
             buttons = {"inline_keyboard": [[{"text": "✅ Pul tushgan", "callback_data": f"paid:{order['id']}"}]]}
         elif doubts:
             del self._checks[order["id"]]
-            note, buttons = "🤖 Bot o‘zi tasdiqlamadi: " + escape("; ".join(doubts)) + ".\nPul tushgan bo‘lsa, tasdiqlang.", sent["reply_markup"]
+            note, buttons = "🤖 Bot o‘zi tasdiqlamadi: " + escape("; ".join(doubts)) + ".\nPul tushgan bo‘lsa, tasdiqlang.", verdict_buttons(order["id"])
         else:
             done = await self.decide(order["id"], True)
             if not done:
                 return
-            note = "🤖 Bot o‘zi tasdiqladi: summa, karta va sana mos." + ("" if done["reached"] else " " + UNREACHED) + "\nPul tushmagan bo‘lsa, tugmani bosing, havola o‘chadi."
-            buttons = {"inline_keyboard": [[{"text": "❌ Pul tushmagan", "callback_data": f"undo:{order['id']}"}]]}
+            note = ("✅ <b>Bot o‘zi tasdiqladi</b>: summa, karta va sana mos.\n" + ("Havola mijozga yuborildi." if done["reached"] else UNREACHED)
+                    + " Sizdan hech narsa kerak emas.\nFaqat pul kartangizga tushmagan bo‘lsa, pastdagi tugma havolani o‘chiradi.")
+            buttons = {"inline_keyboard": [[{"text": "🗑 Pul tushmadi, havolani o‘chirish", "callback_data": f"undo:{order['id']}"}]]}
         try:
             await self.telegram.call("editMessageCaption", chat_id=self.admin, message_id=message_id, parse_mode="HTML",
-                                     caption=sent["caption"].rpartition("\n\n")[0] + "\n\n" + note, reply_markup=buttons)
+                                     caption=caption + note, reply_markup=buttons)
         except TelegramError as e:
             print("caption not changed:", e, flush=True)
 
-    async def _history(self, order, marks):
-        """What speaks against a receipt from before. Remembers it, so that it is never approved unseen a second time."""
+    async def _history(self, order, marks, again=False):
+        """What speaks against a receipt from before. Remembers it, so that it is never approved unseen a second time.
+
+        If it is read [again] because the server had stopped, it may be remembered already."""
         doubts, before = [], None
         if await self.db.run("SELECT 1 AS yes FROM distrusted WHERE user_id = $1", order["user_id"]):
             doubts.append("bu mijoz chiqarilgan yoki oldin puli tushmagan")
         for mark in marks:
             if not await self.db.run("INSERT INTO receipts (mark, order_id) VALUES ($1, $2) ON CONFLICT (mark) DO NOTHING RETURNING mark", mark, order["id"]):
-                [before] = await self.db.run("SELECT order_id FROM receipts WHERE mark = $1", mark)
+                [known] = await self.db.run("SELECT order_id FROM receipts WHERE mark = $1", mark)
+                if not (again and known["order_id"] == order["id"]):
+                    before = known
         if before:
             doubts.append(f"shu chek oldin ham yuborilgan (buyurtma #{before['order_id']})")
         return doubts
@@ -462,6 +498,10 @@ class Shop:
 
 
 WITH = {"bouquet": "💐 guldasta bilan", "roses": "🌹 katta guldasta bilan", "portrait": "🖼 portret bilan"}
+
+
+def verdict_buttons(order_id):
+    return {"inline_keyboard": [[{"text": "✅ Ha", "callback_data": f"ok:{order_id}"}, {"text": "❌ Yo‘q", "callback_data": f"no:{order_id}"}]]}
 
 
 def extras_of(greeting):

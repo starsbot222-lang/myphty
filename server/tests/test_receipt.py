@@ -61,15 +61,28 @@ def test_what_is_not_the_sum(written):
 
 
 @pytest.mark.parametrize("written", [
+    "Tyan 12:45", "l yan 12:45",  # as badly read as it is
     "01.01.2027 12:45", "01.01.27 12:45", "2027-01-01 12:45:31", "1 yanvar 2027, 12:45", "1-yanvar 12:45", "01 янв. 2027 12:45", "Jan 1, 2027 12:45", "12:45 01/01/2027"])
 def test_ways_to_write_a_date(written):
     text = GOOD.replace("01.01.2027 12:45:31", written)
     assert judge(text) == ([], ["2027-01-01 12:45", "#2841059377"])
 
 
+def test_a_month_that_cannot_be_made_out():
+    def with_line(line):
+        return judge(GOOD.replace("Sana 01.01.2027 12:45:31", line).replace("Tranzaksiya raqami 2841059377", ""))
+    for line in "1 уап 12:45", "1 уэл 12:45", "4 yan 12:45\n1 уэл 12:45", "| 1 yen. 12:45":
+        doubts, marks = with_line(line)
+        assert not doubts and "2027-01-01 12:45" in marks, line
+    assert with_line("31 дэк 23:59") == ([], ["2026-12-31 23:59"])
+    # Another day, or a month that another reading has made out.
+    assert with_line("7 уэл 12:45")[0][0] == "sanasi topilmadi"
+    assert "01.02.2026" in with_line("1 fev 12:45\n1 фэв 12:45")[0][0]
+
+
 @pytest.mark.parametrize("written, doubt", [
     ("31.12.2026 23:59", None), ("31 dekabr 23:59", None), ("02.01.2027 03:10", None), ("30.12.2026 12:45", "30.12.2026"), ("01.01.2026 12:45", "01.01.2026"),
-    ("2 fevral 12:45", "02.02.2026"), ("45.13.2027", "sanasi topilmadi"), ("", "sanasi topilmadi")])
+    ("2 fevral 12:45", "02.02.2026"), ("1 iyn 12:45", "01.06.2026"), ("14 iyl 12:45", "14.07.2026"), ("45.13.2027", "sanasi topilmadi"), ("", "sanasi topilmadi")])
 def test_only_fresh_receipts(written, doubt):
     doubts, _ = judge(GOOD.replace("01.01.2027 12:45:31", written))
     assert len(doubts) == 1 and doubt in doubts[0] if doubt else not doubts
@@ -77,15 +90,15 @@ def test_only_fresh_receipts(written, doubt):
 
 def test_whose_card():
     card = "Kimga 8600 12** **** 9012"
-    for fine in "860012******9012", "*9012", "Qabul qiluvchi: VALI ALIYEV", "Aliyev Vali Karimovich", "АLIYEV VАLI":  # some letters are Cyrillic
+    for fine in "860012******9012", "*9012", "Qabul qiluvchi: VALI ALIYEV", "Aliyev Vali Karimovich", "АLIYEV VАLI", "VALI A.", "Vali A", "A. Vali":  # some letters are Cyrillic
         assert judge(GOOD.replace(card, fine))[0] == []
-    for wrong in "8600 12** **** 9013", "Kimga VALI KARIMOV", "Kimga 90125", "":
+    for wrong in "8600 12** **** 9013", "Kimga VALI KARIMOV", "VALI K.", "VALI", "A. VALIYEV", "Kimga 90125", "":
         [doubt] = judge(GOOD.replace(card, wrong))[0]
         assert "9012" in doubt and HOLDER in doubt
 
 
 def test_payments_that_did_not_go_through():
-    for bad in "O'tkazma muvaffaqiyatsiz", "Bekor qilindi", "Платеж отклонен", "В обработке", "Payment failed":
+    for bad in "O'tkazma muvaffaqiyatsiz", "Bekor qilindi", "O'tkazma amalga oshmadi", "To'lov amalga oshirilmadi", "To'lanmagan", "Платеж отклонен", "В обработке", "Payment failed":
         [doubt] = judge(GOOD.replace("O'tkazma muvaffaqiyatli", bad))[0]
         assert "tugallanmagan" in doubt
 
@@ -96,6 +109,11 @@ def test_what_tells_receipts_apart():
     shared = GOOD + "Terminal ID 98012345\nSTIR 300123456\nTelefon raqami +998901234567\nKarta raqami 8600123456789012\n"
     assert judge(shared) == judge(GOOD)
     assert judge("")[0] == judge("12:45")[0] == ["chekni o‘qib bo‘lmadi"]
+
+
+def test_when_one_reading_is_enough():
+    russian = "Перевод выполнен\n5 000 сум\n"
+    assert receipt.read_well(GOOD, []) and not receipt.read_well(GOOD, ["x"]) and not receipt.read_well(russian, [])
 
 
 def drawn(ink, paper, width=1080, text=GOOD):
@@ -118,6 +136,31 @@ async def test_reading(look):
             "PDF": lambda: packed(drawn("black", "white"), "PDF"),
             "transparent WEBP": lambda: packed(ink_alone(), "WEBP")}[look]()
     assert judge(await read_text(data)) == ([], ["2027-01-01 12:45", "#2841059377"])
+
+
+async def test_reading_russian():
+    # The quick reading knows Latin letters only, but must not take a refusal for a payment.
+    text = "Платеж отклонен\n5 000 сум\n9012\n01.01.2027 12:45\nALIYEV VALI\n"
+    data = packed(written(text), "PNG")
+    assert not receipt.read_well(await read_text(data), [])
+    assert "tugallanmagan" in judge(await read_text(data, "thorough"))[0][0]
+
+
+def written(text):
+    fonts = [f for f in ("arial.ttf", "DejaVuSans.ttf") if _there(f)]
+    if not fonts:
+        pytest.skip("no font with Russian letters")
+    image = Image.new("RGB", (1080, 1000), "white")
+    for i, line in enumerate(text.splitlines()):
+        ImageDraw.Draw(image).text((60, 60 + i * 130), line, "black", ImageFont.truetype(fonts[0], 44))
+    return image
+
+
+def _there(font):
+    try:
+        return bool(ImageFont.truetype(font, 10))
+    except OSError:
+        return False
 
 
 def ink_alone():

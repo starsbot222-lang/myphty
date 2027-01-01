@@ -12,8 +12,8 @@ from texts import card_text, money
 
 TASHKENT = timezone(timedelta(hours=5))
 
-MONTHS = ("yan|jan|янв", "fev|feb|фев", "mar|мар", "apr|апр", "may|май|мая", "iyun|jun|июн",
-          "iyul|jul|июл", "avg|aug|авг", "sen|sep|сен", "okt|oct|окт", "noy|nov|ноя", "dek|dec|дек")
+MONTHS = ("yan|jan|янв", "fev|feb|фев", "mar|мар", "apr|апр", "may|май|мая", "iyu?n|jun|июн",
+          "iyu?l|jul|июл", "avg|aug|авг", "sen|sep|сен", "okt|oct|окт", "noy|nov|ноя", "dek|dec|дек")
 MONTH = "(" + "|".join(MONTHS) + r")[^\W\d]*"
 DATES = [re.compile(p, re.I) for p in (
     r"(?<!\d)(?P<y>\d{4})[-./](?P<m>\d{1,2})[-./](?P<d>\d{1,2})(?!\d)",
@@ -21,6 +21,10 @@ DATES = [re.compile(p, re.I) for p in (
     rf"(?<!\d)(?P<d>\d{{1,2}})[- ]?(?P<m>{MONTH})[.,]? ?(?P<y>\d{{4}}(?!\d))?",
     rf"\b(?P<m>{MONTH})\.? (?P<d>\d{{1,2}})(?!\d)(?:,? (?P<y>\d{{4}}(?!\d)))?",
 )]
+# A one that was taken for a letter, and a day whose month cannot be made out.
+ONE = re.compile(rf"(?<!\w)[TlIi|!](?= ?{MONTH}[.,]? ?\d)", re.I)
+SOME_DAY = re.compile(r"\W*(?P<d>\d{1,2}) ?[^\W\d]{1,5}[.,]? ?(?=\d{1,2}:\d\d\W*$)")
+
 TIME = re.compile(r"(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?(?![\d:])")
 
 # Whole numbers only: neither the end of 15 000 nor the beginning of 5 000 000 is 5 000.
@@ -29,7 +33,7 @@ CURRENCY = re.compile(r" ?(so.{0,2}m|sum|uzs|с[уў]м)\b", re.I)
 NOT_THE_SUM = re.compile("komis|комис|commis|fee|balans|баланс|balance|qoldi|остат|limit|лимит|ke[sš]h?bek|cashback|к[еэ]шб|bonus|бонус", re.I)
 
 NOT_DONE = re.compile(
-    r"muvaffaqiyatsiz|bekor|rad et|xato|kutilmoqda|jarayonda|qaytaril|неусп|не выполн|отмен|отклон|ошибк|ожида|обработк|возврат"
+    r"muvaffaqiyatsiz|osh(?:iril)?ma[dg]|bajarilma|tugallanma|tasdiqlanma|to.{0,2}lanma[dg]|bekor|rad et|xato|kutilmoqda|jarayonda|qaytaril|неусп|не выполн|отмен|отклон|ошибк|ожида|обработк|возврат"
     r"|fail|declin|cancel|pending|refund|reject|error", re.I)
 
 NUMBERED = re.compile(
@@ -44,16 +48,29 @@ OF_PAYMENT = re.compile(
     r"|payment|paid|transfer|transact|receipt|amount|commis|\bcard|success|recipient"
     r"|click|payme|uzum|humo|uzcard|visa|mastercard|\bbank|\bбанк|[*•]{2,} ?\d{4}(?!\d)|(?<!\d)\d{4} ?\d{0,4}[*•]{2,}", re.I)
 
-ALIKE = str.maketrans("АВЕКМНОРСТУХІ", "ABEKMHOPCTYXI")  # Cyrillic letters that Latin ones are taken for
+# What any receipt in Uzbek or English says, so that its other words have been read as well.
+IN_LATIN = re.compile(r"tkaz|muvaffaq|amalga osh|to.{0,2}lov|qabul qil|success|paid|payment|transfer", re.I)
+
+ALIKE = str.maketrans("АВЕКМНОРСТУХІ$", "ABEKMHOPCTYXIS")  # Cyrillic letters that Latin ones are taken for
 
 
 def today():
     return datetime.now(TASHKENT).date()
 
 
+def around_today():
+    """A day either way, as some pay from far away."""
+    return [today() + timedelta(days=n) for n in (0, -1, 1)]
+
+
 def lines_of(text):
     lines = [re.sub(r"\s+", " ", line).strip() for line in text.replace("\u00a0", " ").splitlines()]
     return [line for line in lines if line]
+
+
+def read_well(text, doubts):
+    """Whether there is no need to read it once more, in Russian too."""
+    return not doubts and bool(IN_LATIN.search(text))
 
 
 def may_be_receipt(text, price, card, holder):
@@ -76,6 +93,13 @@ def doubts_and_marks(text, price, card, holder):
             if time := TIME.search(line) or TIME.fullmatch((lines[i + 1:] or [""])[0]):
                 marks.append(f"{day} {int(time[1]):02}:{time[2]}")
         rest.append(re.sub(r"\s+", " ", TIME.sub(" ", line)).strip())
+    if not set(days) & set(around_today()):
+        for line in lines:  # today's number with something like a month; if that month was made out elsewhere, it is an old receipt
+            if (match := SOME_DAY.match(line)) and int(match["d"]) not in [d.day for d in days] and (
+                    day := next((d for d in around_today() if d.day == int(match["d"])), None)):
+                days.append(day)
+                time = TIME.search(line)
+                marks.append(f"{day} {int(time[1]):02}:{time[2]}")
     marks += [f"#{n}" for n in numbers(rest)]
 
     if NOT_DONE.search(text):
@@ -88,7 +112,7 @@ def doubts_and_marks(text, price, card, holder):
         doubts.append(f"karta ({card_text(card)[-4:]}) ham, {holder} ismi ham topilmadi")
     if not days:
         doubts.append("sanasi topilmadi")
-    elif not any(abs((today() - day).days) <= 1 for day in days):  # a day either way, as some pay from far away
+    elif not set(days) & set(around_today()):
         doubts.append(f"sanasi eski yoki noto‘g‘ri: {max(days):%d.%m.%Y}")
     if not marks:
         doubts.append("tranzaksiya raqami ham, vaqti ham topilmadi")
@@ -97,6 +121,7 @@ def doubts_and_marks(text, price, card, holder):
 
 def dates(line):
     """Pairs of a date and the way it is written."""
+    line = ONE.sub("1", line)
     for pattern in DATES:
         for match in pattern.finditer(line):
             month = match["m"]
@@ -144,7 +169,9 @@ def has_card(lines, card, price):
 
 
 def has_name(text, holder):
-    """Whether two of the holder's names are there; one alone is too common."""
-    def words(s):
-        return set(re.findall(r"[^\W\d_]{3,}", re.sub("['’‘`ʻʼ]", "", s).upper().translate(ALIKE)))
-    return len(words(holder) & words(text)) >= 2
+    """Whether two of the holder's names are there, or one and the first letter of another; one alone is too common."""
+    def plain(s):
+        return re.sub("['’‘`ʻʼ]", "", s).upper().translate(ALIKE)
+    names, said = set(re.findall(r"[^\W\d_]{3,}", plain(holder))), plain(text)
+    return len(names & set(re.findall(r"[^\W\d_]{3,}", said))) >= 2 or any(
+        re.search(rf"(?<!\w){one} {{1,3}}{other[0]}(?!\w)|(?<!\w){other[0]}(?:\. {{0,3}}| {{1,3}}){one}(?!\w)", said) for one in names for other in names - {one})

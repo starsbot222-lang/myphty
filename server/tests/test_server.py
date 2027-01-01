@@ -78,7 +78,7 @@ class World:
         data = self.files.get(request.match_info["name"])
         return web.Response(body=data) if data else web.Response(status=404)
 
-    async def read_text(self, data):
+    async def read_text(self, data, way="quick"):
         return self.written.get(data)  # None is for what cannot be read
 
     async def settle(self):
@@ -128,11 +128,12 @@ def postgres(tmp_path_factory):
 async def world(request, tmp_path, monkeypatch):
     w, url = World(), ""
     monkeypatch.setattr("shop.read_text", w.read_text)  # test_receipt.py is for the real one
+    monkeypatch.setattr("shop.PAUSE", 0)
     if request.param == "postgres":
         url = request.getfixturevalue("postgres")
         import asyncpg
         c = await asyncpg.connect(url)
-        await c.execute("DROP TABLE IF EXISTS settings, free_users, orders, receipts, distrusted, ended, undelivered, people")
+        await c.execute("DROP TABLE IF EXISTS settings, free_users, orders, receipts, distrusted, ended, undelivered, unread, people")
         await c.close()
         url += ("&" if "?" in url else "?") + "channel_binding=prefer"  # as in the strings Neon hands out
     fake = web.Application(client_max_size=30_000_000)
@@ -729,6 +730,77 @@ async def test_the_bot_approves_a_faultless_receipt_and_the_admin_may_take_it_ba
     assert (await world.api("GET", "me", 7))["free"] and not await db.run("SELECT * FROM distrusted")
 
 
+async def test_while_the_bot_reads_the_admin_is_told_so(world):
+    await world.open_shop()
+    await order_with(world, 7, good_receipt(world))
+    [before], [after] = world.sent(ADMIN, "sendPhoto"), world.sent(ADMIN, "editMessageCaption")
+    assert "Bot tekshiryapti" in before["caption"] and len(before["reply_markup"]["inline_keyboard"][0]) == 2
+    assert "Sizdan hech narsa kerak emas" in after["caption"] and "tekshiryapti" not in after["caption"]
+    # Once the link is taken back, nothing says that all is well.
+    assert after["caption"].count("\n\n") == 1
+    # If the bot does not check, the admin is not told to wait.
+    await world.press(ADMIN, "auto:off")
+    await order_with(world, 8, good_receipt(world))
+    assert "Pul tushgan bo‘lsa, tasdiqlang." in world.sent(ADMIN, "sendPhoto")[-1]["caption"]
+
+
+async def test_a_receipt_is_read_to_the_end_by_the_next_server(world, monkeypatch):
+    await world.open_shop()
+    shop = world.client.app[main.SHOP]
+    world.files["photo"] = good_receipt(world)
+    world.files["cheap"] = good_receipt(world, price="5 000", number="5550001112", minute="13:01")
+    reading = asyncio.Event()
+
+    async def stops(data, way="quick"):
+        reading.set()
+        await asyncio.Event().wait()
+    monkeypatch.setattr("shop.read_text", stops)
+    for user, file in (7, "photo"), (8, "cheap"), (9, "photo"):
+        await world.api("POST", "orders", user, json=GREETING)
+        await world.write(user, photo=[{"file_id": file}])
+    await reading.wait()
+    await asyncio.sleep(.05)
+    await shop.stop()
+    shop._checks.clear()
+    await world.press(ADMIN, f"no:{(await world.api('GET', 'me', 9))['order']['id']}")  # meanwhile the admin has judged this one
+    monkeypatch.setattr("shop.read_text", world.read_text)
+    # It may have got as far as remembering the receipt.
+    mine = (await world.api("GET", "me", 7))["order"]["id"]
+    await shop.db.run("INSERT INTO receipts (mark, order_id) VALUES ($1, $2)", "#2841059377", mine)
+
+    await shop.recover(int(time.time()) - 60)  # the other server may still be at it
+    await world.settle()
+    assert (await world.api("GET", "me", 7))["order"]["status"] == "review"
+    await shop.recover(int(time.time()) + 1)
+    await world.settle()
+    orders = {user: (await world.api("GET", "me", user))["order"] for user in (7, 8, 9)}
+    assert [o["status"] for o in orders.values()] == ["done", "review", "rejected"]
+    assert orders[7]["link"] in world.sent(7)[-1]["text"]
+    [note] = [m["caption"] for m in world.sent(ADMIN, "editMessageCaption") if f"#{orders[8]['id']}" in m["caption"]]
+    assert "chekda 5 000 so‘m bor" in note
+    assert not await shop.db.run("SELECT * FROM unread")
+    told = len(world.calls)
+    await shop.recover(int(time.time()) + 1)
+    await world.settle()
+    assert len(world.calls) == told
+
+
+async def test_a_second_look_finds_what_the_first_missed(world, monkeypatch):
+    await world.open_shop()
+    looks = []
+
+    async def read_text(data, way="quick"):
+        looks.append(way)
+        whole = world.written[data]
+        return whole if way == "thorough" else whole.replace("8600 12** **** 9012", "86").replace("VALI ALIYEV", "VA") if data == hazy else whole
+    monkeypatch.setattr("shop.read_text", read_text)
+    hazy = good_receipt(world)
+    assert (await order_with(world, 7, hazy))["status"] == "done" and looks == ["quick", "thorough"]
+    clear = good_receipt(world, number="77203418865", minute="12:50")
+    hazy, looks[:] = None, []
+    assert (await order_with(world, 8, clear))["status"] == "done" and looks == ["quick"]
+
+
 async def test_with_a_real_receipt(world, monkeypatch):
     monkeypatch.setattr("shop.read_text", ocr.read_text)
     await world.open_shop("5000")
@@ -810,7 +882,7 @@ async def test_the_admin_may_be_faster_than_the_bot(world, monkeypatch):
     await world.open_shop()
     data, may_read = good_receipt(world), asyncio.Event()
 
-    async def slowly(data):
+    async def slowly(data, way="quick"):
         await may_read.wait()
         return world.written[data]
     monkeypatch.setattr("shop.read_text", slowly)

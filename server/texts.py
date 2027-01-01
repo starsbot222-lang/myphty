@@ -4,7 +4,7 @@
 NEWS = [("love", False), ("birthday", False), ("bouquet", True), ("question", False), ("portrait", True), ("roses", True), ("letter", False)]
 
 UZ = {
-    "start": "❤️ <b>Morphy</b>\n\nSevgingizni 40 tilda izhor qiling yoki tug‘ilgan kun bilan tabriklang 🎂 Ism yozing, maktub qo‘shing va qanday chiqishini ko‘ring. Tayyor havolani shu yerdan olasiz.",
+    "start": "❤️ <b>Myphty</b>\n\nSevgingizni 40 tilda izhor qiling yoki tug‘ilgan kun bilan tabriklang 🎂 Ism yozing, maktub qo‘shing va qanday chiqishini ko‘ring. Tayyor havolani shu yerdan olasiz.",
     "open_app": "💌 Tabrik yaratish",
     "menu": "Yaratish",
     "your_id": "Sizning ID raqamingiz: <code>{id}</code>",
@@ -36,18 +36,18 @@ UZ = {
     "quiet_now": "Endi bunday xabarlar kelmaydi",
     "loud_now": "Xabarlar yana keladi",
     "news": {
-        "love": "❤️ <b>Aytolmay yurgan gapingiz bormi?</b>\n\nIsmini yozing, qolganini Morphy aytadi: xat ochiladi, ichidan kitob chiqadi va 40 tildagi «Men seni sevaman» so‘zlaridan katta yurak yig‘iladi.\n\nQanday chiqishini ko‘rish bepul 👇",
+        "love": "❤️ <b>Aytolmay yurgan gapingiz bormi?</b>\n\nIsmini yozing, qolganini Myphty aytadi: xat ochiladi, ichidan kitob chiqadi va 40 tildagi «Men seni sevaman» so‘zlaridan katta yurak yig‘iladi.\n\nQanday chiqishini ko‘rish bepul 👇",
         "birthday": "🎂 <b>Yaqinlaringizdan kimning tug‘ilgan kuni yaqin?</b>\n\nUnga sovg‘a qutisi yuboring: quti ochiladi, tort chiqadi, u telefonga puflasa, shamlar o‘chadi! Keyin mushaklar va sizning tilaklaringiz.\n\nOnangiz, dadangiz, do‘stingiz uchun, hozir tayyorlab qo‘ying 👇",
         "bouquet": "💐 <b>Gul sovg‘a qilish uchun sabab shart emas</b>\n\n30 xil guldan o‘zingiz guldasta tuzing: har bir barg mayda «sevaman» so‘zlaridan chizilgan. Uni tabrik ichiga qo‘shsangiz, ekranda ochilib chiqadi.\n\nGullarni ko‘rib chiqing 👇",
         "question": "😄 <b>«Yo‘q» deb bo‘lmaydigan savol</b>\n\nTabrik oxiriga savol qo‘ying, masalan: «Meni sevasanmi?» U «Yo‘q»ni bosmoqchi bo‘lsa, tugma qochib ketadi. «Ha» desa, javobi darrov sizga shu yerga keladi.\n\nSinab ko‘ring 👇",
-        "portrait": "🖼 <b>Uning rasmi yorug‘ zarralardan yig‘ilsa-chi?</b>\n\nBitta rasm tanlaysiz, Morphy undan minglab zarrachalardan iborat portret yasaydi. U tabrik ichida ko‘z oldida paydo bo‘ladi.\n\nRasm telefoningizdan chiqmaydi: faqat tayyor portret saqlanadi. Ko‘rib chiqing 👇",
+        "portrait": "🖼 <b>Uning rasmi yorug‘ zarralardan yig‘ilsa-chi?</b>\n\nBitta rasm tanlaysiz, Myphty undan minglab zarrachalardan iborat portret yasaydi. U tabrik ichida ko‘z oldida paydo bo‘ladi.\n\nRasm telefoningizdan chiqmaydi: faqat tayyor portret saqlanadi. Ko‘rib chiqing 👇",
         "roses": "🌹 <b>Hech qachon so‘limaydigan katta guldasta</b>\n\nAtirgullarning rangini o‘zingiz tanlaysiz, hatto ikki xil rangni aralashtirsa ham bo‘ladi. Ular tabrik ichida birin-ketin ochiladi.\n\nQaysi rang unga yoqadi? 👇",
         "letter": "✍️ <b>Ikki og‘iz iliq so‘z yozing</b>\n\nMaktubingiz uning ko‘z oldida harfma-harf yoziladi. Qachondan beri birga ekaningizni belgilasangiz, necha kun o‘tgani ham chiqadi.\n\nHavolani xohlagan paytingiz yuborasiz: uning vaqti birinchi marta ochilgandagina boshlanadi 👇",
     },
 }
 
 RU = {
-    "start": "❤️ <b>Morphy</b>\n\nПризнайтесь в любви на 40 языках или поздравьте с днём рождения 🎂 Введите имя, добавьте письмо и посмотрите, что получится. Готовую ссылку вы получите здесь.",
+    "start": "❤️ <b>Myphty</b>\n\nПризнайтесь в любви на 40 языках или поздравьте с днём рождения 🎂 Введите имя, добавьте письмо и посмотрите, что получится. Готовую ссылку вы получите здесь.",
     "open_app": "💌 Создать открытку",
     "menu": "Создать",
     "your_id": "Ваш ID: <code>{id}</code>",
@@ -79,11 +79,11 @@ RU = {
     "quiet_now": "Такие сообщения больше не придут",
     "loud_now": "Сообщения снова будут приходить",
     "news": {
-        "love": "❤️ <b>Есть слова, которые трудно сказать?</b>\n\nВпишите имя, остальное скажет Morphy: откроется письмо, из него появится книга, а из «Я тебя люблю» на 40 языках соберётся большое сердце.\n\nПосмотреть, что получится, можно бесплатно 👇",
+        "love": "❤️ <b>Есть слова, которые трудно сказать?</b>\n\nВпишите имя, остальное скажет Myphty: откроется письмо, из него появится книга, а из «Я тебя люблю» на 40 языках соберётся большое сердце.\n\nПосмотреть, что получится, можно бесплатно 👇",
         "birthday": "🎂 <b>У кого из близких скоро день рождения?</b>\n\nОтправьте подарочную коробку: из неё появится торт, и свечи погаснут, если подуть на телефон! А потом салют и ваши пожелания.\n\nДля мамы, папы, друга, приготовьте заранее 👇",
         "bouquet": "💐 <b>Цветы дарят и без повода</b>\n\nСоберите свой букет из 30 видов цветов: каждый лепесток нарисован маленькими словами любви. Добавьте его в открытку, и он распустится на экране.\n\nПосмотрите цветы 👇",
         "question": "😄 <b>Вопрос, на который нельзя ответить «Нет»</b>\n\nДобавьте в конец открытки вопрос, например: «Ты меня любишь?» Кнопка «Нет» убегает от пальца, а ответ «Да» сразу придёт вам сюда.\n\nПопробуйте 👇",
-        "portrait": "🖼 <b>А если портрет соберётся из частиц света?</b>\n\nВыберите фото, и Morphy сделает из него портрет из тысяч светящихся частиц. Он появится прямо в открытке.\n\nСамо фото не покидает ваш телефон, сохраняется только готовый портрет. Посмотрите 👇",
+        "portrait": "🖼 <b>А если портрет соберётся из частиц света?</b>\n\nВыберите фото, и Myphty сделает из него портрет из тысяч светящихся частиц. Он появится прямо в открытке.\n\nСамо фото не покидает ваш телефон, сохраняется только готовый портрет. Посмотрите 👇",
         "roses": "🌹 <b>Большой букет, который никогда не завянет</b>\n\nЦвет роз выбираете вы, можно смешать даже два. В открытке они раскрываются одна за другой.\n\nКакой цвет понравится больше? 👇",
         "letter": "✍️ <b>Напишите пару тёплых слов</b>\n\nВаше письмо пишется на экране буква за буквой. А если указать день знакомства, будет видно, сколько дней вы вместе.\n\nСсылку можно отправить когда угодно: её время начнётся, только когда её впервые откроют 👇",
     },

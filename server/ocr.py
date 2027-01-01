@@ -11,15 +11,18 @@ import sys
 from pathlib import Path
 
 PATIENCE = 90  # seconds; a free server has a tenth of a processor
-WIDTH, TALLEST = 1400, 4200  # pixels that a receipt is brought to, as letters are read best at a certain size
+# For the first reading and for the second: in Latin letters alone, which is faster and keeps "yan" from being taken
+# for "уап", then in Russian too. The pixels are what a receipt is brought to, as letters are read best at a certain size.
+WAYS = {"quick": ("eng", 1100), "thorough": ("eng+rus", 1400)}
+TALLEST = 3  # times as high as it is wide
 MAX_PIXELS = 16_000_000  # unpacked, they have to fit into memory
 
 
-async def read_text(data):
+async def read_text(data, way="quick"):
     """What is written on it, "" if nothing is, or None if that cannot be told."""
     env = {k: os.environ[k] for k in ("PATH", "LD_LIBRARY_PATH", "SYSTEMROOT") if k in os.environ}
     process = await asyncio.create_subprocess_exec(
-        sys.executable, __file__, env={**env, "PYTHONUTF8": "1", "OMP_THREAD_LIMIT": "1"},
+        sys.executable, __file__, way, env={**env, "PYTHONUTF8": "1", "OMP_THREAD_LIMIT": "1"},
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
     try:
         text, trouble = await asyncio.wait_for(process.communicate(data), PATIENCE)
@@ -36,16 +39,16 @@ async def read_text(data):
     return text.decode()
 
 
-def picture(data):
+def picture(data, width):
     from PIL import Image, ImageOps, ImageStat
 
     if data[:5] == b"%PDF-":
         import pypdfium2
         page = pypdfium2.PdfDocument(data)[0]
-        image = page.render(scale=min(WIDTH / page.get_width(), TALLEST / page.get_height()), grayscale=True).to_pil()
+        image = page.render(scale=min(width / page.get_width(), TALLEST * width / page.get_height()), grayscale=True).to_pil()
     else:
         image = Image.open(io.BytesIO(data), formats=["JPEG", "PNG", "WEBP"])
-        image.draft("L", (WIDTH, WIDTH))  # large photos are not even unpacked in full
+        image.draft("L", (width, width))  # large photos are not even unpacked in full
         if image.width * image.height > MAX_PIXELS:
             raise ValueError("too large")
         image = ImageOps.exif_transpose(image)
@@ -54,7 +57,7 @@ def picture(data):
     image = ImageOps.grayscale(image)
     if ImageStat.Stat(image).mean[0] < 110:  # light letters on a dark screen
         image = ImageOps.invert(image)
-    scale = min(WIDTH / image.width, TALLEST / image.height)
+    scale = min(width / image.width, TALLEST * width / image.height)
     return image.resize((max(1, round(image.width * scale)), max(1, round(image.height * scale))), Image.Resampling.LANCZOS)
 
 
@@ -63,8 +66,9 @@ def main():
 
     if hasattr(os, "nice"):
         os.nice(10)  # the website goes first
-    image = picture(sys.stdin.buffer.read())
-    with tesserocr.PyTessBaseAPI(path=str(Path(__file__).with_name("tessdata")), lang="eng+rus", psm=tesserocr.PSM.SINGLE_COLUMN) as reader:
+    languages, width = WAYS[sys.argv[1]]
+    image = picture(sys.stdin.buffer.read(), width)
+    with tesserocr.PyTessBaseAPI(path=str(Path(__file__).with_name("tessdata")), lang=languages, psm=tesserocr.PSM.SINGLE_COLUMN) as reader:
         reader.SetImage(image)
         sys.stdout.write(reader.GetUTF8Text())
 

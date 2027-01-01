@@ -1,4 +1,4 @@
-"""Morphy: the website, its API and the Telegram bot in one process.
+"""Myphty: the website, its API and the Telegram bot in one process.
 
 Needs BOT_TOKEN and ADMIN_ID; DATABASE_URL to remember anything for good.
 The public address comes from Render, or from BASE_URL elsewhere.
