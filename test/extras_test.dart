@@ -126,7 +126,7 @@ void main() {
     String sum(int price) => const S(false).money(price);
     Finder billed(int price) => find.text(sum(price));
     expect([billed(15000), billed(10000), billed(25000)], everyElement(findsOneWidget));
-    expect(find.text('Bir marta to‘laysiz, keyin havolalar ham, sovg‘alar ham butunlay bepul.'), findsOneWidget);
+    expect(find.text('Bir marta to‘laysiz, keyin havolalar ham, Pro ham butunlay bepul.'), findsOneWidget);
     // Both may be given, for the price of one.
     await tap(t, field('flowers'));
     await tap(t, find.text('Birgina atirgul'));
@@ -170,7 +170,7 @@ void main() {
 
     String sum(int price) => const S(false).money(price);
     await open(5000, 10000);
-    expect(find.text('Bittasini yoki uchalasini qo‘shing, narxi bir xil: ${sum(10000)}'), findsOneWidget);
+    expect(find.text('Pro: uchala sovg‘a va Parij hikoyasi, hammasiga bitta narx: ${sum(10000)}'), findsOneWidget);
     for (final price in [5000, 10000, 15000]) {
       expect(find.text(sum(price)), findsOneWidget);
     }

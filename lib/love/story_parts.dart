@@ -68,8 +68,9 @@ class _LinePainter extends CustomPainter {
 /// Shows one thing after another, then nothing. It counts rather than follow the
 /// clock, so that a slow phone skips none.
 class InTurn extends StatefulWidget {
-  const InTurn({super.key, required this.count, required this.builder});
+  const InTurn({super.key, required this.count, required this.builder, this.each = const Duration(milliseconds: 250)});
   final int count;
+  final Duration each;
   final Widget Function(int i) builder;
   @override
   State<InTurn> createState() => _InTurnState();
@@ -77,7 +78,7 @@ class InTurn extends StatefulWidget {
 
 class _InTurnState extends State<InTurn> {
   int _at = 0;
-  late final Timer _timer = Timer.periodic(const Duration(milliseconds: 250), (timer) {
+  late final Timer _timer = Timer.periodic(widget.each, (timer) {
     setState(() => _at++);
     if (_at == widget.count) timer.cancel();
   });

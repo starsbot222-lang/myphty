@@ -379,7 +379,7 @@ void main() {
     expect(find.text('Havola yaratish · 15\u00A0000\u00A0so‘m'), findsOneWidget);
     // First a ready-made one, which is shown before it is taken.
     await tap(find.byKey(const ValueKey('flowers')));
-    expect(find.text('Ikkala guldasta va portret: uchalasiga bitta narx, 10\u00A0000\u00A0so‘m'), findsOneWidget);
+    expect(find.text('Pro: ikkala guldasta, portret va Parij hikoyasi, hammasiga bitta narx, 10\u00A0000\u00A0so‘m'), findsOneWidget);
     await tap(find.text('Birgina atirgul'));
     expect(find.text('3 ta').hitTestable(), findsNothing);
     await tap(find.text('Shuni olaman'));

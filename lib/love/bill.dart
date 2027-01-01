@@ -69,7 +69,7 @@ class Bill extends StatelessWidget {
   const Bill(this.account, {super.key, required this.gifts, required this.s, required this.palette});
   final Account? account;
 
-  /// Whether the greeting has any.
+  /// Whether the greeting has anything that belongs to Pro.
   final bool gifts;
   final S s;
   final LovePalette palette;
@@ -96,7 +96,7 @@ class Bill extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         row(s.billLink, cost(link)),
         if (gifts) ...[
-          row(s.gifts, cost(extras)),
+          row('Pro', cost(extras)),
           Divider(height: 13, thickness: 1, color: palette.pale.withValues(alpha: .3)),
           row(s.billTotal, cost((link ?? 0) + (extras ?? 0)), strong: true),
         ],

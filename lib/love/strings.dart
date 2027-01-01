@@ -43,24 +43,23 @@ class S {
 
   String get addGifts => _('Sovg‘a qo‘shing', 'Добавьте подарок');
 
-  /// Flowers, the roses and the portrait are never sold one by one.
-  String giftsPrice(int price) => _('Bittasini yoki uchalasini qo‘shing, narxi bir xil: ${money(price)}',
-      'Добавьте один или все три, цена одна: ${money(price)}');
+  /// Flowers, the roses, the portrait and the story in Paris are never sold one by one.
+  String giftsPrice(int price) => _('Pro: uchala sovg‘a va Parij hikoyasi, hammasiga bitta narx: ${money(price)}',
+      'Pro: все три подарка и история в Париже, за всё одна цена: ${money(price)}');
 
-  /// The same, where only one of the three is in sight.
-  String extrasOnce(int price) => _('Ikkala guldasta va portret: uchalasiga bitta narx, ${money(price)}',
-      'Оба букета и портрет: одна цена за все три, ${money(price)}');
+  /// The same, where only one of them is in sight.
+  String extrasOnce(int price) => _('Pro: ikkala guldasta, portret va Parij hikoyasi, hammasiga bitta narx, ${money(price)}',
+      'Pro: оба букета, портрет и история в Париже, одна цена за всё, ${money(price)}');
 
   /// For the admin, who sees them all the same.
-  String get giftsHidden => _('Mijozlarga hozir ko‘rinmaydi: sovg‘alar narxi qo‘yilmagan. Botda /admin ni oching.',
-      'Клиенты этого пока не видят: цена подарков не указана. Откройте /admin в боте.');
+  String get giftsHidden => _('Mijozlarga hozir ko‘rinmaydi: Pro narxi qo‘yilmagan. Botda /admin ni oching.',
+      'Клиенты этого пока не видят: цена Pro не указана. Откройте /admin в боте.');
   String get billLink => _('Havola', 'Ссылка');
-  String get gifts => _('Sovg‘alar', 'Подарки');
   String get billTotal => _('Jami', 'Итого');
   String get free => _('bepul', 'бесплатно');
   String get noPrice => _('narxi qo‘yilmagan', 'цена не указана');
   String payOnce({required bool gifts}) => gifts
-      ? _('Bir marta to‘laysiz, keyin havolalar ham, sovg‘alar ham butunlay bepul.', 'Платите один раз, потом и ссылки, и подарки навсегда бесплатны.')
+      ? _('Bir marta to‘laysiz, keyin havolalar ham, Pro ham butunlay bepul.', 'Платите один раз, потом и ссылки, и Pro навсегда бесплатны.')
       : _('Bir marta to‘laysiz, keyin havolalar butunlay bepul.', 'Платите один раз, потом ссылки навсегда бесплатны.');
   String billForAdmin({required bool priced}) => priced
       ? _('Mijoz shuni to‘laydi. Siz adminsiz, sizga bepul.', 'Это платит клиент. Вы админ, для вас бесплатно.')
@@ -129,9 +128,14 @@ class S {
   /// Said on the way through space; in Russian without giving away who says it.
   String get searched => _('Seni butun koinotdan izladim', 'К тебе через всю Вселенную');
   String get found => _('Va Yerda topdim', 'И вот ты, на Земле');
+  String get globeHint => _('Parijga borish uchun ismni bosing', 'Нажмите на имя, чтобы попасть в Париж');
+
+  /// Said on the way there.
+  String get toParis => _('Parij. Faqat sen va men', 'Париж. Только ты и я');
   String get whichStory => _('Hikoyani tanlang', 'Выберите историю');
   String get letterStory => _('Maktub va yurak', 'Письмо и сердце');
   String get spaceStory => _('Koinot bo‘ylab', 'Сквозь космос');
+  String get parisStory => _('Parijda', 'В Париже');
   String get tapBack => _('Qaytish uchun yana bosing', 'Нажмите ещё раз, чтобы вернуться');
   String get yes => _('Ha', 'Да');
   String get no => _('Yo‘q', 'Нет');
@@ -161,7 +165,7 @@ class S {
   /// What went wrong, by the code the server gives.
   String problem(String code) => switch (code) {
         'not_ready' => _('Hozircha havola olib bo‘lmaydi. Birozdan keyin urinib ko‘ring.', 'Сейчас получить ссылку нельзя. Попробуйте чуть позже.'),
-        'no_bouquet' => _('Hozircha sovg‘a qo‘shib bo‘lmaydi. Sovg‘alarni olib tashlab, qayta urinib ko‘ring.', 'Подарки сейчас добавить нельзя. Уберите их и попробуйте снова.'),
+        'no_bouquet' => _('Pro hozircha sotilmayapti. Sovg‘alarni olib tashlang, boshqa hikoyani tanlang va qayta urinib ko‘ring.', 'Pro сейчас не продаётся. Уберите подарки, выберите другую историю и попробуйте снова.'),
         'in_review' => _('Oldingi cheklaringiz tekshirilmoqda. Biroz kuting.', 'Ваши предыдущие чеки проверяются. Подождите немного.'),
         'unreadable' => _('Bu faylni o‘qib bo‘lmadi. Boshqasini tanlang yoki chekni botning chatiga yuboring.', 'Не удалось прочитать файл. Выберите другой или отправьте чек в чат бота.'),
         'bad_file' => _('Chek rasm yoki PDF bo‘lishi kerak.', 'Чек должен быть изображением или PDF.'),

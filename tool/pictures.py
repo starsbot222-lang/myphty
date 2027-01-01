@@ -4,7 +4,7 @@ sheet with all kinds of flowers. Needs Flutter and Pillow:
     python tool/pictures.py
 
 With "stories" after it, it makes assets/stories/ instead: a picture of each of
-the two love stories.
+the first two love stories. The one of Paris is made by tool/paris.py.
 """
 import os
 import pathlib

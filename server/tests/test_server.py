@@ -587,7 +587,7 @@ async def test_one_payment_opens_flowers_roses_and_portraits(world):
         assert await world.api("POST", "orders", 7, json={**GREETING, **extra}, status=409) == {"error": "no_bouquet"}
     await world.press(ADMIN, "ask:bouquet")
     await world.write(ADMIN, "10000")
-    assert "Sovg‘alar narxi: <b>+10 000" in world.sent(ADMIN)[-1]["text"]
+    assert "Pro narxi: <b>+10 000" in world.sent(ADMIN)[-1]["text"]
     assert (await world.api("GET", "me", 7))["bouquet"] == 10000
     me = await world.api("GET", "me", ADMIN)  # pays nothing, but is told what others pay
     assert me["free"] and me["bouquet"] == 0 and me["customers"] == {"price": 15000, "bouquet": 10000}
@@ -614,6 +614,24 @@ async def test_one_payment_opens_flowers_roses_and_portraits(world):
     assert (await world.api("POST", "orders", 9, json=gift))["price"] == 25000
     for wrong in {"roses": "i"}, {"roses": "abc"}, {"portrait": "A" * 12287}, {"portrait": "A" * 12287 + "!"}, {"portrait": "A" * 12289}:
         await world.api("POST", "orders", ADMIN, json={**GREETING, **wrong}, status=409)
+
+
+async def test_the_story_in_paris_belongs_to_pro(world):
+    await world.open_shop()
+    paris = {**GREETING, "kind": "paris"}
+    assert await world.api("POST", "orders", 7, json=paris, status=409) == {"error": "no_bouquet"}
+    await world.press(ADMIN, "ask:bouquet")
+    await world.write(ADMIN, "10000")
+    order = await buy(world, 7, paris)
+    assert order["price"] == 25000 and "🗼 Parij hikoyasi bilan" in world.sent(ADMIN, "sendPhoto")[-1]["caption"]
+    assert (await world.api("GET", "greetings/" + order["link"].partition("=")[2]))["kind"] == "paris"
+    # It opens the flowers, and they open it. The other stories cost nothing more.
+    await buy(world, 8, {**GREETING, "bouquet": "aa"})
+    for user in 7, 8:
+        for greeting in paris, {**paris, "bouquet": "aa"}, {**GREETING, "kind": "space"}:
+            assert (await world.api("POST", "orders", user, json=greeting))["status"] == "done"
+    assert (await buy(world, 9, {**GREETING, "kind": "space"}))["price"] == 15000
+    assert (await world.api("POST", "orders", 9, json=paris))["price"] == 10000
 
 
 async def test_admin_settings(world):

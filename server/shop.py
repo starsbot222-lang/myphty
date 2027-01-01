@@ -34,6 +34,10 @@ class Refused(Exception):
 EXTRAS = {"bouquet": BOUQUET, "roses": re.compile("[a-h]{1,2}"), "portrait": re.compile("[A-Za-z0-9_-]{12288}")}
 
 
+# Kinds of stories that belong to them too. The app sends the kind, and has to have the story.
+PRO_STORIES = {"paris"}
+
+
 def clean_greeting(data):
     """Checks what the app sent. The app itself cuts texts to their exact length."""
     limits = {"name": 100, "letter": 3000, "question": 500, "theme": 20, "lang": 2, "since": 10, "kind": 10, "whom": 10,
@@ -497,7 +501,7 @@ class Shop:
             return False
 
 
-WITH = {"bouquet": "💐 guldasta bilan", "roses": "🌹 katta guldasta bilan", "portrait": "🖼 portret bilan"}
+WITH = {"bouquet": "💐 guldasta bilan", "roses": "🌹 katta guldasta bilan", "portrait": "🖼 portret bilan", "paris": "🗼 Parij hikoyasi bilan"}
 
 
 def verdict_buttons(order_id):
@@ -505,8 +509,8 @@ def verdict_buttons(order_id):
 
 
 def extras_of(greeting):
-    """Which of the EXTRAS it has."""
-    return [extra for extra in EXTRAS if greeting.get(extra)]
+    """Which of the EXTRAS it has, and its story if that is one of them."""
+    return [extra for extra in EXTRAS if greeting.get(extra)] + [greeting["kind"]] * (greeting.get("kind") in PRO_STORIES)
 
 
 def invitation(greeting):

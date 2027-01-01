@@ -32,7 +32,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
   late var _palette = widget.birthday ? birthdayPalette : palettes.first;
   DateTime? _since;
   var _whom = '';
-  var _space = false;
+  var _story = 'letter';
   var _bouquet = const <Stem>[];
   var _roses = '';
   Sitting? _sitting;
@@ -54,7 +54,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
       letter: _letter.text.trim(),
       question: _question.text.trim(),
       birthday: widget.birthday,
-      space: _space,
+      space: _story == 'space',
+      paris: _story == 'paris',
       whom: _whom,
       theme: _palette.id,
       lang: widget.lang,
@@ -103,7 +104,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
     if (made != null && mounted) setState(() => _sitting = made);
   }
 
-  bool get _gifts => _bouquet.isNotEmpty || _roses.isNotEmpty || _sitting != null;
+  /// Whether it has anything that belongs to Pro.
+  bool get _pro => _bouquet.isNotEmpty || _roses.isNotEmpty || _sitting != null || !widget.birthday && _story == 'paris';
 
   /// What may be given along with the greeting. One payment of [price] opens
   /// all of it.
@@ -195,11 +197,20 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   TextField(controller: _name, maxLength: maxName, cursorColor: Colors.white, style: serifStyle(24), decoration: loveInput(p, s.nameHint)),
                   if (!widget.birthday) ...[
                     _label(s.whichStory),
-                    Row(children: [
-                      _story(s.letterStory, 'letter', false),
+                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      _tile(s.letterStory, 'letter'),
                       const SizedBox(width: 12),
-                      _story(s.spaceStory, 'space', true),
+                      _tile(s.spaceStory, 'space'),
                     ]),
+                    ValueListenableBuilder(
+                      valueListenable: Server.account,
+                      builder: (_, account, _) => account != null && account.extras == null
+                          ? const SizedBox() // not sold for now
+                          : Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: Row(children: [_tile(s.parisStory, 'paris', pro: true), const SizedBox(width: 12), const Spacer()]),
+                            ),
+                    ),
                   ],
                   if (widget.birthday) ...[
                     _label(t.relation, s.optional),
@@ -263,9 +274,9 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   ValueListenableBuilder(
                     valueListenable: Server.account,
                     builder: (_, account, _) {
-                      final price = account?.total(gifts: _gifts) ?? 0;
+                      final price = account?.total(gifts: _pro) ?? 0;
                       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        Bill(account, gifts: _gifts, s: s, palette: p),
+                        Bill(account, gifts: _pro, s: s, palette: p),
                         LoveButton(price == 0 ? s.create : '${s.create} · ${s.money(price)}', palette: p, onTap: _link),
                       ]);
                     },
@@ -279,9 +290,9 @@ class _ComposeScreenState extends State<ComposeScreen> {
     );
   }
 
-  /// One of the two ways to declare one's love.
-  Widget _story(String title, String picture, bool space) {
-    final on = _space == space;
+  /// One of the ways to declare one's love.
+  Widget _tile(String title, String story, {bool pro = false}) {
+    final on = _story == story;
     return Expanded(
       child: Semantics(
         button: true,
@@ -292,15 +303,27 @@ class _ComposeScreenState extends State<ComposeScreen> {
               borderRadius: BorderRadius.circular(20), side: BorderSide(color: on ? Colors.white : _palette.pale.withValues(alpha: .16), width: on ? 3 : 1)),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            key: ValueKey('story $picture'),
-            onTap: () => setState(() => _space = space),
+            key: ValueKey('story $story'),
+            onTap: () => setState(() => _story = story),
             child: Padding(
               padding: const EdgeInsets.all(8),
               child: Column(children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(13),
-                  child: AspectRatio(aspectRatio: 4 / 3, child: ColoredBox(color: _palette.dark, child: Picture('assets/stories/$picture.webp'))),
-                ),
+                Stack(children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(13),
+                    child: AspectRatio(aspectRatio: 4 / 3, child: ColoredBox(color: _palette.dark, child: Picture('assets/stories/$story.webp'))),
+                  ),
+                  if (pro)
+                    Positioned(
+                      right: 7,
+                      top: 7,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                        decoration: BoxDecoration(color: const Color(0xFFFFD27A), borderRadius: BorderRadius.circular(9)),
+                        child: const Text('PRO', style: TextStyle(color: Color(0xFF3A2200), fontSize: 13, fontWeight: FontWeight.w800)),
+                      ),
+                    ),
+                ]),
                 const SizedBox(height: 9),
                 Text(title, textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: on ? FontWeight.w600 : FontWeight.w400)),
                 const SizedBox(height: 3),

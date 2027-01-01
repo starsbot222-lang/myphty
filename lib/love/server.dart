@@ -50,8 +50,8 @@ class Account {
         order = j['order'] == null ? null : Order.fromJson(j['order'] as Map<String, dynamic>);
   final int? price;
 
-  /// What flowers, a hundred and one roses and a portrait add to that, all
-  /// together and only once; null while none are sold.
+  /// What flowers, a hundred and one roses, a portrait and the story in Paris add
+  /// to that, all together and only once; null while none are sold.
   final int? extras;
 
   /// What others pay. Only the admin is told.

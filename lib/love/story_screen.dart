@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'fonts.dart';
 import 'greeting.dart';
+import 'paris.dart';
 import 'phrases.dart';
 import 'rose.dart';
 import 'story_parts.dart';
@@ -14,7 +15,7 @@ import 'voyage.dart';
 import 'web_bridge.dart';
 import 'word_field.dart';
 
-enum _Step { cover, heart, voyage, name, portrait, days, letter, flowers, roses, question, rose, finale, closing, closed }
+enum _Step { cover, heart, voyage, paris, name, portrait, days, letter, flowers, roses, question, rose, finale, closing, closed }
 
 /// What the recipient sees: a story that plays itself, scene by scene.
 class StoryScreen extends StatefulWidget {
@@ -37,9 +38,9 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
   static const _heartTour = [1, 0, 9, 7, 36, 11, 29, 4];
 
   /// Scenes that play one after another, in order.
-  late final _scenes = [
-    g.space ? _Step.voyage : _Step.heart,
-    _Step.name,
+  List<_Step> get _scenes => [
+    _inParis ? _Step.paris : g.space ? _Step.voyage : _Step.heart,
+    if (!_inParis) _Step.name, // it has been told there
     if (g.portrait.isNotEmpty) _Step.portrait,
     if (g.since != null) _Step.days,
     if (g.letter.isNotEmpty) _Step.letter,
@@ -47,6 +48,14 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
     if (g.roses.isNotEmpty) _Step.roses,
     if (g.question.isNotEmpty) _Step.question,
   ];
+  /// Off where the scene in Paris cannot be shown: the story then begins with the letter.
+  late var _inParis = g.paris;
+  final _guide = ParisGuide();
+  var _part = ParisPart.flight;
+
+  /// Whether the words have been needed yet. They take a while to be laid out.
+  late var _worded = !g.paris;
+
   late final AnimationController _progress;
   var _step = _Step.cover;
   int? _picked;
@@ -104,6 +113,8 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
     if (step == _Step.cover) _unsealed.value = false;
     setState(() {
       _step = step;
+      _part = ParisPart.flight;
+      _worded |= !_abroad;
       _picked = _hop = null;
       _dark = const {_Step.finale, _Step.closing, _Step.closed}.contains(step);
     });
@@ -114,7 +125,8 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
     // the picture halt for a moment.
     if (step == _Step.letter || step == _scenes.last) prepareRose(g.palette, g.name);
     if (step == _Step.cover || step == _Step.closed) playSong(false);
-    if (!_scenes.contains(step)) return;
+    if (_inParis) _setOut(step);
+    if (!_scenes.contains(step) || step == _Step.paris) return;
     _progress.duration = switch (step) {
       _Step.heart => heartTime,
       _Step.voyage => voyageTime,
@@ -123,6 +135,41 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
       _ => sceneTime,
     };
     _progress.forward(from: 0);
+  }
+
+  /// Whether what one sees is Paris, or something in front of it.
+  bool get _abroad => _inParis && const {_Step.cover, _Step.paris, _Step.days, _Step.letter, _Step.question, _Step.rose}.contains(_step);
+
+  /// Has the scene in Paris look as it should behind [step].
+  void _setOut(_Step step) {
+    switch (step) {
+      case _Step.cover:
+        _guide.home();
+      case _Step.paris:
+        _guide
+          ..look()
+          ..go(ParisPart.flight);
+      case _Step.days:
+        _guide.look(dim: .34, text: '${daysBetween(g.since!, DateTime.now())}');
+      case _Step.letter:
+        _guide.look(dim: .24);
+      case _Step.question || _Step.rose:
+        _guide.look(raise: .16);
+      default:
+        _guide.look(show: false);
+    }
+  }
+
+  /// On to another part of it, as far as there is one.
+  void _skipPart(double x) {
+    final to = _part.index + (x < .3 ? -1 : 1);
+    if (to >= ParisPart.values.length) {
+      _guide.end();
+      return _next();
+    }
+    final part = ParisPart.values[max(1, to)]; // not through the glass once more
+    _guide.go(part);
+    setState(() => _part = part);
   }
 
   void _next() {
@@ -148,6 +195,10 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
   void _previous() {
     _go(_scenes[max(0, _scenes.indexOf(_step) - 1)]);
     if (_step == _Step.voyage) _progress.forward(from: _flown(voyageWorlds.length - 1)); // not all the way again
+    if (_step == _Step.paris) {
+      _guide.go(ParisPart.balloon);
+      setState(() => _part = ParisPart.balloon);
+    }
   }
 
   /// How much of the flight is over when a planet has been reached.
@@ -195,34 +246,55 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
         // Dark behind words that have to be made out by themselves.
         calm: const {_Step.cover, _Step.name, _Step.portrait, _Step.days, _Step.flowers, _Step.roses}.contains(_step),
         child: Stack(fit: StackFit.expand, children: [
-          Offstage(
-            offstage: _dark,
-            child: TickerMode(
-              enabled: !_dark,
-              child: WordField(
-                palette: p,
-                name: g.name,
-                text: _step == _Step.days ? '${daysBetween(g.since!, DateTime.now())}' : g.name,
-                shape: _shape,
-                bouquet: g.bouquet,
-                roses: g.roses,
-                portrait: g.portrait,
-                tour: _step == _Step.voyage ? _progress : null,
-                petals: _step == _Step.flowers || _step == _Step.question,
-                dim: _step == _Step.letter ? .14 : 1,
-                center: Alignment(0, tight ? -.3 : _step == _Step.question ? -.38 : -.16),
-                scale: tight ? .75 : 1.05,
-                onFocus: _step == _Step.heart ? _look : null,
-                onMiss: _step == _Step.heart ? _skipFrom : null,
-                sealLabel: g.space ? s.galaxyHint : s.open,
-                onSeal: () {
-                  if (_sound) startSong(); // inside a tap, so browsers allow audio
-                  _unsealed.value = true;
-                },
-                onOpened: () => _go(_scenes.first),
-              ),
+          if (_worded)
+            Offstage(
+              offstage: _dark || _abroad,
+              child: TickerMode(
+                enabled: !_dark && !_abroad,
+                child: WordField(
+                  palette: p,
+                  name: g.name,
+                  text: _step == _Step.days ? '${daysBetween(g.since!, DateTime.now())}' : g.name,
+                  shape: _shape,
+                  bouquet: g.bouquet,
+                  roses: g.roses,
+                  portrait: g.portrait,
+                  tour: _step == _Step.voyage ? _progress : null,
+                  petals: _step == _Step.flowers || _step == _Step.question,
+                  dim: _step == _Step.letter ? .14 : 1,
+                  center: Alignment(0, tight ? -.3 : _step == _Step.question ? -.38 : -.16),
+                  scale: tight ? .75 : 1.05,
+                  onFocus: _step == _Step.heart ? _look : null,
+                  onMiss: _step == _Step.heart ? _skipFrom : null,
+                  sealLabel: g.space ? s.galaxyHint : s.open,
+                  onSeal: () {
+                    if (_sound) startSong(); // inside a tap, so browsers allow audio
+                    _unsealed.value = true;
+                  },
+                  onOpened: () => _go(_scenes.first),
+                ),
             ),
           ),
+          if (_inParis && !_dark)
+            ParisScene(
+              greeting: g,
+              guide: _guide,
+              news: ParisNews(
+                onPart: (part) {
+                  if (_step == _Step.paris) setState(() => _part = part);
+                },
+                onOver: () {
+                  if (_step == _Step.paris) _next();
+                },
+                onMissing: () {
+                  setState(() {
+                    _inParis = false;
+                    _worded = true;
+                  });
+                  if (_step == _Step.paris) _next();
+                },
+              ),
+            ),
           IgnorePointer(
             child: AnimatedOpacity(
               duration: const Duration(milliseconds: 700),
@@ -301,6 +373,34 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
         ),
       );
 
+  /// What is said in Paris: as few words as will do, and none about the ring.
+  Widget _said() => AnimatedSwitcher(
+        duration: const Duration(milliseconds: 500),
+        child: switch (_part) {
+          ParisPart.flight => Passing(
+              key: const ValueKey('there'),
+              Text(s.toParis, textAlign: TextAlign.center, style: serifStyle(36, weight: 600).copyWith(shadows: _halo)),
+              from: 1.6,
+              to: 5.2),
+          ParisPart.couple || ParisPart.ring => const SizedBox(),
+          // In many languages, as the song says it at that moment.
+          ParisPart.name => _inTurn(const Duration(milliseconds: 1850), 0, 4),
+          ParisPart.balloon => _inTurn(const Duration(milliseconds: 2700), 4, 8),
+        },
+      );
+
+  Widget _inTurn(Duration each, int from, int to) => InTurn(
+        key: ValueKey(from),
+        each: each,
+        count: to - from,
+        builder: (i) => AnimatedSwitcher(
+          duration: const Duration(milliseconds: 500),
+          switchInCurve: const Interval(.5, 1),
+          switchOutCurve: const Interval(.5, 1),
+          child: KeyedSubtree(key: ValueKey(i), child: _caption(_heartTour[from + i], 34)),
+        ),
+      );
+
   Widget _bottom(List<Widget> children) => Align(
         alignment: Alignment.bottomCenter,
         child: ConstrainedBox(
@@ -351,6 +451,30 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
   Widget _content(LovePalette p) {
     final small = TextStyle(color: p.pale, fontSize: 17);
     switch (_step) {
+      case _Step.cover when _inParis:
+        return Semantics(
+          button: true,
+          label: g.name,
+          child: GestureDetector(
+            key: const ValueKey('seal'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              if (_sound) startSong(); // inside a tap, so browsers allow audio
+              _unsealed.value = true;
+              _go(_Step.paris);
+            },
+            child: Stack(fit: StackFit.expand, children: [
+              _warmUp(),
+              _bottom([Text(s.globeHint, textAlign: TextAlign.center, style: TextStyle(color: p.pale.withValues(alpha: .85), fontSize: 16))]),
+            ]),
+          ),
+        );
+      case _Step.paris:
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: (d) => _skipPart(d.localPosition.dx / MediaQuery.sizeOf(context).width),
+          child: _bottom([_said(), const SizedBox(height: 20)]),
+        );
       case _Step.cover:
         // The envelope itself is part of the word field behind this.
         return IgnorePointer(
