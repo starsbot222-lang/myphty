@@ -16,12 +16,13 @@ from aiohttp import web
 
 import db
 from bot import Bot
+from news import News
 from shop import Refused, Shop, clean_greeting
 from telegram import Telegram, TelegramError, check_init_data
 from texts import UZ, texts
 
 PUBLIC = Path(__file__).resolve().parent.parent / "public"
-SHOP, BOT, TOKEN, READY, RECOVERY = (web.AppKey(k) for k in ("shop", "bot", "token", "ready", "recovery"))
+SHOP, BOT, NEWS, TOKEN, READY, RECOVERY, TELLING = (web.AppKey(k) for k in ("shop", "bot", "news", "token", "ready", "recovery", "telling"))
 HANDOVER = 120  # seconds after which the server that ran before this one is surely gone
 
 
@@ -54,7 +55,9 @@ async def errors(request, handler):
 
 
 async def me(request):
-    return web.json_response(await request.app[SHOP].account(user_of(request)["id"]))
+    user = user_of(request)
+    account, _ = await asyncio.gather(request.app[SHOP].account(user["id"]), request.app[NEWS].remember(user))
+    return web.json_response(account)
 
 
 async def place(request):
@@ -158,6 +161,12 @@ async def introduce(app):
     print(f"@{bot.name} tayyor: {url}", flush=True)
 
 
+async def tell_news(app):
+    await app[READY]  # or there may be nobody to send them
+    await asyncio.sleep(HANDOVER)
+    await app[NEWS].keep_going()
+
+
 async def recover(shop):
     started = int(time.time())
     await asyncio.sleep(HANDOVER)
@@ -178,7 +187,8 @@ async def create_app(token, admin, url, database="", api="https://api.telegram.o
         raise SystemExit(f"DATABASE_URL bilan bazaga ulanib bo‘lmadi ({type(e).__name__}): manzilni tekshiring") from None
     telegram = Telegram(token, api)
     app[TOKEN], app[SHOP] = token, Shop(store, telegram, admin, url.rstrip("/"))
-    app[BOT] = Bot(app[SHOP])
+    app[NEWS] = News(app[SHOP])
+    app[BOT] = Bot(app[SHOP], app[NEWS])
 
     async def close(_):
         await app[SHOP].stop()
@@ -189,10 +199,12 @@ async def create_app(token, admin, url, database="", api="https://api.telegram.o
         # Meanwhile it already answers: whoever woke the server up is waiting.
         app[READY] = asyncio.create_task(introduce(app))
         app[RECOVERY] = asyncio.create_task(recover(app[SHOP]))
+        app[TELLING] = asyncio.create_task(tell_news(app))
 
     async def stop(_):
         app[READY].cancel()
         app[RECOVERY].cancel()
+        app[TELLING].cancel()
 
     app.on_startup.append(get_ready)
     app.on_cleanup.append(stop)

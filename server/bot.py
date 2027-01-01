@@ -3,8 +3,10 @@ import asyncio
 import json
 import re
 import time
+from datetime import datetime
 from html import escape
 
+from news import TASHKENT
 from shop import UNREACHED, Refused
 from telegram import TelegramError
 from texts import card_text, money, texts
@@ -21,19 +23,22 @@ PAGE = 10  # customers listed at a time
 
 
 class Bot:
-    def __init__(self, shop):
-        self.shop, self.telegram = shop, shop.telegram
+    def __init__(self, shop, news):
+        self.shop, self.news, self.telegram = shop, news, shop.telegram
         self.name = ""  # known once Telegram has been asked
 
     async def handle(self, update):
         if query := update.get("callback_query"):
-            if query["from"]["id"] == self.shop.admin:
+            if query["data"] in ("news:quiet", "news:loud"):
+                await self._choose(query)
+            elif query["from"]["id"] == self.shop.admin:
                 await self._pressed(query)
             return
         message = update.get("message")
         if not message or message["chat"]["type"] != "private" or "from" not in message:
             return
         user, text = message["from"], message.get("text", "")
+        await self.news.remember(user)
         t, say = texts(user.get("language_code")), lambda *a: self.shop.tell(user["id"], *a)
         admin = user["id"] == self.shop.admin
         command = re.match(r"/(\w+)", text)
@@ -54,6 +59,25 @@ class Bot:
             await say(t["start"], [[{"text": t["open_app"], "web_app": {"url": self.shop.url + "/"}}]])
             if admin:
                 await self._panel()
+
+    async def _choose(self, query):
+        """Somebody does not want the regular messages, or does again."""
+        t, wanted = texts(query["from"].get("language_code")), query["data"] == "news:loud"
+        await self.news.choose(query["from"]["id"], wanted)
+        await self._answer(query, t["loud_now" if wanted else "quiet_now"])
+        if message := query.get("message"):
+            try:
+                await self.telegram.call("editMessageReplyMarkup", chat_id=message["chat"]["id"], message_id=message["message_id"], reply_markup={"inline_keyboard": [
+                    [{"text": t["open_app"], "web_app": {"url": self.shop.url + "/"}}],
+                    [{"text": t["quiet"], "callback_data": "news:quiet"} if wanted else {"text": t["loud"], "callback_data": "news:loud"}]]})
+            except TelegramError as e:
+                print("buttons not changed:", e, flush=True)
+
+    async def _answer(self, query, note=None):
+        try:
+            await self.telegram.call("answerCallbackQuery", callback_query_id=query["id"], text=note)
+        except TelegramError:
+            pass  # pressed too long ago, while the server slept
 
     async def _receipt(self, message, t, say):
         try:
@@ -104,7 +128,7 @@ class Bot:
             [{"text": "💰 Havola narxi", "callback_data": "ask:price"}, {"text": "💐 Sovg‘alar narxi", "callback_data": "ask:bouquet"}],
             [{"text": "💳 Karta", "callback_data": "ask:card"}],
             [{"text": "🤖 Avto-tasdiqni " + ("o‘chirish" if auto else "yoqish"), "callback_data": "auto:" + ("off" if auto else "on")}],
-            [{"text": "👥 Sotib olganlar", "callback_data": "buyers:0"}],
+            [{"text": "👥 Sotib olganlar", "callback_data": "buyers:0"}, {"text": "📣 Xabarlar", "callback_data": "news:"}],
             [{"text": "🎁 Bepul berish", "callback_data": "ask:free"}, {"text": "📋 Bepullar", "callback_data": "list"}],
         ])
 
@@ -116,6 +140,8 @@ class Bot:
         elif action == "auto":
             await shop.set("auto", value)
             await self._panel()
+        elif action == "news":
+            await self._news(value)
         elif action == "ask" and value in ASK:
             await shop.set("asked", value)
             await shop.tell(shop.admin, ASK[value])
@@ -133,10 +159,7 @@ class Bot:
             await shop.unmake_free(int(value))
             note = "Ro‘yxatdan olindi"
             await self._list()
-        try:
-            await self.telegram.call("answerCallbackQuery", callback_query_id=query["id"], text=note)
-        except TelegramError:
-            pass  # pressed too long ago, while the server slept
+        await self._answer(query, note)
 
     async def _verdict(self, query, order_id, action):
         shop = self.shop
@@ -188,6 +211,24 @@ class Bot:
         except TelegramError:
             return ""  # has not opened the bot yet
         return " ".join(filter(None, [chat.get("first_name"), chat.get("last_name")]))
+
+    async def _news(self, wish):
+        """The messages that go to everybody every other day."""
+        shop, news = self.shop, self.news
+        if wish == "show":
+            await news.show(shop.admin)
+        elif wish in ("on", "off"):
+            await shop.set("news", wish)
+        on, (wanted, quiet), due, topics = await news.on(), await news.count(), await news.next(), await news.topics()
+        await shop.tell(shop.admin, "\n".join(filter(None, [
+            "📣 <b>Xabarlar</b>\n\nBot 2 kunda bir marta hammaga nima qilish mumkinligini yozadi: " + ("<b>yoqilgan</b>" if on else "<b>o‘chirilgan</b>"),
+            f"👥 Oladiganlar: <b>{wanted}</b>" + (f", {quiet} kishi istamagan" if quiet else ""),
+            f"🕕 Keyingisi: <b>{datetime.fromtimestamp(due, TASHKENT):%d.%m, %H:%M}</b>" if on and topics else None,
+            None if topics else "⚠️ Avval narxni kiriting, ungacha hech narsa yuborilmaydi.",
+        ])), [
+            [{"text": "🔕 O‘chirish" if on else "🔔 Yoqish", "callback_data": "news:" + ("off" if on else "on")}],
+            *([[{"text": f"👀 Hammasini ko‘rish ({len(topics)})", "callback_data": "news:show"}]] if topics else []),
+        ])
 
     async def _waiting(self):
         """Orders that wait for the admin, in case a receipt has been overlooked or got lost."""

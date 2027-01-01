@@ -70,7 +70,7 @@ class PickScreen extends StatelessWidget {
                 const SizedBox(width: 8),
                 IconButton(tooltip: s.back, onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back, color: Colors.white)),
                 Expanded(
-                    child: Text(s.pickBouquet, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600))),
+                    child: Text(s.pickBouquet, textAlign: TextAlign.center, style: serifStyle(26, weight: 600))),
                 const SizedBox(width: 56),
               ]),
               if (price > 0)

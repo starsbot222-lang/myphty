@@ -22,6 +22,7 @@ class LoveButton extends StatelessWidget {
           onPressed: onTap,
           style: FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(58),
+            padding: const EdgeInsets.symmetric(horizontal: 12), // two of them fit side by side on a small phone
             backgroundColor: outlined ? palette.dark.withValues(alpha: .5) : palette.accent,
             foregroundColor: Colors.white,
             side: outlined ? BorderSide(color: palette.pale.withValues(alpha: .45)) : null,

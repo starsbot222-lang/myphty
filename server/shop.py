@@ -77,6 +77,10 @@ class Shop:
         await self.db.run("INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = excluded.value", key, str(value))
         self._settings[key] = str(value), time.monotonic()
 
+    def forget(self, key):
+        """Asks the database for it next time."""
+        self._settings.pop(key, None)
+
     async def price(self):
         value = await self.setting("price")
         return int(value) if value else None

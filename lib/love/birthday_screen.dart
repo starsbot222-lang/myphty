@@ -101,13 +101,8 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
     }
     if (!_scenes.contains(step)) return;
     _progress.duration = switch (step) {
-      _Step.name => const Duration(milliseconds: 13000),
-      _Step.age => const Duration(milliseconds: 9000),
-      _Step.portrait => const Duration(milliseconds: 10000),
-      _Step.flowers => const Duration(milliseconds: 11000),
-      _Step.roses => const Duration(milliseconds: 13000),
-      // Time to write it out, then to read it.
-      _ => Typed.duration(_letterText) + Duration(milliseconds: 3000 + _letterText.length * 35),
+      _Step.letter => letterTime(_letterText),
+      _ => sceneTime,
     };
     _progress.forward(from: 0);
   }
@@ -318,21 +313,18 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
           const SizedBox(height: 44),
         ]));
       case _Step.letter:
-        return Stack(children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(28, 72, 28, 112),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: Typed(_letterText, style: serifStyle(_letterText.length > 220 ? 23 : 29, height: 1.35)),
-                ),
+        return _tapToSkip(Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(28, 72, 28, 72),
+              child: SizedBox(
+                width: double.infinity,
+                child: Typed(_letterText, style: serifStyle(_letterText.length > 220 ? 23 : 29, height: 1.35)),
               ),
             ),
           ),
-          Positioned(right: 20, bottom: 24, child: NextButton(s.next, palette: p, progress: _progress, onTap: _next)),
-        ]);
+        ));
       case _Step.flowers:
         return _tapToSkip(_bottom([
           _title(s.flowersFor(g.bouquet.length, formal: t.siz), 38),

@@ -11,6 +11,7 @@ import hmac
 import json
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import unquote, urlencode
 
@@ -21,10 +22,12 @@ from aiohttp.test_utils import TestClient, TestServer
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import main  # noqa: E402
+import news  # noqa: E402
 import ocr  # noqa: E402
 import receipt  # noqa: E402
 from db import clean_url  # noqa: E402
-from telegram import check_init_data  # noqa: E402
+from telegram import TelegramError, check_init_data  # noqa: E402
+from texts import NEWS, texts  # noqa: E402
 from test_receipt import GOOD, drawn, packed  # noqa: E402
 
 try:
@@ -129,7 +132,7 @@ async def world(request, tmp_path, monkeypatch):
         url = request.getfixturevalue("postgres")
         import asyncpg
         c = await asyncpg.connect(url)
-        await c.execute("DROP TABLE IF EXISTS settings, free_users, orders, receipts, distrusted, ended, undelivered")
+        await c.execute("DROP TABLE IF EXISTS settings, free_users, orders, receipts, distrusted, ended, undelivered, people")
         await c.close()
         url += ("&" if "?" in url else "?") + "channel_binding=prefer"  # as in the strings Neon hands out
     fake = web.Application(client_max_size=30_000_000)
@@ -888,3 +891,121 @@ async def test_website(world):
 def test_database_address():
     neon = "postgresql://u:p%40ss@ep-x-pooler.eu.neon.tech/db?sslmode=require&channel_binding=require"
     assert clean_url(neon) == "postgresql://u:p%40ss@ep-x-pooler.eu.neon.tech/db?sslmode=require"
+
+
+# The message every other day
+
+
+def at(day, hour, minute=0):
+    return datetime(2027, 1, day, hour, minute, tzinfo=news.TASHKENT).timestamp()
+
+
+def test_news_come_every_other_day_and_never_at_night():
+    def then(last, now):
+        return datetime.fromtimestamp(now + news.wait_until_next(last, now), news.TASHKENT)
+    assert then(at(1, 18), at(1, 18, 1)) == datetime(2027, 1, 3, 18, tzinfo=news.TASHKENT)
+    assert then(at(1, 21, 30), at(3, 17)) == datetime(2027, 1, 3, 18, tzinfo=news.TASHKENT)  # the hour does not drift
+    assert news.wait_until_next(at(1, 18), at(3, 18)) == 0
+    assert news.wait_until_next(at(1, 18), at(9, 11)) == 0  # the server has slept for days
+    assert then(at(1, 18), at(4, 3)) == datetime(2027, 1, 4, 10, tzinfo=news.TASHKENT)
+    assert then(at(1, 18), at(4, 23)) == datetime(2027, 1, 5, 10, tzinfo=news.TASHKENT)
+
+
+async def test_news_go_to_everybody_once(world):
+    bulletin = world.client.app[main.NEWS]
+    await world.press(ADMIN, "ask:price")
+    await world.write(ADMIN, "0")
+    await world.api("POST", "orders", 7, json={**GREETING, "lang": "ru"})  # from before there were such messages
+    await bulletin.begin()
+    await bulletin.begin()
+    assert 0 < await bulletin.next() - time.time() < 2 * 24 * 3600  # not at once
+    await world.write(8, "/start")
+    await world.api("GET", "me", init_data(9, language_code="ru"))
+    world.calls.clear()
+    world.failing = {("sendMessage", 9)}
+    await bulletin.send()
+    assert [len(world.sent(user)) for user in (7, 8, 9)] == [1, 1, 1]
+    assert "40 языках" in world.sent(7)[0]["text"] and "40 tildagi" in world.sent(8)[0]["text"]
+    assert "<b>3</b> kishiga" in world.sent(ADMIN)[-1]["text"] and "1 kishi botni bloklagan" in world.sent(ADMIN)[-1]["text"]
+
+    # Nobody gets it twice, whoever has come since waits for the next, and whoever had left is asked no more.
+    world.failing = set()
+    await world.write(10, "/start")
+    world.calls.clear()
+    await bulletin._deliver(1)
+    assert not world.calls
+    await bulletin.send()
+    assert [len(world.sent(user)) for user in (7, 8, 9, 10)] == [1, 1, 0, 1]
+    assert "Tort" in world.sent(8)[0]["text"] or "tort" in world.sent(8)[0]["text"]
+
+    # One who does not want them gets none, until they do.
+    world.calls.clear()
+    assert world.sent(8) == []
+    await world.press(8, "news:quiet")
+    [buttons] = [p for m, p in world.calls if m == "editMessageReplyMarkup"]
+    assert buttons["reply_markup"]["inline_keyboard"][1][0]["callback_data"] == "news:loud"
+    await world.write(9, "/start")  # has come back
+    world.calls.clear()
+    await bulletin.send()
+    assert [len(world.sent(user)) for user in (7, 8, 9, 10)] == [1, 0, 1, 1]
+    await world.press(8, "news:loud")
+    world.calls.clear()
+    await bulletin.send()
+    assert len(world.sent(8)) == 1
+
+
+async def test_news_tell_only_of_what_can_be_had(world):
+    bulletin = world.client.app[main.NEWS]
+    await bulletin.begin()
+    await world.write(7, "/start")
+    world.calls.clear()
+    await bulletin.send()
+    assert not world.sent(7)  # there is no price yet
+    await world.open_shop()
+    assert await bulletin.topics() == ["love", "birthday", "question", "letter"]
+    await world.press(ADMIN, "ask:bouquet")
+    await world.write(ADMIN, "10000")
+    assert len(await bulletin.topics()) == 7
+    world.calls.clear()
+    await world.press(ADMIN, "news:show")
+    assert len(world.sent(ADMIN)) == 8 and not world.sent(7)
+    for lang in "uz", "ru":
+        assert all(len(texts(lang)["news"][topic]) < 1000 for topic, _ in NEWS)
+
+
+async def test_admin_turns_the_news_off(world, monkeypatch):
+    bulletin = world.client.app[main.NEWS]
+    await world.open_shop()
+    await world.write(7, "/start")
+    await bulletin.begin()
+    await world.press(ADMIN, "news:")
+    assert "yoqilgan" in world.sent(ADMIN)[-1]["text"] and "Keyingisi" in world.sent(ADMIN)[-1]["text"]
+    await world.press(ADMIN, "news:off")
+    assert "o‘chirilgan" in world.sent(ADMIN)[-1]["text"]
+    monkeypatch.setattr(news, "wait_until_next", lambda last, now: 0)  # it is time
+    world.calls.clear()
+
+    async def a_while():
+        task = asyncio.create_task(bulletin.keep_going())
+        await asyncio.sleep(.5)
+        task.cancel()
+    await a_while()
+    assert not world.sent(7)
+    await world.press(7, "news:on")  # is for the admin alone
+    await a_while()
+    assert not world.sent(7)
+    await world.press(ADMIN, "news:on")
+    monkeypatch.setattr(news, "wait_until_next", lambda last, now: 0 if now - last > 3600 else 3600)
+    await a_while()
+    assert len(world.sent(7)) == 1
+
+
+async def test_news_wait_when_telegram_asks_for_it(world, monkeypatch):
+    bulletin, asked = world.client.app[main.NEWS], []
+
+    async def call(method, **params):
+        asked.append(method)
+        if len(asked) == 1:
+            raise TelegramError("sendMessage: Too Many Requests: retry after 0")
+    monkeypatch.setattr(world.client.app[main.SHOP].telegram, "call", call)
+    assert await bulletin._send(7, "Salom", []) is True and len(asked) == 2

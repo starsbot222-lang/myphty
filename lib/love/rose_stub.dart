@@ -6,21 +6,28 @@ import 'greeting.dart';
 
 void prepareRose(LovePalette palette, String name) {}
 
-/// The scene is drawn by the browser, so anywhere else it is over at once.
+/// The scene is drawn by the browser, so anywhere else it is over, and closes, at once.
 class Rose extends StatefulWidget {
-  const Rose({super.key, required this.onDone});
-  final VoidCallback onDone;
+  const Rose({super.key, required this.onDone, required this.onClosed, this.closing = false});
+  final VoidCallback onDone, onClosed;
+  final bool closing;
   @override
   State<Rose> createState() => _RoseState();
 }
 
 class _RoseState extends State<Rose> {
-  late final _timer = Timer(const Duration(milliseconds: 300), () => widget.onDone());
+  late Timer _timer;
 
   @override
   void initState() {
     super.initState();
-    _timer;
+    _timer = Timer(const Duration(milliseconds: 300), () => widget.onDone());
+  }
+
+  @override
+  void didUpdateWidget(Rose old) {
+    super.didUpdateWidget(old);
+    if (widget.closing && !old.closing) _timer = Timer(const Duration(milliseconds: 300), () => widget.onClosed());
   }
 
   @override

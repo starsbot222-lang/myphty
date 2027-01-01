@@ -2,8 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import 'greeting.dart';
 import 'word_field.dart';
+
+/// How long a scene lasts if nobody taps.
+const sceneTime = Duration(seconds: 10);
+
+/// The same for a letter: a long one takes longer, to write itself out and then
+/// to be read.
+Duration letterTime(String text) {
+  final needed = Typed.duration(text) + Duration(milliseconds: 3000 + text.length * 35);
+  return needed > sceneTime ? needed : sceneTime;
+}
 
 /// Lines of text laid out only once: some scripts take so long that whatever
 /// moves meanwhile would stumble.
@@ -135,60 +144,35 @@ class Later extends StatelessWidget {
       );
 }
 
-/// Corner button; the ring around the arrow shows when the story moves on by itself.
-class NextButton extends StatelessWidget {
-  const NextButton(this.label, {super.key, required this.palette, required this.progress, required this.onTap});
-  final String label;
-  final LovePalette palette;
-  final Animation<double> progress;
-  final VoidCallback onTap;
+/// Not there at all until [wait] is over, then fades in.
+class After extends StatefulWidget {
+  const After(this.wait, {super.key, required this.child});
+  final Duration wait;
+  final Widget child;
+  @override
+  State<After> createState() => _AfterState();
+}
+
+class _AfterState extends State<After> {
+  late final Timer _timer;
+  var _over = false;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(40),
-          boxShadow: [BoxShadow(color: palette.accent.withValues(alpha: .4), blurRadius: 24)],
-        ),
-        child: Material(
-          color: Color.lerp(palette.dark, palette.mid, .35)!.withValues(alpha: .9),
-          shape: StadiumBorder(side: BorderSide(color: palette.pale.withValues(alpha: .35))),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(22, 7, 7, 7),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Text(label, style: serifStyle(22, weight: 600)),
-                const SizedBox(width: 14),
-                SizedBox.square(
-                  dimension: 48,
-                  child: Stack(fit: StackFit.expand, children: [
-                    Padding(
-                      padding: const EdgeInsets.all(5),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [Color.lerp(palette.accent, Colors.white, .22)!, palette.accent]),
-                        ),
-                        child: const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 22),
-                      ),
-                    ),
-                    RepaintBoundary(
-                      child: AnimatedBuilder(
-                        animation: progress,
-                        builder: (_, _) => CircularProgressIndicator(
-                            value: progress.value, strokeWidth: 2.5, color: palette.pale, backgroundColor: palette.pale.withValues(alpha: .18)),
-                      ),
-                    ),
-                  ]),
-                ),
-              ]),
-            ),
-          ),
-        ),
+  void initState() {
+    super.initState();
+    _timer = Timer(widget.wait, () => setState(() => _over = true));
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+        duration: const Duration(milliseconds: 600),
+        child: _over ? widget.child : const SizedBox.expand(),
       );
 }
 

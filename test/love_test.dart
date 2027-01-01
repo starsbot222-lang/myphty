@@ -14,7 +14,9 @@ import 'package:sayt/love/link_screen.dart';
 import 'package:sayt/love/party_strings.dart';
 import 'package:sayt/love/phrases.dart';
 import 'package:sayt/love/ready.dart';
+import 'package:sayt/love/rose.dart';
 import 'package:sayt/love/server.dart';
+import 'package:sayt/love/story_parts.dart';
 import 'package:sayt/love/story_screen.dart';
 import 'package:sayt/love/typesetter.dart';
 import 'package:sayt/love/ui.dart';
@@ -287,13 +289,25 @@ void main() {
     expect(find.text('8600 1234 5678 9012'), findsOneWidget);
     expect(find.text('Aliyev Vali'), findsOneWidget);
     expect(find.text('Havola tayyor'), findsNothing);
-    await t.tap(find.text('Chekni yuborish'));
+    final button = find.text('Chek rasmini yuklash');
+    /// What went wrong has to be in sight of whoever has just pressed the button.
+    void near(Finder problem) => expect(t.getRect(button).top - t.getRect(problem).bottom, inInclusiveRange(0, 60));
+    await t.tap(button);
     await run(t, 300);
-    expect(find.textContaining('rasm yoki PDF'), findsOneWidget);
-    answers['POST api/orders/12/receipt'] = answers['GET api/orders/12'] = order('review');
-    await t.tap(find.text('Chekni yuborish'));
+    near(find.textContaining('rasm yoki PDF'));
+    await t.ensureVisible(find.text('PDF chekni yuklash'));
+    await t.tap(find.text('PDF chekni yuklash')); // which the phone cannot read
     await run(t, 300);
+    near(find.textContaining('o‘qib bo‘lmadi'));
+    answers['GET api/orders/12'] = order('review'); // it got through, only the answer did not
+    answers.remove('POST api/orders/12/receipt');
+    await t.ensureVisible(button);
+    await t.tap(button);
+    await run(t, 300);
+    near(find.textContaining('Server javob bermadi'));
+    await run(t, 4500);
     expect(find.text('Chek tekshirilmoqda'), findsOneWidget);
+    expect(find.textContaining('Server javob bermadi'), findsNothing);
     answers['GET api/orders/12'] = order('rejected');
     await run(t, 4500);
     expect(find.textContaining('Chek tasdiqlanmadi'), findsOneWidget);
@@ -381,7 +395,7 @@ void main() {
     await run(t, 100);
     await t.tap(find.text('Bobur: to‘lov kutilmoqda'));
     await run(t, 600);
-    expect(find.text('Chekni yuborish'), findsOneWidget);
+    expect(find.text('Chek rasmini yuklash'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
@@ -456,6 +470,30 @@ void main() {
     }
   });
 
+  test('a scene takes ten seconds, a long letter as long as it needs', () {
+    expect(sceneTime, const Duration(seconds: 10));
+    expect(letterTime('Madina,\nSalom'), sceneTime);
+    for (final n in [150, maxLetter]) {
+      // Written out, and then left alone for a while.
+      expect(letterTime('a' * n) - Typed.duration('a' * n), greaterThan(const Duration(seconds: 7)));
+    }
+  });
+
+  test('the heart burns in the colours of the theme, a candle like a candle', () {
+    double hue(Color c) => HSVColor.fromColor(c).hue;
+    for (final p in palettes) {
+      expect(Book.fire(.5, p), p.word);
+      for (var k = 0.0; k < 1; k += .05) {
+        final c = Book.fire(k, p), away = (hue(c) - hue(p.word)).abs();
+        expect(min(away, 360 - away), lessThan(45), reason: '${p.id} at $k');
+      }
+      // It cools down as it rises.
+      expect(Book.fire(0, p).computeLuminance(), greaterThan(Book.fire(.5, p).computeLuminance()));
+      expect(Book.fire(1, p).computeLuminance(), lessThan(Book.fire(.5, p).computeLuminance()));
+    }
+    expect(hue(Book.fire(.5)), inInclusiveRange(20, 40));
+  });
+
   testWidgets('looking at a word pauses the story', (t) async {
     phone(t);
     await t.pumpWidget(const MaterialApp(home: StoryScreen(greeting: Greeting(name: 'Otabek'))));
@@ -479,9 +517,9 @@ void main() {
     await run(t, 200);
     await t.tap(find.byKey(const ValueKey('seal')));
     await run(t, inside);
-    await run(t, 12400);
+    await run(t, 11400);
     expect(find.text('mening sevgim'), findsOneWidget);
-    await run(t, 7500);
+    await run(t, 10000);
     expect(find.text('kun birgamiz'), findsNothing);
     expect(find.text('Meni sevasanmi?'), findsOneWidget);
     expect(t.takeException(), isNull);
@@ -495,17 +533,18 @@ void main() {
     await run(t, 200);
     await t.tap(find.byKey(const ValueKey('seal')));
     await run(t, inside);
-    await run(t, 12400); // the heart plays on its own
+    await run(t, 11400); // ten seconds for each scene, and some for one to make way for the next
     expect(find.text('mening sevgim'), findsOneWidget);
-    await run(t, 7500);
+    await run(t, 10000);
     expect(find.text('kun birgamiz'), findsOneWidget);
-    await run(t, 9000);
-    expect(find.text('Davom etish'), findsOneWidget);
-    await run(t, 6500); // the letter moves on by itself
+    await run(t, 10000);
+    expect(find.byType(Typed), findsOneWidget);
     expect(find.text('Davom etish'), findsNothing);
+    await run(t, 10000);
+    expect(find.byType(Typed), findsNothing);
     expect(find.text('Bu gullar senga'), findsOneWidget);
     expect(t.widget<WordField>(find.byType(WordField)).shape, FieldShape.bouquet);
-    await run(t, 11000);
+    await run(t, 10000);
     expect(find.text('Bu gullar senga'), findsNothing);
     for (var i = 0; i < 12; i++) {
       final before = t.getCenter(find.text('Yo‘q'));
@@ -515,20 +554,70 @@ void main() {
       expect(find.text('Meni sevasanmi?'), findsOneWidget);
     }
     expect(asked, ['GET api/greetings/abc']);
-    await t.tap(find.text('Ha'));
-    await run(t, 1000);
+    Future<void> yes() async {
+      await t.tap(find.text('Ha'));
+      await run(t, 1500);
+      // The words are gone, the petals stay, and the buttons come three seconds later.
+      expect(find.text('Men seni sevaman'), findsOneWidget);
+      expect(find.byType(WordField), findsNothing);
+      expect(find.byType(Rose), findsOneWidget);
+      expect(find.text('Yopish'), findsNothing);
+      await run(t, 3000);
+    }
+
+    await yes();
     expect(asked, ['GET api/greetings/abc', 'POST api/greetings/abc/yes {}']); // the sender is told
-    expect(find.text('Qayta ko‘rish'), findsOneWidget);
-    expect(find.text('O‘zim ham yarataman'), findsNothing);
-    // The screen has closed: the words are gone, and there is nothing to tap but the button.
-    expect(find.text('Men seni sevaman'), findsOneWidget);
-    expect(find.byType(WordField), findsNothing);
     await t.tapAt(const Offset(195, 200));
-    await run(t, 1500);
-    expect(find.text('Qaytish uchun yana bosing'), findsNothing);
+    await run(t, 60000); // for as long as one likes
+    expect(find.text('Men seni sevaman'), findsOneWidget);
+    expect(find.byType(Rose), findsOneWidget);
+    final corner = t.getRect(find.text('Men ham yasamoqchiman'));
+    expect(corner.right, greaterThan(300));
+    expect(corner.top, greaterThan(t.getRect(find.text('Yopish')).bottom));
+    await t.tap(find.text('Qayta ko‘rish'));
+    await run(t, 1000);
+    expect(find.byType(Rose), findsNothing);
+    await t.tap(find.byKey(const ValueKey('seal')));
+    await run(t, inside);
+    await run(t, 51400);
+    await yes();
+    expect(asked, hasLength(2)); // but only once
+    await t.tap(find.text('Yopish'));
+    await run(t, 2000);
+    expect(find.byType(Rose), findsNothing);
+    expect(find.text('Men seni sevaman'), findsNothing);
+    expect(find.text('Endi sahifani yopsangiz bo‘ladi'), findsOneWidget); // had the browser closed it, nobody would see this
     await t.tap(find.text('Qayta ko‘rish'));
     await run(t, 1000);
     expect(find.byKey(const ValueKey('seal')), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('a preview closes back into the form', (t) async {
+    phone(t);
+    const g = Greeting(name: 'Madina', question: 'Meni sevasanmi?');
+    for (final way in ['Yopish', 'Men ham yasamoqchiman']) {
+      await t.pumpWidget(MaterialApp(
+        key: ValueKey(way),
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const StoryScreen(greeting: g, preview: true))),
+            child: const Text('shakl'),
+          ),
+        ),
+      ));
+      await t.tap(find.text('shakl'));
+      await run(t, 800);
+      await t.tap(find.byKey(const ValueKey('seal')));
+      await run(t, inside);
+      await run(t, 21400);
+      await t.tap(find.text('Ha'));
+      await run(t, 4500);
+      await t.tap(find.text(way));
+      await run(t, 1500);
+      expect(find.text('shakl'), findsOneWidget);
+      expect(find.byType(StoryScreen), findsNothing);
+    }
     expect(t.takeException(), isNull);
   });
 
@@ -572,7 +661,8 @@ void main() {
     expect(find.textContaining('9\u00A0000 kun'), findsOneWidget);
     await t.tapAt(const Offset(300, 300));
     await run(t, 800);
-    await t.tap(find.text('Davom etish'));
+    expect(find.byType(Typed), findsOneWidget);
+    await t.tapAt(const Offset(300, 300)); // the letter, too, makes way for whoever is done with it
     await run(t, 800);
     expect(find.text('Tug‘ilgan kuning bilan!'), findsOneWidget);
     expect(find.byType(TextField), findsNothing); // nothing to write for the one celebrated
@@ -586,7 +676,7 @@ void main() {
     await t.tap(find.text('Qayta ko‘rish'));
     await light(t);
     await pinch(t);
-    await run(t, 13000 + 9000 + 8000);
+    await run(t, 10000 + 10000 + 11000);
     expect(find.text('Rahmating yetkazildi'), findsOneWidget);
     expect(asked.length, 2);
     await t.pumpWidget(const SizedBox());

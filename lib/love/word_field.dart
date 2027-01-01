@@ -1412,7 +1412,7 @@ class _FieldPainter extends CustomPainter {
         book.paintSnow(canvas, size, 3, Offset.zero, .004, front: true);
       case 7:
         for (final r in const [2.0, 60.0]) {
-          Book.paintGlow(canvas, 5.905, Offset.zero, r); // small and large differ
+          Book.paintGlow(canvas, 5.905, Offset.zero, r, palette); // small and large differ
         }
         _drawFlames(canvas, 5.905, Offset.zero, 60);
       case 8: // words up close
@@ -1444,7 +1444,7 @@ class _FieldPainter extends CustomPainter {
       canvas.restore();
     }
     if (s._fireSize > 1) {
-      Book.paintGlow(canvas, t, s._fireAt, s._fireSize);
+      Book.paintGlow(canvas, t, s._fireAt, s._fireSize, palette);
       _drawFlames(canvas, t, s._fireAt, s._fireSize);
       _drawWords(canvas, size, c, inside: true);
     }
@@ -1485,7 +1485,7 @@ class _FieldPainter extends CustomPainter {
       final y = at.dy - rise;
       final rect = atlas.rects[w.phrase], sc = high * .15 * (1 - .4 * age) / atlas.font;
       final turn = -pi / 2 + lean * .8 * age, co = cos(turn) * sc, si = sin(turn) * sc, hw = min(rect.width, atlas.font * 2.2) / 2, hh = rect.height / 2;
-      final ink = _fire(.04 + age * .62);
+      final ink = _candle[_step(.04 + age * .62)];
       batch.add(Rect.fromLTWH(rect.left, rect.top, hw * 2, rect.height), co, si, x - co * hw + si * hh, y - si * hw - co * hh,
           _argb(k * (1 - age * age) * .75, ink.r, ink.g, ink.b));
     }
@@ -1643,7 +1643,7 @@ class _FieldPainter extends CustomPainter {
       final rect = atlas.rects[w.phrase], sc = r * .15 * (1 - .7 * age) / atlas.font;
       final turn = -pi / 2 - from.dx * .45 * age + cos(wave) * .22;
       final co = cos(turn) * sc, si = sin(turn) * sc, hw = rect.width / 2, hh = rect.height / 2;
-      final ink = _fire(.12 + age * .8);
+      final ink = _blaze[_step(.12 + age * .8)];
       batch.add(rect, co, si, x - co * hw + si * hh, y - si * hw - co * hh,
           _argb(glow * (age < 1 / 3 ? age * 3 : 1) * (1 - age), ink.r, ink.g, ink.b));
     }
@@ -1655,8 +1655,11 @@ class _FieldPainter extends CustomPainter {
   static final _outline = [
     for (var i = 0; i < _WordFieldState._flameCount; i++) Book.outline(2 * pi * (i + .5) / _WordFieldState._flameCount),
   ];
-  static final _fires = [for (var i = 0; i < 128; i++) _Ink(Book.fire(i / 127))];
-  static _Ink _fire(double k) => _fires[(_unit(k) * 127 + .5).toInt()];
+  /// The colours of fire, by [_step].
+  static List<_Ink> _inks([LovePalette? palette]) => [for (var i = 0; i < 128; i++) _Ink(Book.fire(i / 127, palette))];
+  static int _step(double k) => (_unit(k) * 127 + .5).toInt();
+  static final _candle = _inks(), _blazes = <String, List<_Ink>>{};
+  late final _blaze = _blazes[palette.id] ??= _inks(palette);
 
   /// A darker, richer version of a colour, for the heartbeat.
   static Color _deep(Color c) {
@@ -1711,7 +1714,7 @@ class _FieldPainter extends CustomPainter {
 
     final beat = s._beat * .32, flush = beat < 0 ? 0.0 : beat > .4 ? .4 : beat;
     final word = _Ink(Color.lerp(palette.word, _deep(palette.word), flush)!), pale = _Ink(Color.lerp(palette.pale, _deep(palette.pale), flush)!);
-    final bright = _bright, parts = _parts, hero = s._hero;
+    final bright = _bright, blaze = _blaze, parts = _parts, hero = s._hero;
     final shape = s.widget.shape, emblem = shape == FieldShape.emblem, envelope = shape == FieldShape.envelope;
     final textAmt = s._textAmt, envelopeAmt = s._envelopeAmt, flash = s._flash, time = s._time;
     final cake = shape == FieldShape.cake ? s._cake : null, light = cake == null ? 0.0 : s._light;
@@ -1731,9 +1734,9 @@ class _FieldPainter extends CustomPainter {
       if (textAmt > .01) mix.add(bright, textAmt * (.68 + .32 * w.shade));
       final burning = !envelope ? flash : w.inEnvelope == null ? 1.0 : 0.0;
       if (burning > 0) {
-        // Red, to stand out from the yellow flames, and hottest at the top.
+        // Deep, to stand out from the light flames, and hottest at the top.
         final row = w.inFire;
-        mix.add(_fire(row == null ? .9 : .56 + row.y / 420 + .07 * sin(time * 7 + w.tint * 40)), burning);
+        mix.add(blaze[_step(row == null ? .9 : .52 + row.y / 600 + .07 * sin(time * 7 + w.tint * 40))], burning);
       }
       final slot = switch (shape) {
         FieldShape.emblem => w.inEmblem,

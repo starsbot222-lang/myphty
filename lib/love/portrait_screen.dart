@@ -244,8 +244,9 @@ class _PortraitScreenState extends State<PortraitScreen> {
                 const SizedBox(width: 8),
                 IconButton(tooltip: s.back, onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back, color: Colors.white)),
                 Expanded(
-                  child: Text(_photo == null ? s.portrait : s.movePhoto,
-                      textAlign: TextAlign.center, style: TextStyle(color: p.pale, fontSize: 15)),
+                  child: _photo == null
+                      ? Text(s.portrait, textAlign: TextAlign.center, style: serifStyle(26, weight: 600))
+                      : Text(s.movePhoto, textAlign: TextAlign.center, style: TextStyle(color: p.pale, fontSize: 15)),
                 ),
                 const SizedBox(width: 56),
               ]),

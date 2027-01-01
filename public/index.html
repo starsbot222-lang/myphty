@@ -195,13 +195,59 @@
       function initData() { return (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) || ''; }
       window.loveInTelegram = function () { return !!initData(); };
       window.loveOpenBot = function () { location.href = 'bot'; };
-      window.lovePickReceipt = function () {
+      // A browser only closes pages that were opened by a link, and not all do even that.
+      window.loveClosePage = function () {
+        if (!initData()) return window.close();
+        var tg = window.Telegram.WebApp;
+        if (tg.disableClosingConfirmation) tg.disableClosingConfirmation();
+        tg.close();
+      };
+      // A picture as a JPEG that is large enough to be read, or null if it is none.
+      function smaller(file) {
+        return new Promise(function (done) {
+          var image = new Image(), url = URL.createObjectURL(file);
+          function end(made) { URL.revokeObjectURL(url); done(made); }
+          image.onerror = function () { end(null); };
+          image.onload = function () {
+            try {
+              var wide = image.naturalWidth, high = image.naturalHeight;
+              var k = Math.min(1, 1600 / Math.min(wide, high), Math.sqrt(16e6 / (wide * high)));
+              var canvas = document.createElement('canvas'), pen = canvas.getContext('2d');
+              canvas.width = Math.round(wide * k);
+              canvas.height = Math.round(high * k);
+              pen.fillStyle = '#fff';
+              pen.fillRect(0, 0, canvas.width, canvas.height);
+              pen.imageSmoothingQuality = 'high';
+              pen.drawImage(image, 0, 0, canvas.width, canvas.height);
+              canvas.toBlob(end, 'image/jpeg', 0.9);
+            } catch (e) { end(null); }
+          };
+          image.src = url;
+        });
+      }
+      // Android may take a file back while it is still being sent, so it is read at
+      // once; and what a camera makes would take minutes to send from many phones.
+      function read(file) {
+        return new Response(file).arrayBuffer().then(function (bytes) {
+          if (!bytes.byteLength) throw new Error('empty');
+          var whole = new Blob([bytes], { type: file.type });
+          if (file.type === 'application/pdf' || whole.size < 1500000) return whole;
+          return smaller(whole).then(function (made) { return made && made.size < whole.size ? made : whole; });
+        });
+      }
+      // On Android only the first of several kinds of files could be chosen, so one
+      // has to say which. Tells whether the file could be read.
+      window.lovePickReceipt = function (pdf) {
         return new Promise(function (done) {
           var input = document.createElement('input');
           input.type = 'file';
-          input.accept = 'image/*,application/pdf';
+          input.accept = pdf ? 'application/pdf' : 'image/*';
           input.style.display = 'none';
-          input.onchange = function () { receipt = input.files[0]; input.remove(); if (receipt) done(true); };
+          input.onchange = function () {
+            var file = input.files[0];
+            input.remove();
+            if (file) read(file).then(function (whole) { receipt = whole; done(true); }, function () { done(false); });
+          };
           input.oncancel = function () { input.remove(); };
           document.body.appendChild(input); // or iPhones forget it before it is used
           input.click();

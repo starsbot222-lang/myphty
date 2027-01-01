@@ -125,7 +125,6 @@ class S {
   String get open => _('Ochish', 'Открыть');
   String get sealHint => _('Ochish uchun yurakchani bosing', 'Нажмите на сердечко, чтобы открыть');
   String get tapBack => _('Qaytish uchun yana bosing', 'Нажмите ещё раз, чтобы вернуться');
-  String get next => _('Davom etish', 'Дальше');
   String get yes => _('Ha', 'Да');
   String get no => _('Yo‘q', 'Нет');
   String get finale => _('Men seni sevaman', 'Я тебя люблю');
@@ -133,16 +132,17 @@ class S {
   String get openBot => _('Telegram botda ochish', 'Открыть в Telegram');
   String get payTitle => _('To‘lov', 'Оплата');
   String get payHint => _('Shu kartaga pul o‘tkazing', 'Переведите деньги на эту карту');
-  String get receiptHint => _('Chek rasmini (skrinshot) yuboring', 'Отправьте скриншот чека');
+  String get receiptHint => _('Chekni shu yerga yuklang', 'Загрузите чек сюда');
   String get linkHint => _('Chek tasdiqlangach havola shu yerda va botda chiqadi', 'После проверки чека ссылка появится здесь и в боте');
   String get copyCard => _('Karta raqamini nusxalash', 'Скопировать номер карты');
-  String get sendReceipt => _('Chekni yuborish', 'Отправить чек');
+  String get sendReceipt => _('Chek rasmini yuklash', 'Загрузить скриншот чека');
+  String get sendPdf => _('PDF chekni yuklash', 'Загрузить чек в PDF');
   String get sending => _('Yuborilmoqda…', 'Отправляем…');
   String get receiptInChat => _('Chekni botning chatiga yuborsangiz ham bo‘ladi.', 'Чек можно отправить и прямо в чат бота.');
   String get reviewTitle => _('Chek tekshirilmoqda', 'Чек проверяется');
   String get reviewHint => _('Tasdiqlangach havola shu yerda va botning chatida chiqadi.',
       'После подтверждения ссылка появится здесь и в чате бота.');
-  String get rejected => _('Chek tasdiqlanmadi. To‘lovni tekshirib, qaytadan yuboring.', 'Чек не подтверждён. Проверьте перевод и отправьте снова.');
+  String get rejected => _('Chek tasdiqlanmadi. To‘lovni tekshirib, chekning aniq rasmini qaytadan yuklang.', 'Чек не подтверждён. Проверьте перевод и загрузите чёткий снимок чека ещё раз.');
   String get retry => _('Qayta urinish', 'Повторить');
   String pending(String name, String status) => switch (status) {
         'done' => _('$name: havola tayyor', '$name: ссылка готова'),
@@ -155,6 +155,7 @@ class S {
         'not_ready' => _('Hozircha havola olib bo‘lmaydi. Birozdan keyin urinib ko‘ring.', 'Сейчас получить ссылку нельзя. Попробуйте чуть позже.'),
         'no_bouquet' => _('Hozircha sovg‘a qo‘shib bo‘lmaydi. Sovg‘alarni olib tashlab, qayta urinib ko‘ring.', 'Подарки сейчас добавить нельзя. Уберите их и попробуйте снова.'),
         'in_review' => _('Oldingi cheklaringiz tekshirilmoqda. Biroz kuting.', 'Ваши предыдущие чеки проверяются. Подождите немного.'),
+        'unreadable' => _('Bu faylni o‘qib bo‘lmadi. Boshqasini tanlang yoki chekni botning chatiga yuboring.', 'Не удалось прочитать файл. Выберите другой или отправьте чек в чат бота.'),
         'bad_file' => _('Chek rasm yoki PDF bo‘lishi kerak.', 'Чек должен быть изображением или PDF.'),
         'too_large' => _('Fayl juda katta. 20 MB dan kichigini tanlang.', 'Файл слишком большой. Выберите файл меньше 20 МБ.'),
         'send_failed' => _('Chekni yuborib bo‘lmadi. Birozdan keyin qayta urinib ko‘ring.', 'Не удалось отправить чек. Попробуйте чуть позже.'),
@@ -163,7 +164,10 @@ class S {
       };
   String get noLink => _('Bunday havola yo‘q', 'Такой ссылки нет');
   String get noLinkSub => _('Havola to‘liq nusxalanganini tekshiring.', 'Проверьте, полностью ли скопирована ссылка.');
-  String get again => _('Qayta ko‘rish', 'Посмотреть снова');
+  String get again => _('Qayta ko‘rish', 'Ещё раз');
+  String get close => _('Yopish', 'Закрыть');
+  String get closed => _('Endi sahifani yopsangiz bo‘ladi', 'Теперь страницу можно закрыть');
+  String get meToo => _('Men ham yasamoqchiman', 'Хочу сделать так же');
   String get own => _('O‘zim ham yarataman', 'Создать своё');
   String get back => _('Orqaga', 'Назад');
   String get sound => _('Ovoz', 'Звук');

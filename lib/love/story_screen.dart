@@ -12,7 +12,7 @@ import 'ui.dart';
 import 'web_bridge.dart';
 import 'word_field.dart';
 
-enum _Step { cover, heart, name, portrait, days, letter, flowers, roses, question, rose, finale }
+enum _Step { cover, heart, name, portrait, days, letter, flowers, roses, question, rose, finale, closing, closed }
 
 /// What the recipient sees: a story that plays itself, scene by scene.
 class StoryScreen extends StatefulWidget {
@@ -56,7 +56,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
 
   final _captions = Captions();
 
-  /// Whether the words have made way for the rose.
+  /// From when the words have made way for the rose.
   var _dark = false;
   Timer? _darken;
 
@@ -92,7 +92,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
     setState(() {
       _step = step;
       _picked = null;
-      _dark = step == _Step.finale;
+      _dark = const {_Step.finale, _Step.closing, _Step.closed}.contains(step);
     });
     _progress.stop();
     _darken?.cancel();
@@ -100,18 +100,12 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
     // While the letter types itself out, or else in the last scene, nobody sees
     // the picture halt for a moment.
     if (step == _Step.letter || step == _scenes.last) prepareRose(g.palette, g.name);
-    if (step == _Step.cover) playSong(false);
+    if (step == _Step.cover || step == _Step.closed) playSong(false);
     if (!_scenes.contains(step)) return;
     _progress.duration = switch (step) {
-      _Step.heart => const Duration(milliseconds: 11000),
-      _Step.name => const Duration(milliseconds: 7000),
-      _Step.days => const Duration(milliseconds: 9000),
-      _Step.portrait => const Duration(milliseconds: 10000),
-      _Step.flowers => const Duration(milliseconds: 11000),
-      _Step.roses => const Duration(milliseconds: 13000),
-      // Time to write it out, then to read it.
-      _Step.letter => Typed.duration(_letterText) + Duration(milliseconds: 3000 + _letterText.length * 35),
-      _ => const Duration(milliseconds: 600),
+      _Step.letter => letterTime(_letterText),
+      _Step.question => const Duration(milliseconds: 600), // it waits for an answer
+      _ => sceneTime,
     };
     _progress.forward(from: 0);
   }
@@ -119,6 +113,12 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
   void _next() {
     final i = _scenes.indexOf(_step) + 1;
     _go(i < _scenes.length ? _scenes[i] : _Step.rose);
+  }
+
+  void _closed() {
+    if (widget.preview) return Navigator.pop(context);
+    _go(_Step.closed);
+    closePage();
   }
 
   /// Reading a word pauses the story.
@@ -136,7 +136,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
 
   FieldShape get _shape => switch (_step) {
         _Step.cover => FieldShape.envelope,
-        _Step.letter || _Step.rose || _Step.finale => FieldShape.flight,
+        _Step.letter || _Step.rose || _Step.finale || _Step.closing || _Step.closed => FieldShape.flight,
         _Step.name || _Step.days => FieldShape.text,
         _Step.portrait => FieldShape.portrait,
         _Step.flowers => FieldShape.bouquet,
@@ -191,7 +191,8 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
               child: const ColoredBox(color: Colors.black),
             ),
           ),
-          if (_step == _Step.rose) Rose(onDone: () => _go(_Step.finale)),
+          if (const {_Step.rose, _Step.finale, _Step.closing}.contains(_step))
+            Rose(onDone: () => _go(_Step.finale), closing: _step == _Step.closing, onClosed: _closed),
           SafeArea(
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 600),
@@ -217,7 +218,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
                   icon: Icon(_sound ? Icons.volume_up_outlined : Icons.volume_off_outlined),
                   onPressed: () {
                     setState(() => _sound = !_sound);
-                    playSong(_sound && (_step != _Step.cover || _unsealed.value));
+                    playSong(_sound && _step != _Step.closed && (_step != _Step.cover || _unsealed.value));
                   },
                 ),
                 const SizedBox(width: 8),
@@ -358,21 +359,18 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
       case _Step.days:
         return _tapToSkip(_bottom([_Together(g.since!, s: s, palette: p), const SizedBox(height: 40)]));
       case _Step.letter:
-        return Stack(children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(28, 72, 28, 112),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: Typed(_letterText, style: serifStyle(_letterText.length > 220 ? 23 : 29, height: 1.35)),
-                ),
+        return _tapToSkip(Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(28, 72, 28, 72),
+              child: SizedBox(
+                width: double.infinity,
+                child: Typed(_letterText, style: serifStyle(_letterText.length > 220 ? 23 : 29, height: 1.35)),
               ),
             ),
           ),
-          Positioned(right: 20, bottom: 24, child: NextButton(s.next, palette: p, progress: _progress, onTap: _next)),
-        ]);
+        ));
       case _Step.flowers:
         return _tapToSkip(_bottom([
           Text(s.flowersFor(g.bouquet.length), textAlign: TextAlign.center, style: serifStyle(38, weight: 600)),
@@ -388,19 +386,67 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
           widget.onYes?.call();
           _next();
         });
-      case _Step.rose:
+      case _Step.rose || _Step.closing:
         return const SizedBox();
       case _Step.finale:
-        // The screen has closed; this is written on the dark that is left.
+        // Among the petals, until one closes it.
         return Stack(fit: StackFit.expand, children: [
           Center(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: FittedBox(fit: BoxFit.scaleDown, child: Text(s.finale, style: serifStyle(46, weight: 600))),
+            child: DecoratedBox(
+              // Dark behind the words, or they would be lost among those of the petals.
+              decoration: const BoxDecoration(
+                gradient: RadialGradient(colors: [Color(0xC0000000), Color(0x90000000), Color(0x00000000)], stops: [0, .45, 1]),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 150),
+                child: FittedBox(fit: BoxFit.scaleDown, child: Text(s.finale, style: serifStyle(50, weight: 600))),
+              ),
             ),
           ),
-          _bottom([LoveButton(s.again, palette: p, outlined: true, onTap: () => _go(_Step.cover))]),
+          After(
+            const Duration(seconds: 3),
+            child: Stack(fit: StackFit.expand, children: [
+              _bottom([
+                Row(children: [
+                  Expanded(child: LoveButton(s.again, palette: p, outlined: true, onTap: () => _go(_Step.cover))),
+                  const SizedBox(width: 12),
+                  Expanded(child: LoveButton(s.close, palette: p, outlined: true, onTap: () => _go(_Step.closing))),
+                ]),
+                const SizedBox(height: 44),
+              ]),
+              Positioned(
+                right: 12,
+                bottom: 14,
+                child: TextButton.icon(
+                  // In a preview one is there already.
+                  onPressed: () => widget.preview ? Navigator.pop(context) : openBot(),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    backgroundColor: p.dark.withValues(alpha: .5),
+                    textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                  ),
+                  iconAlignment: IconAlignment.end,
+                  icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                  label: Text(s.meToo),
+                ),
+              ),
+            ]),
+          ),
         ]);
+      case _Step.closed:
+        // Only seen where the browser did not let the page go.
+        return After(
+          const Duration(milliseconds: 500),
+          child: Stack(fit: StackFit.expand, children: [
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(s.closed, textAlign: TextAlign.center, style: serifStyle(26, color: p.pale)),
+              ),
+            ),
+            _bottom([LoveButton(s.again, palette: p, outlined: true, onTap: () => _go(_Step.cover))]),
+          ]),
+        );
     }
   }
 }

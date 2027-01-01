@@ -1,6 +1,6 @@
 # Morphy
 
-"I love you" in 40 languages: a Telegram bot with a Mini App (Flutter Web). The sender types a name, adds an optional letter, date and closing question, picks a colour and watches the result for free. The link to send costs money. The recipient opens it in any browser: they break the seal of an envelope, a book rises out of it, and the camera flies into the heart burning above its pages. Hundreds of small "I love you"s then form a big heart, the name and the number of days together, then the letter and a question whose "No" button runs away. A "Yes" is reported to the sender in the bot.
+"I love you" in 40 languages: a Telegram bot with a Mini App (Flutter Web). The sender types a name, adds an optional letter, date and closing question, picks a colour and watches the result for free. The link to send costs money. The recipient opens it in any browser: they break the seal of an envelope, a book rises out of it, and the camera flies into the heart burning above its pages. Hundreds of small "I love you"s then form a big heart, the name and the number of days together, then the letter and a question whose "No" button runs away. A "Yes" is reported to the sender in the bot. A rose under glass closes the story; its petals float around "I love you" until one closes the page, watches again, or goes to the bot to make one of their own.
 
 The arrow at the bottom of the first page turns it to birthdays: a present to open, a cake whose candles go out when one blows at the phone (or taps them, where there is no microphone), fireworks around the name, the age, a letter, and a thank-you that reaches the sender in the bot. Its music is made by `tool/birthday_music.py`; to use another, replace `web/music/birthday.m4a` (before the candles) and `web/music/party.m4a` (after).
 
@@ -18,6 +18,10 @@ Receipts are read on the server itself with [Tesseract](https://github.com/tesse
 The admin sets everything with `/admin` in the bot: price (0 makes it free for all), what the flowers add to it (customers are offered none until this is set), card, and who gets links for free for life, by Telegram ID. Customers find their ID with `/id`.
 
 **👥 Sotib olganlar** lists those who have paid. The admin may expel any of them, or anybody by Telegram ID: from then on links and flowers cost them money again, and only the admin can approve their receipts. Their links keep working unless the admin chooses to end those as well.
+
+## A message every other day
+
+At six in the evening, Tashkent time, the bot writes to everybody who has used it about one thing it can do (`NEWS` in `server/texts.py`), a different one each time, and tells the admin how many got it. Render's free plan may be asleep then; in that case it goes out as soon as somebody wakes the server up, between ten in the morning and ten at night. Every message has a button to stop them for good. **📣 Xabarlar** in `/admin` turns them off for all, shows them, and says when the next one is due. Flowers and portraits are not mentioned before they have a price.
 
 ## Deploy on Render
 

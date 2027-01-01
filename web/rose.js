@@ -1,5 +1,6 @@
 // The closing scene: a book opens, a rose under a glass bell grows out of it,
-// one petal falls, and the camera runs into the flower, which closes the screen.
+// one petal falls, and the camera runs into the flower. Its petals then float
+// about for as long as one likes, until a heart closes the screen.
 //
 // Everything is made of the same small words as the rest of the story. They are
 // written once into one large picture, and the graphics card then lays that over
@@ -11,7 +12,9 @@
   // ---- When things happen, in seconds ----
 
   var OPEN = 2.5, PLATE = 3.6, STICKS = 4.0, FLAME = 5.2, STEM = 4.7, BLOOM = 7.2, BELL = 9.4;
-  var DETACH = 14.0, LANDED = 17.2, HIT = 19.0, CLOSE = 20.1, END = 22.4;
+  var DETACH = 14.0, LANDED = 17.2, HIT = 19.0;
+  var STAY = 20.0; // from here on nothing more happens
+  var SHUT = 1.9;  // how long the heart takes to close
 
   // ---- Sizes ----
 
@@ -49,7 +52,7 @@
     'layout(location=0) in vec2 aQ;', // -1..1 across, 0..1 from base to tip
     'layout(location=1) in vec4 iA;', // turn, layer from the heart outwards, width, length
     'layout(location=2) in vec4 iB;', // three random numbers, whether it only comes with the burst
-    'uniform mat4 uView, uModel; uniform float uOpen, uBorn, uSway, uBurst, uFlat; uniform vec3 uEye;',
+    'uniform mat4 uView, uModel; uniform float uOpen, uBorn, uSway, uBurst, uFloat, uFlat; uniform vec3 uEye;',
     'vec3 petal(vec2 q) {',
     '  float L = iA.y, u = q.x, v = q.y * (1. - .34 * pow(abs(q.x), 2.4));',
     // The outer ones open first.
@@ -95,11 +98,12 @@
     '    vec3 mid = (uModel * vec4(petal(vec2(0., .6)), 1.)).xyz, centre = uModel[3].xyz;',
     '    vec3 away = normalize(mid - centre + (iB.xyz - .5) * .5), view = normalize(uEye - centre);',
     '    vec3 axis = normalize(iB.zxy - .5 + 1e-3);',
-    '    mat3 spin = about(axis, uBurst * (2. + 3. * iB.x) * (1. - iB.w * .3));',
+    '    mat3 spin = about(axis, uBurst * (2. + 3. * iB.x) * (1. - iB.w * .3) + uFloat * (.16 + .30 * iB.x));',
     '    float out_ = (1. - exp(-uBurst * 2.4)) * (.5 + 1.5 * iB.y);',
     '    vec3 from = iB.w > .5 ? centre + (iB.xyz - .5) * .3 : mid;',
     '    at = from + spin * (at - mid) * (iB.w > .5 ? min(1., uBurst * 5.) : 1.) + away * out_ * 1.25 + view * out_ * (.55 + .5 * iB.z);',
     '    at.y -= .12 * uBurst * uBurst; at.x += .15 * sin(uBurst * 2.2 + iB.x * 6.) * out_;',
+    '    vec3 drift = iB.yzx * 6.28; at += (sin(uFloat * vec3(.50, .42, .36) + drift) - sin(drift)) * vec3(.10, .11, .07) * out_;',
     '    n = spin * n;',
     '  } else if (iB.w > .5) at = vec3(0., -50., 0.);',
     '  vP = at; vN = n;',
@@ -587,7 +591,7 @@
     [17.9, HEAD_AT[0] * 0.6, HEAD_AT[1] - 0.12, HEAD_AT[2], -0.03, 0.24, 2.15, 2.5],
     [HIT, HEAD_AT[0], HEAD_AT[1] + 0.05, HEAD_AT[2] + 0.1, 0.0, 0.34, 0.42, 0.42],
     [HIT + 0.45, HEAD_AT[0], HEAD_AT[1] + 0.03, HEAD_AT[2], 0.02, 0.24, 1.5, 1.5],
-    [END, HEAD_AT[0], HEAD_AT[1], HEAD_AT[2], 0.10, 0.16, 2.2, 2.2]
+    [HIT + 3.4, HEAD_AT[0], HEAD_AT[1], HEAD_AT[2], 0.10, 0.16, 2.2, 2.2]
   ];
 
   function cameraAt(t) {
@@ -599,6 +603,7 @@
     var o = [];
     for (var j = 1; j < 6; j++) o.push(mix(a[j], b[j], k));
     o.push(Math.exp(mix(Math.log(a[6]), Math.log(b[6]), k)), Math.exp(mix(Math.log(a[7]), Math.log(b[7]), k)));
+    if (t > HIT) o[3] += 0.07 * Math.sin((t - HIT) * 0.3);
     return o;
   }
 
@@ -916,8 +921,8 @@
     };
   };
 
-  /** Draws the scene as it is `t` seconds after it began. */
-  Scene.prototype.draw = function (t) {
+  /** Draws the scene as it is `t` seconds after it began, and `shut` after it was told to close. */
+  Scene.prototype.draw = function (t, shut) {
     var gl = this.gl, canvas = this.canvas, dpr = Math.min(window.devicePixelRatio || 1, 2) * this.fine, i, a;
     var w = Math.max(2, Math.round((canvas.clientWidth || 200) * dpr)), h = Math.max(2, Math.round((canvas.clientHeight || 400) * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -931,7 +936,8 @@
     var tops = STICKS_AT.map(function (s) { return [s[0], FLOOR + 0.70 + s[2], s[1]]; });
     this.candles = new Float32Array([tops[0][0], tops[0][1] + 0.1, tops[0][2], fire[0], tops[1][0], tops[1][1] + 0.1, tops[1][2], fire[1]]);
     var bloom = smooth(t, BLOOM, BLOOM + 3.6), glow = this.glow = 0.10 * smooth(t, 0.2, 2) + 0.90 * smooth(t, BLOOM - 0.4, BLOOM + 3.4);
-    var burst = Math.max(0, t - HIT);
+    // The petals fly apart, and what is left of their speed lets them float.
+    var burst = Math.max(0, t - HIT), flown = 1.2 * Math.tanh(burst / 1.2);
     this.day = mix(0.85, 0.78, bloom) + 0.5 * Math.exp(-burst * 3) * (burst > 0 ? 1 : 0);
 
     // The dark behind everything.
@@ -1014,7 +1020,7 @@
     if (t > STEM + 2.2) {
       gl.uniformMatrix4fv(a.uModel, false, head);
       gl.uniform1f(a.uOpen, bloom * (0.97 + 0.03 * Math.sin(t * 1.3))); gl.uniform1f(a.uBorn, part(t, STEM + 2.2, STEM + 3.2));
-      gl.uniform1f(a.uSway, sway); gl.uniform1f(a.uBurst, burst); gl.uniform1f(a.uFlat, 0);
+      gl.uniform1f(a.uSway, sway); gl.uniform1f(a.uBurst, flown); gl.uniform1f(a.uFloat, burst - flown); gl.uniform1f(a.uFlat, 0);
       this.show(this.rose, burst > 0 ? 0 : this.roseOnly);
       var f = this.falling(t, head);
       gl.uniformMatrix4fv(a.uModel, false, f.m);
@@ -1047,10 +1053,10 @@
     this.hang(t, fire, tops, bloom, burst, bellUp);
 
     // The end.
-    if (t > HIT - 0.12) {
+    if (shut > 0 || t > HIT - 0.12 && burst < 1.2) {
       gl.disable(gl.DEPTH_TEST); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       a = this.use(this.curtain);
-      var k = part(t, CLOSE, END - 0.25), reach = Math.hypot(1, 1 / Math.min(aspect, 1 / aspect)) * 1.9;
+      var k = part(shut || 0, 0, SHUT - 0.15), reach = Math.hypot(1, 1 / Math.min(aspect, 1 / aspect)) * 1.9;
       // Two beats on its way.
       var beat = 0.07 * (Math.exp(-Math.pow((k - 0.52) / 0.05, 2)) + Math.exp(-Math.pow((k - 0.70) / 0.05, 2)));
       var size = k <= 0 ? 50 : k >= 1 ? 0 : k < 0.45 ? mix(reach, 0.62, out(k / 0.45)) : k < 0.78 ? 0.62 + beat : 0.62 * (1 - Math.pow((k - 0.78) / 0.22, 2));
@@ -1130,6 +1136,7 @@
   // ---- For the page ----
 
   var scene = null, loading = null, running = 0;
+  var showing = false, closed = null; // whether it is on the screen, and whom to tell when it has closed
 
   function prepare(options) {
     if (loading) return loading;
@@ -1165,10 +1172,18 @@
     prepare(options);
   };
 
-  /** Plays it in `host` and calls `done` at the end, or soon if it cannot be shown. */
+  /** Plays it in `host` and calls `done` once all has happened, or soon if it cannot be
+   *  shown. The petals go on floating until loveRoseClose or loveRoseStop. */
   window.loveRosePlay = function (host, done) {
-    var mine = ++running, time = 0, last = 0;
-    function finish() { if (mine === running) { running++; done(); } }
+    var mine = ++running, time = 0, last = 0, shut = 0, told = false;
+    showing = true; closed = null;
+    function tell() { if (!told) { told = true; done(); } }
+    function finish() {
+      if (mine !== running) return;
+      running++; showing = false;
+      tell();
+      if (closed) closed();
+    }
     if (!loading) return setTimeout(finish, 300);
     var patience = setTimeout(finish, 6000);
     loading.then(function (s) {
@@ -1194,20 +1209,28 @@
           // However slow the frames, the scene keeps its pace. Only after a pause,
           // as when the phone was locked, does it go on from where it was.
           var paused = now - last > 700;
-          time += paused ? 0.03 : (now - last) / 1000;
+          var step = paused ? 0.03 : (now - last) / 1000;
+          time += step;
+          if (closed) shut += step;
           if (!paused) watch(now - last);
         }
         last = now;
         s.canvas.style.opacity = Math.min(1, time / 0.6);
-        try { s.draw(Math.min(time, END)); } catch (e) { console.warn(e); return finish(); }
-        if (time >= END + 0.15) return finish();
+        try { s.draw(time, Math.min(shut, SHUT)); } catch (e) { console.warn(e); return finish(); }
+        if (time >= STAY) tell();
+        if (shut >= SHUT) return finish();
         requestAnimationFrame(frame);
       }
       requestAnimationFrame(frame);
     }).catch(function () { clearTimeout(patience); finish(); });
   };
 
-  window.loveRoseStop = function () { running++; };
+  /** Lets the heart close the screen and then calls `done`. */
+  window.loveRoseClose = function (done) {
+    if (showing) closed = done; else setTimeout(done, 0);
+  };
+
+  window.loveRoseStop = function () { running++; showing = false; };
 
   // For trying it out by hand: loveRoseDebug.prepare({...}).then(scene => scene.draw(12)).
   window.loveRoseDebug = { prepare: prepare };

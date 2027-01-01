@@ -41,7 +41,7 @@ class _Pose {
 /// towards +x, and +z out of the front cover. All times are in seconds since
 /// the seal was pressed.
 class Book {
-  Book(Typesetter type, void Function(Canvas canvas, List<Slot> words, Color color) print, LovePalette palette) {
+  Book(Typesetter type, void Function(Canvas canvas, List<Slot> words, Color color) print, this.palette) {
     const cover = Rect.fromLTWH(0, 0, _texW, _texH);
     final leather = Color.lerp(palette.dark, palette.mid, .4)!;
     final ink = Color.lerp(palette.word, palette.mid, .22)!;
@@ -96,7 +96,7 @@ class Book {
           final line = ((y - 60) / (36 * .66)).floor();
           return line % 11 != 10 && (line % 11 != 9 || x < 520); // paragraphs
         });
-        final color = Color.lerp(palette.pale, const Color(0xFFFFF1D6), .6)!;
+        final color = Color.lerp(palette.pale, Colors.white, .3)!;
         print(canvas, page, color);
         print(canvas, page, color);
       }),
@@ -107,6 +107,8 @@ class Book {
     ];
     _flakes = draw(128, 64, _drawFlakes);
   }
+
+  final LovePalette palette;
 
   static const _texW = 900.0, _texH = 1226.0;
   static const _front = 0, _plain = 1, _back = 2, _page = 3; // textures
@@ -326,6 +328,7 @@ class Book {
     final eye = _eye, xy = _xy, st = _st, m = _m, from = _points, corners = _corners;
     final m0 = m[0], m1 = m[1], m2 = m[2], m3 = m[3], m4 = m[4], m5 = m[5], m6 = m[6], m7 = m[7], m8 = m[8];
     final (vx0, vy0, vz0) = _p.pivot;
+    final (fr, fg, fb) = _shed;
     final ox = _c.dx + _p.at.dx, oy = _c.dy + _p.at.dy, unit = _p.unit * _far;
     var i = from;
     for (var bi = 0; bi <= nb; bi++) {
@@ -379,7 +382,7 @@ class Book {
           fire = flicker * (.35 + .65 * (facing < 0 ? 0 : facing)) / (1 + d2 * 3);
         }
         final s = shade == null ? 255.0 : 255 * shade(a / na);
-        _cl[i] = 0xFF000000 | _channel((day + fire * 1.25) * s) << 16 | _channel((day + fire * .92) * s) << 8 | _channel((day + fire * .6) * s);
+        _cl[i] = 0xFF000000 | _channel((day + fire * fr) * s) << 16 | _channel((day + fire * fg) * s) << 8 | _channel((day + fire * fb) * s);
       }
     }
   }
@@ -496,22 +499,41 @@ class Book {
 
   // ---- Fire and snow ----
 
-  /// The glow around the burning heart.
-  static void paintGlow(Canvas canvas, double t, Offset c, double r) {
+  /// How much of each colour the burning heart sheds on the book.
+  late final (double, double, double) _shed = () {
+    final c = palette.word, most = max(c.r, max(c.g, c.b));
+    return (.55 + .7 * c.r / most, .55 + .7 * c.g / most, .55 + .7 * c.b / most);
+  }();
+
+  /// The glow around the burning heart. Behind it there is less, as its words have
+  /// the same colour and could not be told from it.
+  static void paintGlow(Canvas canvas, double t, Offset c, double r, LovePalette palette) {
     final k = burn(t) * (.86 + .14 * sin(t * 9) * sin(t * 5.3)), wide = r * 3.1;
     canvas.drawCircle(
         c, wide, Paint()
           ..blendMode = BlendMode.plus
           ..shader = ui.Gradient.radial(c, wide, [
-            const Color(0xFFFF7A2A).withValues(alpha: .55 * k),
-            const Color(0xFFE0331A).withValues(alpha: .2 * k),
-            const Color(0x00E0331A),
-          ], const [0, .42, 1]));
+            palette.word.withValues(alpha: .12 * k),
+            palette.word.withValues(alpha: .16 * k),
+            palette.word.withValues(alpha: .42 * k),
+            palette.accent.withValues(alpha: .16 * k),
+            palette.accent.withValues(alpha: 0),
+          ], const [0, .2, .33, .55, 1]));
   }
 
-  /// The colour of fire, from its core at 0 to its last sparks at 1.
-  static Color fire(double k) {
-    const ramp = [Color(0xFFFFF6C8), Color(0xFFFFD257), Color(0xFFFF8A26), Color(0xFFF0401C), Color(0xFF9E1420)];
+  /// The colour of fire, from its core at 0 to its last sparks at 1. The heart
+  /// burns in the colours of its [palette], as the one inside it has them too;
+  /// without any it is the fire of a candle.
+  static Color fire(double k, [LovePalette? palette]) {
+    final ramp = palette == null
+        ? const [Color(0xFFFFF6C8), Color(0xFFFFD257), Color(0xFFFF8A26), Color(0xFFF0401C), Color(0xFF9E1420)]
+        : [
+            Color.lerp(palette.pale, Colors.white, .5)!,
+            Color.lerp(palette.pale, palette.word, .45)!,
+            palette.word,
+            palette.accent,
+            Color.lerp(palette.accent, palette.dark, .35)!,
+          ];
     final at = k.clamp(0.0, .9999) * (ramp.length - 1), i = at.floor();
     return Color.lerp(ramp[i], ramp[i + 1], at - i)!;
   }

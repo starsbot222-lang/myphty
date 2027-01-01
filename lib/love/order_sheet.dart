@@ -80,12 +80,19 @@ class _OrderSheetState extends State<_OrderSheet> {
     if (order == null || order.status == 'done' || _busy) return;
     try {
       final now = await Server.order(order.id);
-      if (mounted && !_busy && now.status != _order!.status) setState(() => _order = now);
+      if (!mounted || _busy || now.status == _order!.status) return;
+      setState(() {
+        _order = now;
+        _problem = null; // a receipt may have got through even if the answer did not
+      });
     } on ServerError catch (_) {} // the next one may get through
   }
 
-  Future<void> _sendReceipt() async {
-    if (_busy || !await pickReceipt() || !mounted) return;
+  Future<void> _sendReceipt({bool pdf = false}) async {
+    if (_busy) return;
+    final read = await pickReceipt(pdf: pdf);
+    if (!mounted) return;
+    if (!read) return setState(() => _problem = 'unreadable');
     await _try(() => Server.sendReceipt(_order!.id));
   }
 
@@ -124,6 +131,18 @@ class _OrderSheetState extends State<_OrderSheet> {
           const Icon(Icons.check_circle, color: Colors.white, size: 22),
           const SizedBox(width: 10),
           Flexible(child: Text(s.sentToChat, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600))),
+        ]),
+      );
+
+  /// Right where one has just pressed, or it would go unnoticed.
+  Widget _warning(String text) => Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(color: p.pale, borderRadius: BorderRadius.circular(16)),
+        child: Row(children: [
+          Icon(Icons.error_outline_rounded, color: p.dark, size: 24),
+          const SizedBox(width: 12),
+          Expanded(child: Text(text, style: TextStyle(color: p.dark, fontSize: 15, height: 1.35, fontWeight: FontWeight.w600))),
         ]),
       );
 
@@ -167,7 +186,6 @@ class _OrderSheetState extends State<_OrderSheet> {
           _title(s.payTitle),
           const SizedBox(height: 6),
           Text(s.money(order.price), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w700)),
-          if (problem != null) ...[const SizedBox(height: 12), _text(problem, color: Colors.white)],
           const SizedBox(height: 22),
           _step(1, s.payHint),
           _box(order.card, size: 21, maxLines: 1),
@@ -177,7 +195,17 @@ class _OrderSheetState extends State<_OrderSheet> {
           CopyButton(s.copyCard, text: order.card.replaceAll(' ', ''), s: s, palette: p, outlined: true),
           const SizedBox(height: 24),
           _step(2, s.receiptHint),
-          LoveButton(_busy ? s.sending : s.sendReceipt, palette: p, icon: Icons.receipt_long_outlined, onTap: _sendReceipt),
+          if (_busy) ...[
+            const SizedBox(height: 14),
+            _spinner(),
+            const SizedBox(height: 14),
+            _text(s.sending, size: 17, color: Colors.white),
+          ] else ...[
+            if (problem != null) _warning(problem),
+            LoveButton(s.sendReceipt, palette: p, icon: Icons.add_photo_alternate_outlined, onTap: _sendReceipt),
+            const SizedBox(height: 12),
+            LoveButton(s.sendPdf, palette: p, outlined: true, icon: Icons.picture_as_pdf_outlined, onTap: () => _sendReceipt(pdf: true)),
+          ],
           const SizedBox(height: 10),
           _text(s.receiptInChat, size: 14),
           const SizedBox(height: 24),

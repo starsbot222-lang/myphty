@@ -15,8 +15,10 @@ external void _share(String url, String text);
 external bool _inTelegram();
 @JS('loveOpenBot')
 external void _openBot();
+@JS('loveClosePage')
+external void _closePage();
 @JS('lovePickReceipt')
-external JSPromise<JSBoolean> _pickReceipt();
+external JSPromise<JSBoolean> _pickReceipt(bool pdf);
 @JS('loveRequest')
 external JSPromise<JSString> _request(String method, String path, String? body);
 
@@ -42,9 +44,12 @@ void shareTelegram(String url, String text) => _share(url, text);
 bool get inTelegram => _inTelegram();
 void openBot() => _openBot();
 
-/// Lets the user choose a picture or a PDF. Must be called during a tap, and
-/// never completes if they change their mind.
-Future<bool> pickReceipt() async => (await _pickReceipt().toDart).toDart;
+/// Not every browser lets a page do this, so it may still be there afterwards.
+void closePage() => _closePage();
+
+/// Lets the user choose a picture or a [pdf], and tells whether it could be read.
+/// Must be called during a tap, and never completes if they change their mind.
+Future<bool> pickReceipt({bool pdf = false}) async => (await _pickReceipt(pdf).toDart).toDart;
 
 /// Lets the user choose a photo and reads it, null if that is no picture. It
 /// stays on the phone. Like [pickReceipt] in all else.

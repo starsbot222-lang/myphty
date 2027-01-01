@@ -8,7 +8,8 @@ void playSong(bool on) {}
 void shareTelegram(String url, String text) {}
 bool get inTelegram => true;
 void openBot() {}
-Future<bool> pickReceipt() async => true;
+void closePage() {}
+Future<bool> pickReceipt({bool pdf = false}) async => !pdf; // a PDF that cannot be read
 
 /// Something light in front of something dark.
 Future<Photo?> pickPhoto() async {
