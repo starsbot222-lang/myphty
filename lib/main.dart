@@ -14,7 +14,7 @@ class LoveApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final token = Uri.base.queryParameters['g']; // in a shared link
     return MaterialApp(
-      title: 'Morphy',
+      title: 'Myphty',
       debugShowCheckedModeBanner: false,
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       supportedLocales: const [Locale('uz'), Locale('ru')],

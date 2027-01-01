@@ -65,4 +65,4 @@ flutter build web --release
 rm -rf public && cp -r build/web public
 ```
 
-The pictures of flowers in `assets/flowers/` are taken from the app itself. After changing `lib/love/flowers.dart` or `lib/love/ready.dart`, run `python tool/pictures.py` first (it needs Pillow). `python tool/pictures.py stories` takes the two pictures in `assets/stories/` by which one chooses a love story.
+The pictures of flowers in `assets/flowers/` are taken from the app itself. After changing `lib/love/flowers.dart` or `lib/love/ready.dart`, run `python tool/pictures.py` first (it needs Pillow). The icons of the site come from the logo by way of `python tool/icons.py`. `python tool/pictures.py stories` takes the two pictures in `assets/stories/` by which one chooses a love story.

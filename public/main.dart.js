@@ -106196,7 +106196,7 @@ this.cK()
 this.fN()}}
 A.PZ.prototype={
 N(a){var s=null,r=A.b20().ga1S().h(0,"g"),q=A.wJ(s,A.aMj(B.aG,s,s,B.b.gae(B.dI).r),B.b.gae(B.dI).f,s)
-return new A.Bz(r==null?B.ahv:new A.Bo(r,s),"Morphy",q,B.a_i,B.a3O,!1,s)}}
+return new A.Bz(r==null?B.ahv:new A.Bo(r,s),"Myphty",q,B.a_i,B.a3O,!1,s)}}
 A.qG.prototype={
 df(a){var s=a.a,r=this.a,q=s[8]
 r.$flags&2&&A.X(r)
