@@ -124,7 +124,7 @@ class S {
   String get telegram => _('Telegramda yuborish', 'Отправить в Telegram');
   String get open => _('Ochish', 'Открыть');
   String get sealHint => _('Ochish uchun yurakchani bosing', 'Нажмите на сердечко, чтобы открыть');
-  String get holeHint => _('Kirish uchun qora tuynukni bosing', 'Нажмите на чёрную дыру, чтобы войти');
+  String get galaxyHint => _('Kirish uchun galaktikani bosing', 'Нажмите на галактику, чтобы войти');
 
   /// Said on the way through space; in Russian without giving away who says it.
   String get searched => _('Seni butun koinotdan izladim', 'К тебе через всю Вселенную');

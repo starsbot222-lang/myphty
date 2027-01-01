@@ -47,8 +47,8 @@ void main() {
   });
 
   test('one passes every planet once, from the sun outwards, and lands on the Earth', () {
-    expect({...voyageWorlds, World.hole}, World.values.toSet());
-    expect(voyageWorlds.length, World.values.length - 1);
+    expect(voyageWorlds.toSet(), World.values.toSet());
+    expect(voyageWorlds.length, World.values.length);
     expect((voyageWorlds.first, voyageWorlds.last), (World.sun, World.earth));
     for (var i = 0; i < voyageWorlds.length; i++) {
       expect(worldAt(reachedAt(i) + .01), i);
@@ -73,12 +73,42 @@ void main() {
     }
   });
 
-  test('the words round the hole and in the tunnel do not run into each other', () {
+  test('the galaxy has two arms full of words, none on top of another', () {
+    final galaxy = Galaxy.of([for (final (i, l) in [2.6, 3.4, 4.5, 6.0, 7.5].indexed) (i, l)], 200);
+    while (galaxy.step()) {}
+    final words = galaxy.words;
+    expect(words.length, inInclusiveRange(200, 900));
+    expect({for (final w in words) w.phrase}.length, 5);
+    for (final (i, a) in words.indexed) {
+      expect(a.far, lessThan(1.15));
+      for (final b in words) {
+        if (identical(a, b)) continue;
+        // No letter of the one lies under the other.
+        for (var k = 0; k < 27; k++) {
+          final x = a.long * .95 * (k % 9 / 8 - .5), y = a.high * .6 * (k ~/ 9 / 2 - .5);
+          final dx = a.u + x * cos(a.turn) - y * sin(a.turn) - b.u, dy = a.v + x * sin(a.turn) + y * cos(a.turn) - b.v;
+          final along = dx * cos(b.turn) + dy * sin(b.turn), over = dy * cos(b.turn) - dx * sin(b.turn);
+          expect(along.abs() < b.long * .48 && over.abs() < b.high * .3, isFalse, reason: '$i');
+        }
+      }
+    }
+    // Unwound, the bright ones lie in two opposite places.
+    var x = 0.0, y = 0.0, all = 0.0;
+    for (final w in words.where((w) => w.far > .25 && w.alpha > .6)) {
+      final a = 2 * (atan2(w.v, w.u) - log(w.far) / tan(.33));
+      x += cos(a);
+      y += sin(a);
+      all++;
+    }
+    expect(sqrt(x * x + y * y) / all, greaterThan(.6));
+  });
+
+  test('the words round the galaxy and in the tunnel do not run into each other', () {
     for (final size in const [phoneSize, Size(1280, 720)]) {
       for (final (long, time, press) in [for (final l in [3.0, 6.0, 11.0]) ...[(l, 3.0, 0.0), (l, 61.7, 1.2), (l, 9.0, 5.0), (l, 9.0, 7.7), (l, 9.0, 10.0)]]) {
         final seats = [
           for (var i = 0; i < 950; i++)
-            if (press < Voyage.tunnel ? Voyage.orbit(i, long, time, press, size) : Voyage.wall(i, long, press, size) case final s
+            if (press < Voyage.tunnel ? Voyage.adrift(i, long, time, press, size) : Voyage.wall(i, long, press, size) case final s
                 when s.alpha > .1 && s.x.abs() < size.width && s.y.abs() < size.height)
               s,
         ];
@@ -94,11 +124,11 @@ void main() {
     }
   });
 
-  testWidgets('one enters the black hole and comes out at the sun in time with the song', (t) async {
+  testWidgets('one enters the galaxy and comes out at the sun in time with the song', (t) async {
     phone(t);
     await t.pumpWidget(const MaterialApp(home: StoryScreen(greeting: Greeting(name: 'Madina', space: true))));
     await run(t, 1500);
-    expect([find.text('Madina'), find.text('Kirish uchun qora tuynukni bosing')], everyElement(findsOneWidget));
+    expect([find.text('Madina'), find.text('Kirish uchun galaktikani bosing')], everyElement(findsOneWidget));
     await t.tap(find.byKey(const ValueKey('seal')));
     await run(t, 3000);
     expect(find.text('Seni butun koinotdan izladim'), findsOneWidget);
@@ -162,8 +192,8 @@ void main() {
     expect(find.byType(Rose), findsOneWidget);
     await t.tap(find.text('Ещё раз'));
     await run(t, 1500);
-    // The hole is there again, and can be entered again.
-    expect(find.text('Нажмите на чёрную дыру, чтобы войти'), findsOneWidget);
+    // The galaxy is there again, and can be entered again.
+    expect(find.text('Нажмите на галактику, чтобы войти'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('seal')));
     await run(t, inside + 1500);
     expect(said('Я тебя люблю'), findsOneWidget);

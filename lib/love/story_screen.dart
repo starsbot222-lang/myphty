@@ -214,7 +214,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
                 scale: tight ? .75 : 1.05,
                 onFocus: _step == _Step.heart ? _look : null,
                 onMiss: _step == _Step.heart ? _skipFrom : null,
-                sealLabel: g.space ? s.holeHint : s.open,
+                sealLabel: g.space ? s.galaxyHint : s.open,
                 onSeal: () {
                   if (_sound) startSong(); // inside a tap, so browsers allow audio
                   _unsealed.value = true;
@@ -368,7 +368,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
               AnimatedOpacity(
                 duration: const Duration(milliseconds: 300),
                 opacity: unsealed ? 0 : 1,
-                child: Text(g.space ? s.holeHint : s.sealHint,
+                child: Text(g.space ? s.galaxyHint : s.sealHint,
                     textAlign: TextAlign.center, style: TextStyle(color: p.pale.withValues(alpha: .75), fontSize: 15)),
               ),
             ]),

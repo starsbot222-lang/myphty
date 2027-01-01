@@ -6,10 +6,12 @@ import 'dart:ui' show Canvas, Color, Offset, Paint, Rect;
 
 import 'land_data.dart';
 
+part 'galaxy.dart';
+
 typedef _Rgb = (double, double, double);
 
 /// What there is to fly to.
-enum World { hole, sun, mercury, venus, earth, mars, jupiter, saturn, uranus, neptune }
+enum World { sun, mercury, venus, earth, mars, jupiter, saturn, uranus, neptune }
 
 double _unit(double v) => v < 0 ? 0 : v > 1 ? 1 : v;
 double _soft(double from, double to, double v) {
@@ -67,13 +69,16 @@ class Cloth {
   late final ui.Image _band;
   late final ui.ImageShader _bandShader;
 
+  /// The words one by one, for the galaxy.
+  late final _words = _shader(atlas);
+
   /// The skin of the planets in strips, from north to south. Each takes a phone
   /// a moment, and all at once would be a pause that one sees.
   final _skins = <ui.Image>[], _skinShaders = <ui.ImageShader>[];
 
   static const _wide = 2048, _high = 1008, _strips = 6, _stripHigh = _high ~/ _strips, _over = 8;
 
-  // For the rings of Saturn and Uranus, and the disc round a black hole.
+  // For the rings of Saturn and Uranus.
   static const _rows = 12, _rowHigh = 36;
 
   void dispose() {
@@ -147,13 +152,12 @@ class Cloth {
   }
 }
 
-/// A planet or a star of its kind whose skin is made of words, or a black hole
-/// with words falling in.
+/// A planet or a star of its kind whose skin is made of words.
 class Globe {
   Globe(this.world, this.radius);
   final World world;
 
-  /// In pixels; of a black hole, that of its shadow.
+  /// In pixels.
   final double radius;
 
   // How finely the ball is cut, round and from pole to pole.
@@ -162,7 +166,7 @@ class Globe {
 
   /// The colour of each of its points.
   Float32List? _tint;
-  bool get coloured => world == World.hole || _tint != null;
+  bool get coloured => _tint != null;
 
   /// How it stands: leaning to the side, turned towards the viewer, and the
   /// length that faces the viewer at first, in degrees.
@@ -281,8 +285,6 @@ class Globe {
         final a = _clouds(x * 5, y * 5, z * 5), b = _clouds(x * 11, y * 11 + 2, z * 11);
         final c = _mix(_mix(_rgb(0xFFFFF3B8), _rgb(0xFFFFC23A), _soft(.3, .55, a)), _rgb(0xFFFF7A1C), _soft(.48, .68, b));
         return _mix(c, _rgb(0xFF9C2E08), .7 * _soft(.66, .74, a));
-      case World.hole:
-        return (1, 1, 1);
     }
   }
 
@@ -343,7 +345,6 @@ class Globe {
   void paint(Canvas canvas, Offset at, Cloth cloth, double t, {double zoom = 1, double shown = 1}) {
     if (shown <= 0) return;
     final r = radius * zoom, tint = _tint;
-    if (world == World.hole) return _paintHole(canvas, at, r, cloth, t, shown);
     if (tint == null || !cloth.woven) return;
     final air = switch (world) {
       World.earth => const Color(0xFF6FB6FF),
@@ -488,102 +489,6 @@ class Globe {
       ..blendMode = ui.BlendMode.plus);
   }
 
-  /// How far out the disc reaches, in radii of the hole proper; its shadow is 2.6.
-  static const _inner = 3.0, _outer = 10.5, _shadow = 2.6;
-  static final _edges = [for (var j = 0; j <= _rows; j++) _inner + (_outer - _inner) * pow(j / _rows, 1.35)];
-  /// Sine and cosine all round, for these and the rings of planets.
+  /// Sine and cosine all round, for the rings.
   static final _round = Float64List.fromList([for (var i = 0; i <= 120; i++) ...[sin(2 * pi * i / 120), cos(2 * pi * i / 120)]]);
-  static final _seen = Float64List(121 * (_rows + 1) * 2);
-
-  /// A disc of words round a hole whose pull bends the light: what is behind it is
-  /// seen over and under it.
-  void _paintHole(Canvas canvas, Offset at, double r, Cloth cloth, double t, double shown) {
-    final k = r / _shadow, lift = (15 + 2.5 * sin(t * .23)) * pi / 180, roll = -.2 + .03 * sin(t * .17), cr = cos(roll), sr = sin(roll), up = sin(lift), ahead = cos(lift);
-    const m = 120, n = (m + 1) * 2;
-    _glow(canvas, at, r * 4.1, const Color(0xFFFF8A3C), [(0, .42 * shown), (.25, .34 * shown), (.5, .11 * shown), (1, 0)]);
-
-    // Where the edges of the rows are seen.
-    for (var j = 0; j <= _rows; j++) {
-      final e = _edges[j], fall = 1 - 1 / e, wide = e / sqrt(fall);
-      for (var i = 0; i <= m; i++) {
-        final sa = _round[i * 2], ca = _round[i * 2 + 1];
-        // How its light is bent on the way to the viewer (Beloborodov 2002).
-        final leaves = 1 - (1 - ca * ahead) * fall, b = wide * sqrt(max(0, 1 - leaves * leaves));
-        // Across the line of sight.
-        final y0 = ca * up, long = b / max(1e-6, sqrt(sa * sa + y0 * y0)) * k, x1 = sa * long, y1 = y0 * long, p = (j * (m + 1) + i) * 2;
-        _seen[p] = at.dx + x1 * cr - y1 * sr;
-        _seen[p + 1] = at.dy + x1 * sr + y1 * cr;
-      }
-    }
-
-    void disc({required bool front, bool haze = false}) {
-      for (var j = 0; j < _rows; j++) {
-        final near = _edges[j], far = _edges[j + 1], mid = (near + far) / 2, out = (mid - _inner) / (_outer - _inner);
-        final ink = out < .3 ? _mix(_rgb(0xFFFFF8E6), _rgb(0xFFFFC766), out / .3) : _mix(_rgb(0xFFFFC766), _rgb(0xFFD8431A), (out - .3) / .7);
-        final round = max(1, (2 * pi * mid / (far - near) * _rowHigh / _wide).round());
-        // The nearer, the faster.
-        final flow = t * 1.9 * pow(mid, -1.5) / (2 * pi) * round * 3 % round, wind = .46 * sqrt(_inner / mid) * ahead;
-        final there = shown * _soft(1.02, .6, out) * (haze ? .34 : 1), from = _points;
-        for (var i = 0; i <= m; i++) {
-          final c = _round[i * 2 + 1];
-          // Only the half that is wanted, and what joins on to it.
-          if (front ? c < -.06 : c > .06) {
-            _points += 2;
-            continue;
-          }
-          // The side that comes towards us is brighter: to the power of 2.6.
-          final d = 1 / (1 + wind * _round[i * 2]), boost = d * d * sqrt(d) * (.9 + .1 * d), glow = min(1.7, .8 * boost);
-          final int color;
-          if (haze) {
-            color = _argb(there * min(1, glow * 1.25), ink.$1, ink.$2 * .55, ink.$3 * .24);
-          } else {
-            final white = _unit(glow - 1) * .8, red = ink.$1 * min(1, glow * 1.3), green = ink.$2 * min(1, glow * 1.2), blue = ink.$3 * min(1, glow * 1.1);
-            color = _argb(there * min(1, glow * 1.25), red + (1 - red) * white, green + (1 - green) * white, blue + (1 - blue) * white);
-          }
-          // Written so that it stands upright where it arches over the hole.
-          for (var e = 0; e < 2; e++) {
-            final p = ((j + e) * (m + 1) + i) * 2, q = _points * 2;
-            _xy[q] = _seen[p];
-            _xy[q + 1] = _seen[p + 1];
-            _st[q] = (flow - i / m * round) * _wide;
-            _st[q + 1] = e == 0 ? (j + 1) * _rowHigh - .5 : j * _rowHigh + .5;
-            _cl[_points++] = color;
-          }
-        }
-        for (var i = 0; i < m; i++) {
-          if ((_round[i * 2 + 1] + _round[i * 2 + 3] > 0) != front) continue;
-          final b = from + i * 2;
-          _quad(b, b + 1, b + 2, b + 3);
-        }
-        assert(_points == from + n);
-      }
-      _flush(canvas, haze ? null : cloth._bandShader, haze ? 1 : 2, haze ? ui.BlendMode.plus : ui.BlendMode.srcOver);
-    }
-
-    disc(front: false, haze: true);
-    disc(front: false);
-    canvas.drawCircle(at, r * 1.04, Paint()..color = const Color(0xFF000000).withValues(alpha: shown));
-    // Light that has gone once round the hole.
-    for (final (e, wide, alpha) in [(1.05, .012, .95), (1.07, .05, .35), (1.1, .12, .12)]) {
-      canvas.drawCircle(at, r * e, Paint()
-        ..style = ui.PaintingStyle.stroke
-        ..strokeWidth = r * wide
-        ..blendMode = ui.BlendMode.plus
-        ..color = const Color(0xFFFFD08A).withValues(alpha: alpha * shown));
-    }
-    for (var i = 0; i <= m; i++) {
-      // What is under the disc, seen below the shadow.
-      final a = 2 * pi * i / m, low = .25 + .75 * _unit(.5 - .9 * cos(a)), boost = 1 + .5 * -sin(a);
-      for (final (e, v) in [(1.08, 1 * _rowHigh + .5), (1.24, 2.0 * _rowHigh - .5)]) {
-        final x = sin(a) * e * r, y = -cos(a) * e * r;
-        _point(at.dx + x * cr - y * sr, at.dy + x * sr + y * cr, (i / m * 2 + t * .05 % 1) * _wide, v, shown * low * boost * .9, _rgb(0xFFFFD28C));
-      }
-    }
-    for (var i = 0; i < m; i++) {
-      _quad(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 3);
-    }
-    _flush(canvas, cloth._bandShader, 2);
-    disc(front: true, haze: true);
-    disc(front: true);
-  }
 }

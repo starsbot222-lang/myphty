@@ -105,7 +105,7 @@ class WordField extends StatefulWidget {
   /// A tap that hit no word, as a fraction of the width.
   final ValueChanged<double>? onMiss;
 
-  /// For [FieldShape.envelope] and the black hole: the spoken name of its seal, and callbacks for
+  /// For [FieldShape.envelope] and the galaxy: the spoken name of its seal, and callbacks for
   /// pressing it and, [revealTime] later, for being inside the burning heart.
   final String sealLabel;
   final VoidCallback? onSeal, onOpened;
@@ -147,7 +147,7 @@ class WordField extends StatefulWidget {
   final DateTime? night;
 
   /// For [FieldShape.space]: how much of the flight past the planets is over,
-  /// 0..1. Without it, there is a black hole that waits to be pressed, like the
+  /// 0..1. Without it, there is a galaxy that waits to be pressed, like the
   /// envelope.
   final Animation<double>? tour;
 
@@ -320,7 +320,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
   Cloth? _cloth;
   double _toured = 0, _spaceGone = 1;
 
-  /// Whether the black hole has not been passed yet.
+  /// Whether the galaxy has not been passed yet.
   bool get _gate => widget.shape == FieldShape.space && widget.tour == null;
 
   static const _turn = 24.0; // seconds per full rotation
@@ -895,8 +895,8 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
     if (_sky == null && widget.night != null && (shape == FieldShape.sky || shape == FieldShape.text || shape == FieldShape.portrait)) _layoutSky();
     if (shape == FieldShape.space) {
       if (_voyage == null) _layoutSpace();
-      // Little by little, and only once the page has settled.
-      if (_sinceShape > .5) _voyage?.work(_gate && _pressed == null ? 6000 : 3500);
+      // Little by little, and all but the galaxy only once the page has settled.
+      if (_sinceShape > .5 || _gate && _voyage?.laid == false) _voyage?.work(_gate && _pressed == null ? 6000 : 3500);
     } else if (_voyage != null && _spaceGone >= 1 && shape != FieldShape.text) {
       _leaveSpace();
     }
@@ -1017,7 +1017,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
       if (w.alpha < .004) {
         final idle = switch (shape) {
           FieldShape.heart || FieldShape.flight => w.extra,
-          FieldShape.space => w.nr >= (widget.tour == null && opening < Voyage.tunnel ? Voyage.falling : Voyage.flying),
+          FieldShape.space => w.nr >= Voyage.flying,
           FieldShape.emblem => w.extra || w.inEmblem == null,
           FieldShape.text => _burst == 0 && w.inText == null,
           FieldShape.envelope => w.inEnvelope == null ? _fireSize < 1 : falling >= 1,
@@ -1232,7 +1232,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
           final Seat(:x, :y, size: high, turn: way, :alpha) = widget.tour != null
               ? Voyage.star(w.fx, w.fy, w.fz = .1 + (w.fz - ahead - .1) % 1.5, w.nr, _size)
               : opening < Voyage.tunnel
-                  ? Voyage.orbit(w.nr, small == null ? 6 : small.rects[w.phrase].width / small.font, _time, opening, _size)
+                  ? Voyage.adrift(w.nr, small == null ? 6 : small.rects[w.phrase].width / small.font, _time, opening, _size)
                   : Voyage.wall(w.nr, small == null ? 6 : small.rects[w.phrase].width / small.font, opening, _size);
           tx = x;
           ty = y;
@@ -1408,7 +1408,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
         final paint = CustomPaint(
             size: Size.infinite, painter: _FieldPainter(this, widget.palette, MediaQuery.devicePixelRatioOf(context)));
         if (widget.shape == FieldShape.envelope || _gate) {
-          final (r, y) = _gate ? (min(_size.width / 390, _size.height / 780) * 120, 0.0) : (_envelope.sealRadius * 1.35, _envelope.sealY);
+          final (r, y) = _gate ? (Voyage.reach(_size) * .72, 0.0) : (_envelope.sealRadius * 1.35, _envelope.sealY);
           return Stack(children: [
             Positioned.fill(child: RepaintBoundary(child: paint)),
             Positioned.fromRect(
@@ -1502,7 +1502,7 @@ class _FieldPainter extends CustomPainter {
           ..blendMode = BlendMode.plus
           ..shader = ui.Gradient.radial(at, r, [roses.light.withValues(alpha: k), roses.light.withValues(alpha: k * .45), roses.light.withValues(alpha: 0)], const [0, .5, 1]));
       }
-      if (s._gate) s._voyage?.paintHole(canvas, c, s._time, s._opening, _unit(s._sinceShape / 1.2));
+      if (s._gate) s._voyage?.paintGalaxy(canvas, c, s._time, s._opening, _unit(s._sinceShape / 1.2));
       _drawWords(canvas, size, c);
       if (!s._gate && s._spaceGone < 1) s._voyage?.paint(canvas, c, s._toured, s._spaceGone, s._beat);
       if (s._sky case final sky? when s._skyGone < 1) {

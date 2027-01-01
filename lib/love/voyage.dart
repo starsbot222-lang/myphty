@@ -15,7 +15,7 @@ const voyageWorlds = [
 
 const _each = 2.7, _home = 5.6, _last = 8;
 
-/// From coming out of the black hole until one has landed.
+/// From coming out of the galaxy until one has landed.
 const voyageTime = Duration(milliseconds: 27200);
 
 /// When a world is reached, in seconds.
@@ -33,13 +33,13 @@ class Seat {
   final double x, y, size, turn, alpha;
 }
 
-/// A flight into a black hole and out among the planets. Before the hole has
+/// A flight into a galaxy and out among the planets. Before the galaxy has
 /// been entered, times are in seconds since it was pressed, then since one has
 /// come out of it.
 class Voyage {
   Voyage(this.size, this._cloth) {
-    double radius(World w) => switch (w) { World.hole => 56, World.saturn => 84, World.sun => 100, World.uranus => 104, World.mercury => 96, World.mars => 112, World.venus || World.neptune => 124, World.jupiter => 152, World.earth => 138 };
-    _hole = Globe(World.hole, radius(World.hole) * _k);
+    double radius(World w) => switch (w) { World.saturn => 84, World.sun => 100, World.uranus => 104, World.mercury => 96, World.mars => 112, World.venus || World.neptune => 124, World.jupiter => 152, World.earth => 138 };
+    _galaxy = Galaxy(_cloth, reach(size));
     _globes = [for (final w in voyageWorlds) Globe(w, radius(w) * _k)];
     _work = _prepare().iterator;
   }
@@ -47,20 +47,27 @@ class Voyage {
   final ui.Size size;
   final Cloth _cloth;
   late final _k = scale(size);
-  late final Globe _hole;
+  late final Galaxy _galaxy;
   late final List<Globe> _globes;
   late final Iterator<void> _work;
-  bool _rehearsed = false;
+  bool _rehearsed = false, _laid = false;
 
   /// How large things are, compared with a phone.
   static double scale(ui.Size size) => min(size.width / 390, size.height / 780);
 
   Iterable<void> _prepare() sync* {
+    while (_galaxy.step()) {
+      yield null;
+    }
+    _laid = true;
     yield* _cloth.weave();
     for (final g in _globes) {
       yield* g.colour();
     }
   }
+
+  /// Whether the galaxy is there, which is the first thing one sees.
+  bool get laid => _laid;
 
   /// Gets the worlds ready for some microseconds, in the order they come.
   void work(int most) {
@@ -68,27 +75,31 @@ class Voyage {
     while (watch.elapsedMicroseconds < most && _work.moveNext()) {}
   }
 
-  // Into the hole.
+  // Into the galaxy.
 
   static final _end = revealTime.inMilliseconds / 1000;
+
+  /// How large the galaxy is at first.
+  static double reach(ui.Size size) => min(size.width * .535, size.height * .33);
 
   /// From when all around is dark and the words rush by.
   static const tunnel = 3.5;
 
-  /// How much nearer the hole is.
-  static double nearer(double t) => t <= 0 ? 1 : exp(log(17) * _ease(t, 0, 5, Curves.easeInCubic));
+  /// How much nearer the galaxy is.
+  static double nearer(double t) => t <= 0 ? 1 : exp(log(26) * _ease(t, 0, 4.3, Curves.easeInQuad));
 
   /// The light at the end.
   static double flash(double t) => _ease(t, _end - .8, _end - .05, Curves.easeIn);
 
-  void paintHole(Canvas canvas, Offset at, double time, double t, double shown) {
+  void paintGalaxy(Canvas canvas, Offset at, double time, double t, double shown) {
     if (!_rehearsed && _cloth.woven && _globes.first.coloured) {
       // Once, unseen: the first planet of all takes many times longer, as the
       // skin goes to the graphics card.
       _rehearsed = true;
       _globes.first.paint(canvas, at, _cloth, 0, zoom: .1, shown: .01);
     }
-    _hole.paint(canvas, at, _cloth, time + t * t * .5, zoom: nearer(t), shown: shown * (1 - _ease(t, 5, 5.5)));
+    _galaxy.paint(canvas, at, _cloth, time + t * t, near: nearer(t), above: _ease(t, .2, 3.8),
+        shown: shown, fade: 1 - _ease(t, 3.3, 4.2), foot: at.dy + size.height * .24);
     final light = _ease(t, 5.5, _end, Curves.easeInQuad);
     if (light <= 0) return;
     final r = size.longestSide * (.05 + .5 * light);
@@ -101,26 +112,25 @@ class Voyage {
       ], const [0, .22, 1]));
   }
 
-  /// How many words are needed before and after the [tunnel].
-  static const falling = 728, flying = 330;
+  /// How many words are needed of those that fly about.
+  static const flying = 330;
   static const _nowhere = Seat(0, 0, 6, 0, 0);
 
   /// Turned half round if it would be upside down.
   static double _upright(double a) => atan(tan(a));
 
-  /// The place of a word, [long] times as long as it is high, that is drawn into
-  /// the hole. They go round in rings, or they would run into each other.
-  static Seat orbit(int nr, double long, double time, double t, ui.Size size) {
-    if (t >= tunnel - .3) return _nowhere;
-    const round = 28, rings = 26, gap = .05;
-    assert(round * rings == falling);
-    if (nr >= falling) return _nowhere;
-    final ring = nr ~/ round, inner = 56 * 3.75 * scale(size);
-    final out = (ring - time * .28 - t * t * .9) % rings, far = inner * exp(out * gap) * pow(nearer(t), .55);
-    // The nearer, the faster, and all of a ring alike.
-    final a = 2 * pi * (nr % round + ring * .618) / round + 2.6 * exp(-out * .09) + time * .045;
-    final high = min(far * .036, far * 2 * pi / round * .9 / long);
-    return Seat(cos(a) * far, sin(a) * far * .94, high, _upright(a + pi / 2), .8 * _unit(out / 4) * _unit((rings - out) / 3) * _unit((tunnel - .3 - t) / .9));
+  /// The place of a word, [long] times as long as it is high, that drifts round
+  /// the galaxy. They are laid like the seeds of a sunflower, or they would run
+  /// into each other.
+  static Seat adrift(int nr, double long, double time, double t, ui.Size size) {
+    if (nr >= flying || t >= tunnel - .3) return _nowhere;
+    final apart = sqrt(size.width * size.width + size.height * size.height) / 2 / sqrt(flying), far = apart * sqrt(nr + .5), a = nr * 2.39996 - time * .006;
+    final x = cos(a) * far, y = sin(a) * far, some = nr * .7548777 % 1;
+    // None before the galaxy itself.
+    final along = x * cos(Galaxy.roll) + y * sin(Galaxy.roll), across = (y * cos(Galaxy.roll) - x * sin(Galaxy.roll)) / sin(Galaxy.lift);
+    final clear = _unit((sqrt(along * along + across * across) / reach(size) - .98) / .2);
+    final high = min((6 + 5 * some) * scale(size), apart * 1.55 / long), near = pow(nearer(t), .8).toDouble();
+    return Seat(x * near, y * near, high * near, 0, clear * (.14 + .4 * some * some) * _unit((tunnel - .3 - t) / .9));
   }
 
   /// The same on the walls of the tunnel that one rushes through.
@@ -130,7 +140,7 @@ class Voyage {
     final t = time - tunnel, lane = nr % lanes, at = (nr ~/ lanes + lane * .618 + t * .45 + t * t * .1) % deep;
     final from = 17 * scale(size) * exp(at * gap), room = from * (exp(gap) - 1), far = from + room / 2;
     final a = 2 * pi * lane / lanes + .07 * at + t * .1, high = min(far * .108, room * .93 / long);
-    return Seat(cos(a) * far, sin(a) * far, high, _upright(a), _unit(at / 1.6) * _unit(t / 1.2));
+    return Seat(cos(a) * far, sin(a) * far, high, _upright(a), _unit(at / 1.6) * _unit((t - .3) / 1));
   }
 
   /// The same among the worlds, where they are like stars. They come from [deep],
