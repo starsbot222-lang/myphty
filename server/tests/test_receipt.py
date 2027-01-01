@@ -5,7 +5,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import receipt  # noqa: E402
@@ -129,9 +129,34 @@ def ink_alone():
 
 @pytest.mark.parametrize("data", [b"\x89PNG\r\n\x1a\n" + b"0" * 50, b"%PDF-1.4 nothing", b"RIFF0000WEBP", b"", "huge"])
 async def test_what_cannot_be_read(data):
-    assert await read_text(packed(Image.new("1", (9000, 9000)), "PNG") if data == "huge" else data) == ""
+    assert await read_text(packed(Image.new("1", (9000, 9000)), "PNG") if data == "huge" else data) is None
 
 
 async def test_reading_takes_no_longer_than_it_may(monkeypatch):
     monkeypatch.setattr("ocr.PATIENCE", .05)
-    assert await read_text(packed(drawn("black", "white"), "PNG")) == ""
+    assert await read_text(packed(drawn("black", "white"), "PNG")) is None
+
+
+def may_be(text, price=5000):
+    return receipt.may_be_receipt(text, price, CARD, HOLDER)
+
+
+def test_receipts_are_known_even_if_most_is_misread():
+    for line in GOOD.splitlines()[1:6]:
+        assert may_be("~~ |, x3\n" + line), line
+    for line in ("Платеж выполнен", "Получатель", "ALIYEV VALI", "*9012", "5000", "12 500 сум", "Payment successful", "Payme", "Chek №", "To`lov", "Оплачено"):
+        assert may_be(line), line
+
+
+def test_other_pictures_are_no_receipts():
+    for text in ("", "AS cave myliv Es cevi mi iam ТР amo A meta люблю love'you © — Обчам те",
+                 "Salom, qalaysan? Ertaga soat 18:30 da ko‘rishamiz\n01.01.2027\n+998 90 123 45 67",
+                 "Привет! Завтра в 18:30 у метро, хорошо?", "iPhone 15 128 GB\n2027", "bred ыы en. HR, Sen i; a AN ja fy Hing AE, mo ane: be fet"):
+        assert not may_be(text), text
+
+
+async def test_reading_a_picture_without_words():
+    picture = Image.effect_noise((900, 1200), 90).filter(ImageFilter.GaussianBlur(2))
+    for look in picture, Image.new("RGB", (800, 800), "#c08a6a"):
+        text = await read_text(packed(look, "JPEG"))
+        assert text is not None and not may_be(text), text

@@ -2,7 +2,8 @@
 
 No receipt proves that money has arrived: a good forgery passes. What is checked
 is whether it speaks of this payment, and [marks] tell one receipt from another,
-so that none counts twice. Whatever is in doubt is left to the admin.
+so that none counts twice. Whatever is in doubt is left to the admin, except for
+pictures that [may_be_receipt] finds to have nothing to do with a payment.
 """
 import re
 from datetime import date, datetime, timedelta, timezone
@@ -36,6 +37,13 @@ NUMBERED = re.compile(
 OTHER_NUMBER = re.compile(r"[ck]ard|kart|карт|\binn\b|\bинн\b|stir|стир|terminal|терминал|merchant|мерчант|telefon|телефон|phone|hisob|сч[её]т|mfo|мфо", re.I)
 NUMBER = re.compile(r"(?<![\w*•])(?=(?:[a-z-]*\d){6})[\da-z-]{6,40}(?![\w*•])", re.I)
 
+# One of these is on any receipt, even if most of it is misread, and on hardly any other picture.
+OF_PAYMENT = re.compile(
+    r"o.{0,2}tkaz|to.{0,2}lov|to.{0,2}landi|summa|komis|kvitan|tran[sz]a[kc]|\bchek|\bkarta|muvaffaq|qabul qil"
+    r"|сумма|перев[её][дл]|плат[её]ж|опла[тч]|комис|квитан|транзак|\bчек|\bкарт[аыуе]|успешн|получател|отправител"
+    r"|payment|paid|transfer|transact|receipt|amount|commis|\bcard|success|recipient"
+    r"|click|payme|uzum|humo|uzcard|visa|mastercard|\bbank|\bбанк|[*•]{2,} ?\d{4}(?!\d)|(?<!\d)\d{4} ?\d{0,4}[*•]{2,}", re.I)
+
 ALIKE = str.maketrans("АВЕКМНОРСТУХІ", "ABEKMHOPCTYXI")  # Cyrillic letters that Latin ones are taken for
 
 
@@ -43,10 +51,21 @@ def today():
     return datetime.now(TASHKENT).date()
 
 
+def lines_of(text):
+    lines = [re.sub(r"\s+", " ", line).strip() for line in text.replace("\u00a0", " ").splitlines()]
+    return [line for line in lines if line]
+
+
+def may_be_receipt(text, price, card, holder):
+    """Whether anything on it speaks of a payment. If not, it is some other picture."""
+    lines = lines_of(text)
+    return bool(OF_PAYMENT.search(text) or has_card(lines, card, price) or has_name(text, holder)
+                or any(is_money or n == price for n, is_money in amounts(lines)))
+
+
 def doubts_and_marks(text, price, card, holder):
     """(what is not as it should be, for the admin to read; what tells this receipt from others)."""
-    lines = [re.sub(r"\s+", " ", line).strip() for line in text.replace("\u00a0", " ").splitlines()]
-    lines = [line for line in lines if line]
+    lines = lines_of(text)
     if sum(c.isalnum() for c in text) < 20:
         return ["chekni o‘qib bo‘lmadi"], []
     days, marks, doubts, rest = [], [], [], []

@@ -76,7 +76,7 @@ class World:
         return web.Response(body=data) if data else web.Response(status=404)
 
     async def read_text(self, data):
-        return self.written.get(data, "")
+        return self.written.get(data)  # None is for what cannot be read
 
     async def settle(self):
         """Until all receipts have been looked at."""
@@ -746,6 +746,34 @@ async def test_a_doubtful_receipt_is_left_to_the_admin(world):
     assert (await world.api("GET", "me", 8))["order"]["status"] == "review"
 
 
+async def test_what_is_no_receipt_is_refused_at_once(world):
+    await world.open_shop()
+    friend, chat = PNG + b"a face", PNG + b"a chat"
+    world.written[friend], world.written[chat] = "", "Salom, qalaysan?\nYaxshi, rahmat. Ertaga soat 18:30 da ko‘rishamiz\n01.01.2027\n"
+    for picture in friend, chat:
+        order = await order_with(world, 7, picture)
+        assert order["status"] == "rejected" and "chekka o‘xshamaydi" in world.sent(7)[-1]["text"]
+        edit = world.sent(ADMIN, "editMessageCaption")[-1]
+        assert "o‘zi rad etdi" in edit["caption"]
+    # It is not held against them: the right one is approved as ever.
+    assert (await order_with(world, 7, good_receipt(world)))["status"] == "done"
+
+    # The admin has the last word, as the money may have come all the same.
+    order = await order_with(world, 8, friend)
+    [[paid]] = world.sent(ADMIN, "editMessageCaption")[-1]["reply_markup"]["inline_keyboard"]
+    await world.press(8, paid["callback_data"])
+    assert (await world.api("GET", f"orders/{order['id']}", 8))["status"] == "rejected"
+    for _ in range(2):  # pressing it twice changes nothing
+        await world.press(ADMIN, paid["callback_data"])
+        order = await world.api("GET", f"orders/{order['id']}", 8)
+        assert order["status"] == "done" and len([m for m in world.sent(8) if order["link"] in m["text"]]) == 1
+
+    # Nobody keeps the bot and the admin busy for ever. Whoever goes on waits for the admin.
+    for status in "rejected", "rejected", "rejected", "review":
+        assert (await order_with(world, 9, friend))["status"] == status
+    assert "ketma-ket" in world.sent(ADMIN, "editMessageCaption")[-1]["caption"]
+
+
 async def test_a_receipt_pays_only_once(world):
     await world.open_shop()
     data = good_receipt(world)
@@ -786,8 +814,11 @@ async def test_the_admin_may_judge_alone_and_try_receipts_out(world):
     await world.settle()
     assert "narx va kartani" in world.sent(ADMIN)[-1]["text"]
     await world.open_shop()
-    world.files["good"], world.files["bad"] = good_receipt(world), good_receipt(world, price="1 000")
-    for file, answer in ("good", "o‘zi tasdiqlaydi ✅"), ("bad", "chekda 1 000 so‘m bor"), ("gone", "Xatolik"):
+    world.files["good"], world.files["bad"], world.files["friend"] = good_receipt(world), good_receipt(world, price="1 000"), PNG + b"a face"
+    world.files["blurred"] = PNG + b"who knows"
+    world.written[world.files["friend"]] = ""
+    for file, answer in (("good", "o‘zi tasdiqlaydi ✅"), ("bad", "chekda 1 000 so‘m bor"), ("gone", "Xatolik"),
+                         ("friend", "darrov rad etadi"), ("blurred", "sizga qoldiradi")):
         await world.write(ADMIN, document={"file_id": file})
         await world.settle()
         assert answer in world.sent(ADMIN)[-1]["text"]

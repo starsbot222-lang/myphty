@@ -9,7 +9,7 @@ from html import escape
 from urllib.parse import quote
 
 from ocr import read_text
-from receipt import doubts_and_marks
+from receipt import doubts_and_marks, may_be_receipt
 from telegram import TelegramError
 from texts import card_text, money, texts
 
@@ -17,6 +17,7 @@ LINK_LIFE = 24 * 3600  # seconds, counted from when the recipient first opens th
 REMEMBER = 60  # seconds for which settings are not asked of the database again
 MAX_ANSWERS = 5  # so that nobody can flood a sender through an open link
 MAX_IN_REVIEW = 3  # nor the admin with receipts
+MAX_WRONG = 3  # pictures in a row that the bot refuses by itself
 UNREACHED = "(mijozga xabar bormadi, u botni bloklagan bo‘lishi mumkin)"
 PAID = "status = 'done' AND price > 0 AND id NOT IN (SELECT order_id FROM ended)"  # orders that give their customer something for good
 BOUQUET = re.compile("|".join(f"([a-zA-D][a-h]){{{n}}}" for n in (1, 3, 5, 7)))  # kind and colour of each flower
@@ -59,6 +60,7 @@ class Shop:
         self._tasks = set()  # what goes on after the answer has been given
         self._checks = {}  # order id: the task that reads its receipt, until there is a verdict
         self._sent = set()  # orders whose link has reached the chat, as far as is known since the start
+        self._wrong = {}  # customer: how many pictures in a row were no receipts
         self._reading = asyncio.Lock()  # one at a time, as memory is scarce
 
     # Settings
@@ -309,25 +311,42 @@ class Shop:
         return await self.telegram.call("sendDocument", ("document", f"chek.{kind}", data, mime), **common)
 
     async def read(self, receipt, price):
-        """What a receipt says, and what doubts and marks that leaves. It is given as bytes, or as Telegram's id of a file."""
+        """What a receipt says, None if it cannot be read, and what doubts and marks that leaves. It is given as bytes, or as Telegram's id of a file."""
         data = receipt if isinstance(receipt, bytes) else await self.telegram.download(receipt)
         async with self._reading:
-            text = await read_text(data) if file_kind(data) else ""
-        return text, *doubts_and_marks(text, price, *await self.card())
+            text = await read_text(data) if file_kind(data) else None
+        return text, *doubts_and_marks(text or "", price, *await self.card())
+
+    async def is_other_picture(self, text, price):
+        """Whether it was read well and has nothing to do with a payment."""
+        return text is not None and not may_be_receipt(text, price, *await self.card())
 
     async def _check(self, order, receipt, message_id, sent):
-        """Approves a receipt in the admin's place if nothing about it is in doubt. Otherwise says what is.
+        """Approves a receipt in the admin's place if nothing about it is in doubt, and refuses what is no receipt. Otherwise says what is in doubt.
 
         Reads it to the end even if the admin is faster, to know it again."""
+        other = False
         try:
-            _, doubts, marks = await self.read(receipt, order["price"])
-            doubts += await self._history(order, marks)
+            text, doubts, marks = await self.read(receipt, order["price"])
+            other = await self.is_other_picture(text, order["price"])
+            if not other:
+                doubts += await self._history(order, marks)
         except Exception as e:  # whatever it is, the admin has the receipt
             print("receipt not checked:", type(e).__name__, e, flush=True)
             doubts = ["chekni o‘qib bo‘lmadi"]
         if self._checks.get(order["id"]) is not asyncio.current_task():
             return  # the admin was faster
-        if doubts:
+        if other:
+            self._wrong[order["user_id"]] = self._wrong.get(order["user_id"], 0) + 1
+            if self._wrong[order["user_id"]] > MAX_WRONG:  # or it may go on for ever, and somebody who did pay may need help
+                other, doubts = False, ["ketma-ket chekka o‘xshamagan rasmlar keldi"]
+        if other:
+            done = await self.decide(order["id"], False, "not_receipt")
+            if not done:
+                return
+            note = "🤖 Bot o‘zi rad etdi: bu chekka o‘xshamaydi." + ("" if done["reached"] else " " + UNREACHED) + "\nPul baribir tushgan bo‘lsa, tugmani bosing."
+            buttons = {"inline_keyboard": [[{"text": "✅ Pul tushgan", "callback_data": f"paid:{order['id']}"}]]}
+        elif doubts:
             del self._checks[order["id"]]
             note, buttons = "🤖 Bot o‘zi tasdiqlamadi: " + escape("; ".join(doubts)) + ".\nPul tushgan bo‘lsa, tasdiqlang.", sent["reply_markup"]
         else:
@@ -371,8 +390,13 @@ class Shop:
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
 
-    async def decide(self, order_id, paid):
-        """The verdict on a receipt. None if it had been given before."""
+    async def accept(self, order_id):
+        """Approves an order whose picture was refused, as the money came all the same. None if it is done already."""
+        await self.db.run("UPDATE orders SET status = 'review' WHERE id = $1 AND status = 'rejected'", order_id)
+        return await self.decide(order_id, True)
+
+    async def decide(self, order_id, paid, why="rejected"):
+        """The verdict on a receipt, and what to tell the customer if it is refused. None if it had been given before."""
         self._checks.pop(order_id, None)
         rows = await self.db.run(
             "UPDATE orders SET status = $1, token = $2 WHERE id = $3 AND status = 'review' RETURNING *",
@@ -384,8 +408,9 @@ class Shop:
             reached = await self.send_link(order)
         else:
             g = json.loads(order["greeting"])
-            reached = await self.tell(order["user_id"], texts(g["lang"])["rejected"].format(name=escape(g["name"])))
+            reached = await self.tell(order["user_id"], texts(g["lang"])[why].format(name=escape(g["name"])))
         if paid:
+            self._wrong.pop(order["user_id"], None)
             await self._doubt(order["user_id"], False)
         return {**order, "reached": reached}
 

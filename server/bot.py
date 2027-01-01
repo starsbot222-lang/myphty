@@ -74,12 +74,14 @@ class Bot:
         began = time.monotonic()
         try:
             text, doubts, _ = await self.shop.read(file_id, price)
+            other = await self.shop.is_other_picture(text, price)
         except TelegramError as e:
             print("receipt not read:", e, flush=True)
             return await say(texts("uz")["failed"])
         await say(f"🤖 <b>Sinov</b> ({time.monotonic() - began:.0f} soniyada o‘qidim). Mijoz shu chekni yuborsa, "
-                  + ("bot o‘zi tasdiqlamaydi va sizga qoldiradi:\n• " + escape("\n• ".join(doubts)) if doubts else "bot o‘zi tasdiqlaydi ✅")
-                  + (f"\n\nO‘qigani:\n<pre>{escape(text[:2500])}</pre>" if text.strip() else ""))
+                  + ("bot darrov rad etadi: bu chekka o‘xshamaydi ❌" if other
+                     else "bot o‘zi tasdiqlamaydi va sizga qoldiradi:\n• " + escape("\n• ".join(doubts)) if doubts else "bot o‘zi tasdiqlaydi ✅")
+                  + (f"\n\nO‘qigani:\n<pre>{escape(text[:2500])}</pre>" if text and text.strip() else ""))
 
     async def _panel(self):
         shop = self.shop
@@ -109,7 +111,7 @@ class Bot:
     async def _pressed(self, query):
         shop, (action, _, value) = self.shop, query["data"].partition(":")
         note = None
-        if action in ("ok", "no", "undo"):
+        if action in ("ok", "no", "undo", "paid"):
             note = await self._verdict(query, int(value), action)
         elif action == "auto":
             await shop.set("auto", value)
@@ -137,10 +139,11 @@ class Bot:
             pass  # pressed too long ago, while the server slept
 
     async def _verdict(self, query, order_id, action):
-        order = await (self.shop.revoke(order_id) if action == "undo" else self.shop.decide(order_id, action == "ok"))
+        shop = self.shop
+        order = await (shop.revoke(order_id) if action == "undo" else shop.accept(order_id) if action == "paid" else shop.decide(order_id, action == "ok"))
         if not order:
             return "Bu chek bo‘yicha javob berilgan"
-        note = {"ok": "✅ Tasdiqlandi", "no": "❌ Rad etildi", "undo": "❌ Pul tushmagan, havola o‘chirildi"}[action]
+        note = {"ok": "✅ Tasdiqlandi", "paid": "✅ Tasdiqlandi", "no": "❌ Rad etildi", "undo": "❌ Pul tushmagan, havola o‘chirildi"}[action]
         if not order["reached"]:
             note += " " + UNREACHED
         if message := query.get("message"):

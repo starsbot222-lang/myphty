@@ -16,7 +16,7 @@ MAX_PIXELS = 16_000_000  # unpacked, they have to fit into memory
 
 
 async def read_text(data):
-    """What is written on it, or "" if that cannot be told."""
+    """What is written on it, "" if nothing is, or None if that cannot be told."""
     env = {k: os.environ[k] for k in ("PATH", "LD_LIBRARY_PATH", "SYSTEMROOT") if k in os.environ}
     process = await asyncio.create_subprocess_exec(
         sys.executable, __file__, env={**env, "PYTHONUTF8": "1", "OMP_THREAD_LIMIT": "1"},
@@ -25,14 +25,14 @@ async def read_text(data):
         text, trouble = await asyncio.wait_for(process.communicate(data), PATIENCE)
     except TimeoutError:
         print("receipt not read: it took too long", flush=True)
-        return ""
+        return None
     finally:
         if process.returncode is None:
             process.kill()
             await process.wait()
     if process.returncode:
         print("receipt not read:", (trouble.decode(errors="replace").strip().splitlines() or [process.returncode])[-1], flush=True)
-        return ""
+        return None
     return text.decode()
 
 
