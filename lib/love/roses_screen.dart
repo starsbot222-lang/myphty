@@ -88,7 +88,7 @@ class _RosesScreenState extends State<RosesScreen> {
               Row(children: [
                 const SizedBox(width: 8),
                 IconButton(tooltip: s.back, onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back, color: Colors.white)),
-                Expanded(child: Text(s.roses, textAlign: TextAlign.center, style: serifStyle(26, weight: 600).copyWith(fontFeatures: const [FontFeature.liningFigures()]))),
+                Expanded(child: Text(s.roses, textAlign: TextAlign.center, style: serifStyle(26, weight: 600))),
                 const SizedBox(width: 56),
               ]),
               if (widget.price > 0)

@@ -340,7 +340,7 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
         ]));
       case _Step.roses:
         return _tapToSkip(_bottom([
-          RoseCount(_progress, (n) => s.rosesFor(n, formal: t.siz)),
+          _title(s.rosesFor(formal: t.siz), 38),
           const SizedBox(height: 44),
         ]));
       case _Step.finale:

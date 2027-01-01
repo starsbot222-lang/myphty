@@ -570,7 +570,7 @@ async def test_one_payment_opens_flowers_roses_and_portraits(world):
     order = await buy(world, 7, gift)
     assert order["price"] == 25000
     caption = world.sent(ADMIN, "sendPhoto")[-1]["caption"]
-    assert "bir quchoq atirgul bilan" in caption and "portret bilan" in caption and len(caption) < 1024
+    assert "💐 guldasta bilan · 🌹 katta guldasta bilan" in caption and "portret bilan" in caption and len(caption) < 1024
     shown = await world.api("GET", "greetings/" + order["link"].partition("=")[2])
     assert (shown["bouquet"], shown["roses"], shown["portrait"]) == ("aa", "ac", face)
     # From then on all of them are open, whichever it was paid with.

@@ -380,7 +380,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
         ]));
       case _Step.roses:
         return _tapToSkip(_bottom([
-          RoseCount(_progress, (n) => s.rosesFor(n)),
+          Text(s.rosesFor(), textAlign: TextAlign.center, style: serifStyle(38, weight: 600)),
           const SizedBox(height: 44),
         ]));
       case _Step.question:

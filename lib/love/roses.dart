@@ -98,12 +98,6 @@ class Roses {
   static const _more = 1.5, _length = 4.3, full = _more + _length + .9, done = full + 1;
   static double _opens(int i) => i == 0 ? .25 : _more + _length * sqrt(i / (rosesCount - 1));
 
-  /// How many roses have opened [t] seconds after the words began to gather.
-  static int countAt(double t) {
-    final k = (t - _more - .2) / _length;
-    return k <= 0 ? 1 : min(rosesCount, 1 + (k * k * (rosesCount - 1)).floor());
-  }
-
   static const _wide = 86.0, _mid = Offset(0, -32), _tie = Offset(0, 90);
 
   /// The middle of a rose, seen on a dome; and how much it faces the viewer.

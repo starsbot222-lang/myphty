@@ -106,17 +106,10 @@ void main() {
     }
   });
 
-  test('a hundred and one roses are counted one by one', () {
-    var before = 1;
-    for (var t = 0.0; t < 13; t += .02) {
-      final now = Roses.countAt(t);
-      expect(now, inInclusiveRange(before, before + 1), reason: '$t');
-      before = now;
-    }
-    expect(before, rosesCount);
+  test('the roses are given politely, and without a number', () {
     const uz = S(false), ru = S(true);
-    expect(uz.rosesFor(101), 'Senga 101 ta atirgul');
-    expect([for (final n in [1, 3, 11, 101]) ru.rosesFor(n, formal: true)], ['1 роза для вас', '3 розы для вас', '11 роз для вас', '101 роза для вас']);
+    expect([uz.rosesFor(), uz.rosesFor(formal: true)], ['Bu katta guldasta senga', 'Bu katta guldasta sizga']);
+    expect([ru.rosesFor(), ru.rosesFor(formal: true)], ['Этот большой букет для тебя', 'Этот большой букет для вас']);
   });
 
   testWidgets('roses are chosen, go along with a bouquet and are paid for once', (t) async {
@@ -255,7 +248,7 @@ void main() {
     expect(find.text('Bir marta to‘laysiz, keyingi havolalar bepul.'), findsOneWidget);
   });
 
-  testWidgets('the story shows the portrait after the name and counts the roses', (t) async {
+  testWidgets('the story shows the portrait after the name and gives the roses', (t) async {
     phone(t);
     const g = Greeting(name: 'Madina', roses: 'ac', portrait: sampleFace);
     await t.pumpWidget(const MaterialApp(home: StoryScreen(greeting: g)));
@@ -268,13 +261,9 @@ void main() {
     expect(last(t).shape, FieldShape.portrait);
     await run(t, 10000);
     expect(last(t).shape, FieldShape.roses);
-    final count = find.textContaining(RegExp(r'^Senga \d+ ta atirgul$'));
-    int shown() => int.parse(RegExp(r'\d+').firstMatch(t.widget<Text>(count).data!)![0]!);
-    expect(shown(), lessThan(20));
-    await run(t, 3000);
-    expect(shown(), inInclusiveRange(20, 100));
-    await run(t, 4000);
-    expect(shown(), 101);
+    expect(find.text('Bu katta guldasta senga'), findsOneWidget);
+    await run(t, 7000);
+    expect(last(t).shape, FieldShape.roses);
     await t.tapAt(const Offset(300, 300));
     await run(t, 300);
     expect(find.byType(WordField), findsOneWidget);
@@ -295,7 +284,7 @@ void main() {
     expect(last(t).shape, FieldShape.roses);
     await run(t, 1000); // for the words to fade
     expect(find.text('Bu gul senga'), findsNothing);
-    expect(find.textContaining('ta atirgul'), findsOneWidget);
+    expect(find.text('Bu katta guldasta senga'), findsOneWidget);
     await t.tapAt(const Offset(40, 300)); // back
     await run(t, 800);
     expect(last(t).shape, FieldShape.bouquet);
@@ -333,7 +322,7 @@ void main() {
     expect(last(t).shape, FieldShape.portrait);
     await t.tapAt(const Offset(300, 300));
     await run(t, 8000);
-    expect(find.text('Sizga 101 ta atirgul'), findsOneWidget);
+    expect(find.text('Bu katta guldasta sizga'), findsOneWidget);
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
   });

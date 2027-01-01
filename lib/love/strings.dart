@@ -48,8 +48,8 @@ class S {
       'Добавьте один или все три, цена одна: ${money(price)}');
 
   /// The same, where only one of the three is in sight.
-  String extrasOnce(int price) => _('Guldasta, atirgul va portret: uchalasiga bitta narx, ${money(price)}',
-      'Букет, розы и портрет: одна цена за все три, ${money(price)}');
+  String extrasOnce(int price) => _('Ikkala guldasta va portret: uchalasiga bitta narx, ${money(price)}',
+      'Оба букета и портрет: одна цена за все три, ${money(price)}');
 
   /// For the admin, who sees them all the same.
   String get giftsHidden => _('Mijozlarga hozir ko‘rinmaydi: sovg‘alar narxi qo‘yilmagan. Botda /admin ni oching.',
@@ -82,16 +82,15 @@ class S {
   String flowersFor(int n, {bool formal = false}) => n == 1
       ? _(formal ? 'Bu gul sizga' : 'Bu gul senga', formal ? 'Этот цветок для вас' : 'Этот цветок для тебя')
       : _(formal ? 'Bu gullar sizga' : 'Bu gullar senga', formal ? 'Эти цветы для вас' : 'Эти цветы для тебя');
-  String get roses => _('Bir quchoq atirgul', 'Охапка роз');
-  String get rosesHint => _('101 tasi birma-bir ochiladi', '101 роза, одна за другой');
+  String get roses => _('Katta guldasta', 'Большой букет');
+  String get rosesHint => _('101 ta atirguldan yig‘ilgan', 'Из 101 розы');
   String get roseTone => _('Atirgullar rangi', 'Цвет роз');
   String get heartTone => _('Ichidagi yurakcha', 'Сердечко внутри');
   String get noHeart => _('Yurakchasiz', 'Без сердечка');
 
-  /// Said while they open, one after another.
-  String rosesFor(int n, {bool formal = false}) => ru
-      ? '$n ${_plural(n, 'роза', 'розы', 'роз')} для ${formal ? 'вас' : 'тебя'}'
-      : '${formal ? 'Sizga' : 'Senga'} $n ta atirgul';
+  /// Said while they open.
+  String rosesFor({bool formal = false}) => _(formal ? 'Bu katta guldasta sizga' : 'Bu katta guldasta senga',
+      formal ? 'Этот большой букет для вас' : 'Этот большой букет для тебя');
 
   /// The colours chosen, as indices of [toneNames].
   String describeRoses(int rose, int? heart) =>

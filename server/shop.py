@@ -428,7 +428,7 @@ class Shop:
             return False
 
 
-WITH = {"bouquet": "💐 guldasta bilan", "roses": "🌹 bir quchoq atirgul bilan", "portrait": "🖼 portret bilan"}
+WITH = {"bouquet": "💐 guldasta bilan", "roses": "🌹 katta guldasta bilan", "portrait": "🖼 portret bilan"}
 
 
 def extras_of(greeting):
