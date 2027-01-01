@@ -83,6 +83,10 @@ class Shop:
             return True
         return bool(await self.db.run("SELECT 1 AS yes FROM free_users WHERE user_id = $1", user_id))
 
+    async def has_paid(self, user_id):
+        """Whether they have bought a link. One does so once: later links are free, and only bouquets still cost something."""
+        return bool(await self.db.run("SELECT 1 AS yes FROM orders WHERE user_id = $1 AND status = 'done' AND price > 0 LIMIT 1", user_id))
+
     async def free_users(self):
         return await self.db.run("SELECT user_id, name FROM free_users ORDER BY added DESC, user_id")
 
@@ -115,15 +119,18 @@ class Shop:
         }
 
     async def account(self, user_id):
-        rows, free = await asyncio.gather(self.db.run(
+        rows, free, paid = await asyncio.gather(self.db.run(
             "SELECT * FROM orders WHERE user_id = $1 AND (status <> 'done' OR expires IS NULL OR expires > $2) ORDER BY id DESC LIMIT 1", user_id, int(time.time())),
-            self.is_free(user_id))
-        price = await self.price()
+            self.is_free(user_id), self.has_paid(user_id))
+        price, order = await self.price(), rows[0] if rows else None
+        free_link = free or paid or price == 0
+        if order and order["status"] in ("unpaid", "rejected") and (free or free_link and not json.loads(order["greeting"]).get("bouquet")):
+            order = None  # a bill from before they stopped having to pay
         return {
-            "free": free or price == 0,
+            "free": free_link,
             "price": price,
             "bouquet": 0 if free else await self.bouquet_price(),
-            "order": await self.view(rows[0]) if rows else None,
+            "order": await self.view(order) if order else None,
         }
 
     async def order(self, order_id, user_id):
@@ -133,7 +140,9 @@ class Shop:
     async def place(self, user_id, greeting):
         """Returns a finished order for those who need not pay, else one to pay for."""
         now, text = int(time.time()), json.dumps(greeting, ensure_ascii=False)
-        free, price, (card, _) = await self.is_free(user_id), await self.price(), await self.card()
+        free, paid = await asyncio.gather(self.is_free(user_id), self.has_paid(user_id))
+        price, (card, _) = 0 if paid else await self.price(), await self.card()
+        first = bool(price)  # the one time that the link itself is paid for
         if greeting["bouquet"] and not free:
             extra = await self.bouquet_price()
             if extra is None:
@@ -148,6 +157,8 @@ class Shop:
         if price is None or not card:
             await self.tell(self.admin, "⚠️ Mijoz havola olmoqchi, lekin narx yoki karta kiritilmagan. /admin")
             raise Refused("not_ready")
+        if first and await self.db.run("SELECT 1 AS yes FROM orders WHERE user_id = $1 AND status = 'review' LIMIT 1", user_id):
+            raise Refused("in_review")  # or they might pay twice for what one payment covers
         # A greeting that was changed before it was paid for is still one order.
         before = await self.db.run(
             "SELECT id, price FROM orders WHERE user_id = $1 AND status IN ('unpaid', 'rejected') ORDER BY id DESC LIMIT 1", user_id)

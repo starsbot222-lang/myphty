@@ -8,7 +8,7 @@ from telegram import TelegramError
 from texts import card_text, money, texts
 
 ASK = {
-    "price": "💰 Bitta havola necha so‘m? Raqam yozing, masalan: <code>15000</code>\n\n0 yozsangiz, hammaga bepul bo‘ladi.",
+    "price": "💰 Havola necha so‘m? Mijoz buni bir marta to‘laydi, keyingi havolalari bepul. Raqam yozing, masalan: <code>15000</code>\n\n0 yozsangiz, hammaga bepul bo‘ladi.",
     "bouquet": "💐 Guldasta uchun havola narxiga necha so‘m qo‘shiladi? Raqam yozing, masalan: <code>10000</code>\n\n0 yozsangiz, guldasta bepul bo‘ladi. <code>-</code> yozsangiz, mijozlarga ko‘rinmaydi.",
     "card": "💳 Karta raqami va egasining ismini bitta xabarda yozing, masalan:\n<code>8600 1234 5678 9012 Aliyev Vali</code>",
     "free": "🎁 Kimga bepul qilamiz? Uning Telegram ID raqamini yozing.\n\nU ID raqamini botga /id deb yozib bilib oladi.",

@@ -255,6 +255,76 @@ async def test_free_for_life(world):
     assert (await world.api("POST", "orders", 777777, json=GREETING))["status"] == "unpaid"
 
 
+async def buy(world, user, greeting=GREETING, verdict="ok"):
+    order = await world.api("POST", "orders", user, json=greeting)
+    await world.api("POST", f"orders/{order['id']}/receipt", user, data=PNG)
+    await world.press(ADMIN, f"{verdict}:{order['id']}")
+    return await world.api("GET", f"orders/{order['id']}", user)
+
+
+async def test_a_link_is_paid_for_once(world):
+    await world.open_shop("5000")
+    # A receipt that was turned down buys nothing.
+    assert (await buy(world, 7, verdict="no"))["status"] == "rejected"
+    assert not (await world.api("GET", "me", 7))["free"]
+    first = await world.api("POST", "orders", 7, json=GREETING)
+    assert (first["status"], first["price"], first["link"]) == ("rejected", 5000, "")
+    # Nor does one that is still being looked at, but nobody is asked to pay again meanwhile.
+    await world.api("POST", f"orders/{first['id']}/receipt", 7, data=PNG)
+    told = len(world.sent(7))
+    assert await world.api("POST", "orders", 7, json=GREETING, status=409) == {"error": "in_review"}
+    assert len(world.sent(7)) == told and not (await world.api("GET", "me", 7))["free"]
+    await world.press(ADMIN, f"ok:{first['id']}")
+    first = await world.api("GET", f"orders/{first['id']}", 7)
+
+    # From the second on they are free, whatever the greeting, and for good.
+    links = {first["link"]}
+    for name in "Bobur", "Lola", "Aziz":
+        order = await world.api("POST", "orders", 7, json={**GREETING, "name": name})
+        assert (order["status"], order["price"]) == ("done", 0) and order["link"] in world.sent(7)[-1]["text"]
+        links.add(order["link"])
+    assert len(links) == 4 and len(world.sent(ADMIN, "sendPhoto")) == 2
+    await world.client.app[main.SHOP].db.run("UPDATE orders SET expires = 1")
+    await world.press(ADMIN, "ask:price")
+    await world.write(ADMIN, "9000")
+    me = await world.api("GET", "me", 7)
+    assert me["free"] and me["order"] is None
+    assert (await world.api("POST", "orders", 7, json=GREETING))["status"] == "done"
+
+    # That is so for this person alone, and free links given by the admin are no purchase.
+    assert (await world.api("POST", "orders", 8, json=GREETING))["price"] == 9000
+    await world.press(ADMIN, "ask:free")
+    await world.write(ADMIN, "777777")
+    assert (await world.api("POST", "orders", 777777, json=GREETING))["status"] == "done"
+    await world.press(ADMIN, "drop:777777")
+    assert (await world.api("POST", "orders", 777777, json=GREETING))["status"] == "unpaid"
+
+
+async def test_a_bouquet_is_paid_for_even_when_the_link_is_not(world):
+    await world.open_shop("5000")
+    await world.press(ADMIN, "ask:bouquet")
+    await world.write(ADMIN, "10000")
+    flowers = {**GREETING, "bouquet": "aa"}
+    assert (await buy(world, 7, flowers))["price"] == 15000
+    me = await world.api("GET", "me", 7)
+    assert me["free"] and me["bouquet"] == 10000
+    bill = await world.api("POST", "orders", 7, json=flowers)
+    assert (bill["status"], bill["price"]) == ("unpaid", 10000)
+    assert (await world.api("GET", "me", 7))["order"]["id"] == bill["id"]
+    # A plain link needs no waiting for the receipt of a bouquet.
+    await world.api("POST", f"orders/{bill['id']}/receipt", 7, data=PNG)
+    assert (await world.api("POST", "orders", 7, json=GREETING))["status"] == "done"
+
+
+async def test_an_old_bill_is_forgotten_once_links_are_free(world):
+    await world.open_shop("5000")
+    await buy(world, 7)
+    db = world.client.app[main.SHOP].db
+    await db.run("UPDATE orders SET expires = 1")
+    await db.run("INSERT INTO orders (user_id, greeting, price, status, created) VALUES (7, $1, 5000, 'unpaid', 1)", json.dumps(GREETING))
+    assert (await world.api("GET", "me", 7))["order"] is None
+
+
 async def test_a_bouquet_costs_extra(world):
     await world.open_shop()
     flowers = {**GREETING, "bouquet": "aaaabhaaaa"}
@@ -350,8 +420,12 @@ async def test_bad_input(world):
 
 async def test_receipts_do_not_flood_the_admin(world):
     await world.open_shop()
+    await world.press(ADMIN, "ask:bouquet")
+    await world.write(ADMIN, "10000")
+    await buy(world, 7)  # from here on only bouquets are paid for
+    world.calls.clear()
     for i in range(4):
-        order = await world.api("POST", "orders", 7, json=GREETING)
+        order = await world.api("POST", "orders", 7, json={**GREETING, "bouquet": "aa"})
         await world.api("POST", f"orders/{order['id']}/receipt", 7, status=200 if i < 3 else 409, data=PNG)
     assert len(world.sent(ADMIN, "sendPhoto")) == 3
 
