@@ -63,7 +63,7 @@ class S {
   /// The price of something that is paid for once and then free.
   String once(int price) => _('+${money(price)}, bir marta', '+${money(price)}, один раз');
   String get roses => _('101 ta atirgul', '101 роза');
-  String get rosesHint => _('Birma-bir ochiladigan katta guldasta', 'Большой букет, что раскрывается роза за розой');
+  String get rosesHint => _('Birma-bir ochiladi', 'Раскрываются одна за другой');
   String get roseTone => _('Atirgullar rangi', 'Цвет роз');
   String get heartTone => _('Ichidagi yurakcha', 'Сердечко внутри');
   String get noHeart => _('Yurakchasiz', 'Без сердечка');
@@ -83,7 +83,7 @@ class S {
   String get portraitReady => _('Portret tayyor', 'Портрет готов');
   String get pickPhoto => _('Rasm tanlash', 'Выбрать фото');
   String get otherPhoto => _('Boshqa rasm', 'Другое фото');
-  String get movePhoto => _('Suring yoki ikki barmoq bilan kattalashtiring', 'Двигайте или увеличивайте двумя пальцами');
+  String get movePhoto => _('Yuzini yaqinroq oling: ikki barmoq bilan kattalashtiring va suring', 'Лицо лучше взять ближе: увеличьте двумя пальцами и подвиньте');
   String get brightness => _('Yorug‘lik', 'Яркость');
   String get noBackground => _('Fonsiz', 'Без фона');
   String get photoStays => _('Rasmning o‘zi hech qayerga yuborilmaydi, havolada faqat zarrali portret bo‘ladi.',

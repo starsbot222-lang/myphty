@@ -146,7 +146,8 @@ class RoseCount extends StatelessWidget {
   Widget build(BuildContext context) => Changes(
         animation: scene,
         read: () => Roses.countAt(scene.value * scene.duration!.inMilliseconds / 1000),
-        builder: (n) => Text(text(n), textAlign: TextAlign.center, style: serifStyle(38, weight: 600)),
+        // Figures as tall as capitals, or 101 would look like letters.
+        builder: (n) => Text(text(n), textAlign: TextAlign.center, style: serifStyle(38, weight: 600).copyWith(fontFeatures: const [FontFeature.liningFigures()])),
       );
 }
 
