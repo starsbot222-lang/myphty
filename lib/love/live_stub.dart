@@ -3,25 +3,25 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import 'greeting.dart';
-import 'paris.dart';
+import 'live.dart';
 
 /// Leads through the scene, wherever it is shown.
-class ParisGuide {
+class LiveGuide {
   void Function(int? part)? _go;
 
   /// What was asked for last, for tests to see.
   ({bool show, double dim, double raise, String text}) mood = (show: true, dim: 1, raise: 0, text: '');
 
-  /// Back to the globe.
+  /// Back to the cover.
   void home() {
     mood = (show: true, dim: 1, raise: 0, text: '');
     _go?.call(null);
   }
 
-  void go(ParisPart part) => _go?.call(part.index);
+  void go(int part) => _go?.call(part);
 
-  /// To where all of it is over and the balloon floats above the city.
-  void end() => _go?.call(ParisPart.values.length);
+  /// To where all of it is over.
+  void end() => _go?.call(9);
 
   /// How it looks behind whatever follows; [text] gathers in front of it.
   void look({bool show = true, double dim = 1, double raise = 0, String text = ''}) => mood = (show: show, dim: dim, raise: raise, text: text);
@@ -29,27 +29,29 @@ class ParisGuide {
 
 /// The scene is drawn by the browser; anywhere else there is nothing to be seen,
 /// but all happens at its time.
-class ParisScene extends StatefulWidget {
-  const ParisScene({super.key, required this.greeting, required this.guide, required this.news});
+class LiveScene extends StatefulWidget {
+  const LiveScene(this.place, {super.key, required this.greeting, required this.guide, required this.news});
+  /// One of [livePlaces].
+  final String place;
   final Greeting greeting;
-  final ParisGuide guide;
-  final ParisNews news;
+  final LiveGuide guide;
+  final LiveNews news;
 
   /// For tests: whether this device can show it.
   static bool there = true;
 
   @override
-  State<ParisScene> createState() => _ParisSceneState();
+  State<LiveScene> createState() => _LiveSceneState();
 }
 
-class _ParisSceneState extends State<ParisScene> {
+class _LiveSceneState extends State<LiveScene> {
   final _timers = <Timer>[];
 
   @override
   void initState() {
     super.initState();
     widget.guide._go = _go;
-    if (!ParisScene.there) _timers.add(Timer(Duration.zero, () => widget.news.onMissing?.call()));
+    if (!LiveScene.there) _timers.add(Timer(Duration.zero, () => widget.news.onMissing?.call()));
   }
 
   @override
@@ -68,12 +70,13 @@ class _ParisSceneState extends State<ParisScene> {
 
   void _go(int? part) {
     _clear();
-    if (part == null || part >= parisTimes.length) return;
-    void at(double time, void Function() call) => _timers.add(Timer(Duration(milliseconds: ((time - parisTimes[part]) * 1000).round()), call));
-    for (var i = part + 1; i < parisTimes.length; i++) {
-      at(parisTimes[i], () => widget.news.onPart?.call(ParisPart.values[i]));
+    final (:parts, :over) = livePlaces[widget.place]!;
+    if (part == null || part >= parts.length) return;
+    void at(double time, void Function() call) => _timers.add(Timer(Duration(milliseconds: ((time - parts[part]) * 1000).round()), call));
+    for (var i = part + 1; i < parts.length; i++) {
+      at(parts[i], () => widget.news.onPart?.call(i));
     }
-    at(parisEnd, () => widget.news.onOver?.call());
+    at(over, () => widget.news.onOver?.call());
   }
 
   @override

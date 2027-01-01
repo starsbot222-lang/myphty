@@ -9,9 +9,10 @@ import 'order_sheet.dart';
 import 'party_strings.dart';
 import 'pick_screen.dart';
 import 'portrait_screen.dart';
+import 'roses.dart';
 import 'roses_screen.dart';
+import 'seasons_screen.dart';
 import 'server.dart';
-import 'story_screen.dart';
 import 'strings.dart';
 import 'ui.dart';
 import 'word_field.dart';
@@ -47,6 +48,9 @@ class _ComposeScreenState extends State<ComposeScreen> {
     super.dispose();
   }
 
+  /// The story of the four seasons has room for the roses only, in a vase beside it.
+  bool get _onRecord => !widget.birthday && _story == 'seasons';
+
   Greeting get _greeting {
     final n = _name.text.trim();
     return Greeting(
@@ -56,13 +60,14 @@ class _ComposeScreenState extends State<ComposeScreen> {
       birthday: widget.birthday,
       space: _story == 'space',
       paris: _story == 'paris',
+      seasons: _onRecord,
       whom: _whom,
       theme: _palette.id,
       lang: widget.lang,
       since: _since,
-      bouquet: _bouquet,
+      bouquet: _onRecord ? const [] : _bouquet,
       roses: _roses,
-      portrait: _sitting?.tones ?? '',
+      portrait: _onRecord ? '' : _sitting?.tones ?? '',
     );
   }
 
@@ -105,7 +110,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
   }
 
   /// Whether it has anything that belongs to Pro.
-  bool get _pro => _bouquet.isNotEmpty || _roses.isNotEmpty || _sitting != null || !widget.birthday && _proStories.contains(_story);
+  bool get _pro => _bouquet.isNotEmpty || _roses.isNotEmpty || _sitting != null || !widget.birthday && _proStories.contains(_story); // on a record the others are left out, but it is a part of it itself
 
   /// What may be given along with the greeting. One payment of [price] opens
   /// all of it.
@@ -116,7 +121,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
         else if (customers?.extras ?? price case final cost when cost > 0)
           _note(s.giftsPrice(cost)),
         GiftBox(palette: _palette, children: [
-          GiftTile(s.bouquet,
+          if (!_onRecord) GiftTile(s.bouquet,
               key: const ValueKey('flowers'),
               hint: s.bouquetHint,
               icon: Icons.local_florist_outlined,
@@ -134,7 +139,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
               palette: _palette,
               onTap: () => _chooseRoses(price),
               onClear: () => setState(() => _roses = '')),
-          GiftTile(s.portrait,
+          if (!_onRecord) GiftTile(s.portrait,
               key: const ValueKey('portrait'),
               hint: s.portraitHint,
               icon: Icons.face_outlined,
@@ -155,7 +160,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
     FocusScope.of(context).unfocus();
     final g = _greeting;
     Navigator.push(context, MaterialPageRoute(
-        builder: (_) => g.birthday ? BirthdayScreen(greeting: g, preview: true) : StoryScreen(greeting: g, preview: true)));
+        builder: (_) => g.birthday ? BirthdayScreen(greeting: g, preview: true) : storyOf(g, preview: true)));
   }
 
   void _link() {
@@ -280,12 +285,12 @@ class _ComposeScreenState extends State<ComposeScreen> {
     );
   }
 
-  static const _proStories = {'space', 'paris'};
+  static const _proStories = {'space', 'paris', 'seasons'};
 
   /// All the stories, two in a row; those of Pro only while it is [sold].
   Widget _stories({required bool sold}) {
     final tiles = [
-      for (final (title, story) in [(s.letterStory, 'letter'), (s.spaceStory, 'space'), (s.parisStory, 'paris')])
+      for (final (title, story) in [(s.letterStory, 'letter'), (s.spaceStory, 'space'), (s.parisStory, 'paris'), (s.seasonsStory, 'seasons')])
         if (sold || !_proStories.contains(story)) _tile(title, story, pro: _proStories.contains(story)),
     ];
     return Column(children: [

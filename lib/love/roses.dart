@@ -12,6 +12,10 @@ const rosesCount = 101;
 /// the heart they make among them. Nothing if the text is neither.
 String readRoses(String text) => RegExp(r'^[a-h]{1,2}$').hasMatch(text) ? text : '';
 
+/// The colours, as indices of [tones]: of the roses, and of the heart among them
+/// if there is one.
+(int, int?) tonesOfRoses(String roses) => (roses.codeUnitAt(0) - 97, roses.length > 1 ? roses.codeUnitAt(1) - 97 : null);
+
 /// A word of the paper or the bow, in pixels from the middle of the screen.
 class RoseWord extends Slot {
   RoseWord._(super.phrase, super.x, super.y, super.size, super.part, this._dx, this._dy, this.depth, this._at, Color ink, {super.turn, super.tone})

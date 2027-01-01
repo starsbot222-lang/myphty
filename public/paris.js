@@ -341,7 +341,7 @@
     for (i = 0; i < n; i++) {
       var u = (0.5 + i * 0.7548776662) % 1, v = (0.5 + i * 0.5698402910) % 1, p = add(o, add(mul(a, u), mul(b, v)));
       var k = typeof color === 'function' ? color(p, face, u, v) : color;
-      this.dot(p, face, k, (k[3] == null ? 1 : k[3]) * (light || 1), gap, bone, k[4]);
+      if (k) this.dot(p, face, k, (k[3] == null ? 1 : k[3]) * (light || 1), gap, bone, k[4]);
     }
   };
 
@@ -956,6 +956,13 @@
     return this.load(d.subarray(0, n * ROOM), [3, 3, 3, 4]);
   };
 
+  /** Waits for the programs without holding up the page. */
+  Scene.prototype.compiled = function* () {
+    var gl = this.gl, busy = gl.getExtension('KHR_parallel_shader_compile'), i;
+    for (i = 0; busy && i < 400 && this.programs.some(function (q) { return !gl.getProgramParameter(q.p, busy.COMPLETION_STATUS_KHR); }); i++) yield;
+    for (i = 0; i < this.programs.length; i++) { this.check(this.programs[i]); if (!busy) yield; }
+  };
+
   /** Gets everything ready bit by bit: what the cover needs comes first. */
   Scene.prototype.steps = function* () {
     var gl = this.gl, me = this, o = this.options, c, i, r = Random(21);
@@ -981,9 +988,7 @@
     for (i = 0; i < flakes.length; i++) flakes[i] = r();
     this.flakes = this.load(flakes, [4]);
     yield;
-    var busy = gl.getExtension('KHR_parallel_shader_compile');
-    for (i = 0; busy && i < 400 && this.programs.some(function (q) { return !gl.getProgramParameter(q.p, busy.COMPLETION_STATUS_KHR); }); i++) yield;
-    for (i = 0; i < this.programs.length; i++) { this.check(this.programs[i]); if (!busy) yield; }
+    for (var wait = this.compiled(); !wait.next().done;) yield;
     this.covered = true; // the globe can be shown
     yield;
 
@@ -1293,16 +1298,27 @@
       gl.bindVertexArray(this.quad.vao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.blendFunc(gl.ONE, gl.ONE);
     }
+    this.inFront(0.10);
+    var burst = T - CHORUS, flash = burst > 0 ? 1.5 * Math.exp(-burst * 3.4) : 0.5 * Math.pow(part(T, CHORUS - 0.5, CHORUS), 3);
+    this.finish(flash + 0.55 * bell(T - GLASS, 0.16) * (cover ? 0 : 1));
+  };
+
+  /** What has been told with [tell], straight in front of the eye and as `high` up as that part of the picture,
+   *  no larger than `most` allows on a wide screen. */
+  Scene.prototype.inFront = function (high, most) {
     if (this.told && this.told.show > 0) {
-      a = this.use(this.number);
+      var gl = this.gl, a = this.use(this.number);
       // Straight in front of the eye.
-      var k = this.far, f = this.to, r = this.right, u = this.up, mid = add(add(this.eye, mul(f, k)), mul(u, k * this.tan[1] * (0.10 - this.shift))), s = k * this.tan[0] / 4.9;
+      var k = this.far, f = this.to, r = this.right, u = this.up, mid = add(add(this.eye, mul(f, k)), mul(u, k * this.tan[1] * (high - this.shift))), s = k * Math.min(this.tan[0] / 4.9, this.tan[1] * (most || 9));
       gl.uniformMatrix4fv(a.uPlane, false, new Float32Array([r[0] * s, r[1] * s, r[2] * s, 0, u[0] * s, u[1] * s, u[2] * s, 0, -f[0] * s, -f[1] * s, -f[2] * s, 0, mid[0], mid[1], mid[2], 1]));
       gl.uniform1f(a.uT, this.told.time); gl.uniform1f(a.uShow, this.told.show); gl.uniform1f(a.uSize, this.told.gap * s * 1.1);
       gl.bindVertexArray(this.told.dots.vao); gl.drawArrays(gl.POINTS, 0, this.told.dots.count);
     }
+  };
 
-    // The glow around what is bright, then all of it on the screen.
+  /** The glow around what is bright, then all of it on the screen. */
+  Scene.prototype.finish = function (flash) {
+    var gl = this.gl, me = this, w = this.w, h = this.h, a;
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
     var pics = this.pictures;
     a = this.use(this.blur); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(a.uPic, 0); gl.uniform1f(a.uCut, 6);
@@ -1314,8 +1330,6 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h);
     a = this.use(this.show);
     [[a.uPic, 0], [a.uSoft, 2], [a.uWide, 4]].forEach(function (x, i) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, pics[x[1]].t); gl.uniform1i(x[0], i); });
-    var burst = T - CHORUS, flash = burst > 0 ? 1.5 * Math.exp(-burst * 3.4) : 0.5 * Math.pow(part(T, CHORUS - 0.5, CHORUS), 3);
-    flash += 0.55 * bell(T - GLASS, 0.16) * (cover ? 0 : 1);
     gl.uniform1f(a.uFlash, flash); gl.uniform3f(a.uTint, 1, 0.86, 0.74); gl.uniform1f(a.uDim, 1);
     gl.bindVertexArray(this.quad.vao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.bindVertexArray(null); gl.activeTexture(gl.TEXTURE0);
@@ -1332,14 +1346,28 @@
 
   // ---- For the page ----
 
-  var scene = null, loading = null, key = null, running = 0, now = null;
+  // Every story of this kind, by its name: its Scene, when its parts begin and when all is over,
+  // how far it may go before everything is ready, and what moves before the press and after it.
+  var PLACES = window.lovePlaces = {
+    paris: {
+      Scene: Scene, parts: PARTS, over: STAY, hold: GLASS - 0.2, // it waits at the glass if what lies behind it is not there yet
+      rest: function (me, step) { me.turned += step * 0.28; },
+      home: function (me) { me.goal = 0; },
+      run: function (me) {
+        // The avenue leads towards one side of the tower.
+        if (!me.goal) { me.from = me.turned; me.goal = (Math.floor(me.turned / (PI / 2) + 0.35) + 1) * PI / 2; }
+        me.turned = mix(me.from, me.goal, Math.sin(Math.min(1, me.t / 3.6) * PI / 2));
+      }
+    }
+  };
+  var scene = null, loading = null, key = null, running = 0, now = null, place = null;
 
   function prepare(options) {
     // Flutter loads the same file, so it need not come over the network twice.
     var made = new Promise(function (done, failed) {
       var face = new FontFace('LoveSerif', 'url(' + options.font + ')', { style: 'italic', weight: '300 700' }), s;
       face.load().then(function (f) { document.fonts.add(f); }).catch(function () {}).then(function () {
-        s = new Scene(options);
+        s = new place.Scene(options);
         var steps = s.steps();
         (function step() {
           if (s.gone) return;
@@ -1353,7 +1381,7 @@
         })();
       }).catch(failed);
     });
-    made.catch(function (e) { console.warn('Paris cannot be shown:', e); });
+    made.catch(function (e) { console.warn('The scene cannot be shown:', e); });
     return made;
   }
 
@@ -1363,15 +1391,17 @@
     scene = loading = key = null;
   }
 
-  /** Shows the globe in `host`. options: { name, glow, deep, dark, word, pale, font }, as JSON.
+  /** Shows the cover of a story in `host`. options: { scene, name, glow, deep, dark, word, pale, font, roses }, as JSON.
    *  `tell` is called with 0 once it is there, then with the number of every part of the
    *  story that begins, from 1, with 9 when all has happened, and with -1 if it cannot be shown. */
-  window.loveParisShow = function (host, options, tell) {
+  window.loveSceneShow = function (host, options, tell) {
     var mine = ++running, last = 0, steps = [], before = 0, coarser = true, me;
     me = now = { t: -1, time: 0, part: 0, over: false, turned: 0, mood: {}, show: 1, seen: 0 };
     if (key !== options || scene && (scene.lost || scene.gone)) drop();
     key = options;
+    place = PLACES[JSON.parse(options).scene];
     if (!loading) loading = prepare(JSON.parse(options));
+    var PARTS = place.parts;
     var patience = setTimeout(fail, 12000);
     function fail() { clearTimeout(patience); if (mine !== running) return; running++; drop(); tell(-1); }
     // Where frames take too long, draw more coarsely, as long as that helps.
@@ -1399,15 +1429,12 @@
         if (last && !paused && s.ready) watch(s, at - last);
         last = at;
         me.time += step;
-        if (me.t < 0) me.turned += step * 0.28;
+        if (me.t < 0) place.rest(me, step);
         else {
-          // The avenue leads towards one side of the tower.
-          if (!me.goal) { me.from = me.turned; me.goal = (Math.floor(me.turned / (PI / 2) + 0.35) + 1) * PI / 2; }
-          // It waits at the glass if what lies behind it is not there yet.
-          if (s.ready || me.t < GLASS - 0.2) me.t += step;
-          me.turned = mix(me.from, me.goal, Math.sin(Math.min(1, me.t / 3.6) * PI / 2));
+          if (s.ready || me.t < place.hold) me.t += step;
+          place.run(me, step, s);
           while (me.part < PARTS.length - 1 && me.t >= PARTS[me.part + 1]) tell(++me.part);
-          if (!me.over && me.t >= STAY) { me.over = true; tell(9); }
+          if (!me.over && me.t >= place.over) { me.over = true; tell(9); }
         }
         var ease = 1 - Math.exp(-step * 3.2);
         me.seen = clamp(me.seen + (me.show ? step : -step) / 0.6, 0, 1);
@@ -1425,24 +1452,33 @@
     }).catch(fail);
   };
 
-  /** Goes to a part of the story: -1 is the globe, 0 is when its name has been pressed, 9 the end. */
-  window.loveParisGo = function (part) {
+  /** Goes to a part of the story: -1 is the cover, 0 is when it has been pressed, 9 the end. */
+  window.loveSceneGo = function (part) {
     if (!now) return;
+    var PARTS = place.parts;
     now.over = part > 8;
     now.part = clamp(part, 0, PARTS.length - 1);
-    now.t = part < 0 ? -1 : part > 8 ? Math.max(now.t, STAY) : PARTS[part];
-    if (part < 0) { now.goal = 0; now.mood = {}; now.show = 1; now.text = ''; if (scene) scene.tell(''); }
+    now.t = part < 0 ? -1 : part > 8 ? Math.max(now.t, place.over) : PARTS[part];
+    if (part < 0) { place.home(now); now.mood = {}; now.show = 1; now.text = ''; if (scene) scene.tell(''); }
   };
 
   /** How it looks behind what follows: { show, dim, raise, text }, as JSON. */
-  window.loveParisMood = function (mood) {
+  window.loveSceneMood = function (mood) {
     if (!now) return;
     now.mood = JSON.parse(mood);
     now.show = now.mood.show;
     if (!now.mood.text && now.text) { now.text = ''; if (scene) scene.tell(''); }
   };
 
-  window.loveParisStop = function () { running++; now = null; drop(); };
+  window.loveSceneStop = function () { running++; now = null; drop(); };
+
+  // What other scenes of particles are made with.
+  window.loveKit = {
+    Scene: Scene, Cloud: Cloud, Random: Random, loft: loft, tube: tube, round: round, letters: letters, curve: curve, HEART: HEART,
+    buildMan: buildMan, buildGirl: buildGirl, pose: pose, LOOSE: LOOSE, SKULL: SKULL,
+    shaders: { HEAD: HEAD, DOT: DOT, VS_DUST: VS_DUST, FS_DUST: FS_DUST, FS_SOLID: FS_SOLID, VS_SNOW: VS_SNOW, VS_NUMBER: VS_NUMBER, VS_GLOW: VS_GLOW, FS_GLOW: FS_GLOW, VS_FLAT: VS_FLAT, FS_SKY: FS_SKY, FS_VEIL: FS_VEIL, FS_BLUR: FS_BLUR, FS_SHOW: FS_SHOW },
+    math: { clamp: clamp, mix: mix, part: part, smooth: smooth, mix3: mix3, add: add, sub: sub, mul: mul, dot: dot, cross: cross, unit: unit, bell: bell, rgb: rgb, times: times, move: move, turnX: turnX, turnY: turnY, turnZ: turnZ, chain: chain, put: put, SAME: SAME }
+  };
 
   // For trying it out by hand.
   window.loveParisDebug = { Scene: Scene, PARTS: PARTS, now: function () { return now; } };

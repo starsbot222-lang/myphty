@@ -4,7 +4,7 @@ import 'birthday_screen.dart';
 import 'greeting.dart';
 import 'notice_screen.dart';
 import 'server.dart';
-import 'story_screen.dart';
+import 'seasons_screen.dart';
 import 'strings.dart';
 
 /// Where a shared link leads: fetches the greeting, then plays it.
@@ -40,7 +40,7 @@ class _LinkScreenState extends State<LinkScreen> {
           if (now.data case final g?) {
             return g.birthday
                 ? BirthdayScreen(greeting: g, onThanks: _answer)
-                : StoryScreen(greeting: g, onYes: _answer);
+                : storyOf(g, onYes: _answer);
           }
           final e = now.error is ServerError ? now.error! as ServerError : const ServerError('offline');
           final s = S(e.details['lang'] == 'ru');

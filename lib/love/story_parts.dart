@@ -1,7 +1,12 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import 'greeting.dart';
+import 'strings.dart';
+import 'ui.dart';
+import 'web_bridge.dart';
 import 'word_field.dart';
 
 /// How long a scene lasts if nobody taps.
@@ -235,4 +240,168 @@ class _TypedState extends State<Typed> with SingleTickerProviderStateMixin {
           ),
         ),
       );
+}
+
+/// What one may do when a story has come to its end.
+class Ending extends StatelessWidget {
+  const Ending({super.key, required this.s, required this.palette, required this.preview, required this.onAgain, required this.onClose});
+  final S s;
+  final LovePalette palette;
+  final bool preview;
+  final VoidCallback onAgain, onClose;
+
+  @override
+  Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 72),
+              child: Row(children: [
+                Expanded(child: LoveButton(s.again, palette: palette, outlined: true, onTap: onAgain)),
+                const SizedBox(width: 12),
+                Expanded(child: LoveButton(s.close, palette: palette, outlined: true, onTap: onClose)),
+              ]),
+            ),
+          ),
+        ),
+        Positioned(
+          right: 12,
+          bottom: 14,
+          child: TextButton.icon(
+            // In a preview one is there already.
+            onPressed: () => preview ? Navigator.pop(context) : openBot(),
+            style: TextButton.styleFrom(
+              foregroundColor: Colors.white,
+              backgroundColor: palette.dark.withValues(alpha: .5),
+              textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            ),
+            iconAlignment: IconAlignment.end,
+            icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+            label: Text(s.meToo),
+          ),
+        ),
+      ]);
+}
+
+/// "N days together" caption with a running clock.
+class Together extends StatefulWidget {
+  const Together(this.since, {super.key, required this.s, required this.palette});
+  final DateTime since;
+  final S s;
+  final LovePalette palette;
+  @override
+  State<Together> createState() => _TogetherState();
+}
+
+class _TogetherState extends State<Together> {
+  late final Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return Column(children: [
+      Text(widget.s.daysTogether(daysBetween(widget.since, now)), textAlign: TextAlign.center, style: serifStyle(34)),
+      const SizedBox(height: 12),
+      Text(widget.s.span(calendarDiff(widget.since, now)), style: TextStyle(color: widget.palette.pale, fontSize: 18)),
+      const SizedBox(height: 4),
+      Text('${two(now.hour)}:${two(now.minute)}:${two(now.second)}',
+          style: const TextStyle(
+              color: Colors.white, fontSize: 32, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
+    ]);
+  }
+}
+
+/// "Yes" grows, "No" runs away and can never be pressed.
+class Question extends StatefulWidget {
+  const Question(this.text, {super.key, required this.s, required this.palette, required this.onYes});
+  final String text;
+  final S s;
+  final LovePalette palette;
+  final VoidCallback onYes;
+  @override
+  State<Question> createState() => _QuestionState();
+}
+
+class _QuestionState extends State<Question> {
+  static const _w = 130.0, _h = 58.0;
+  final _rnd = Random();
+  Offset? _no;
+  var _escapes = 0;
+
+  /// Moves "No" away as soon as a finger or cursor comes near it.
+  void _shy(Offset at, Size area, Rect no, Rect yes) {
+    if (!no.inflate(22).contains(at) || yes.contains(at)) return;
+    final keepOut = yes.inflate(24);
+    var best = no.topLeft;
+    var bestGap = -1.0;
+    for (var i = 0; i < 80; i++) {
+      final next = Offset(
+          12 + _rnd.nextDouble() * max(0, area.width - _w - 24), 60 + _rnd.nextDouble() * max(0, area.height - _h - 72));
+      final rect = next & const Size(_w, _h);
+      if (keepOut.overlaps(rect)) continue;
+      final gap = (rect.center - at).distance;
+      if (gap > bestGap) {
+        best = next;
+        bestGap = gap;
+      }
+      if (gap > 170 && i > 3) break; // far enough, and still unpredictable
+    }
+    setState(() {
+      _no = best;
+      _escapes++;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final area = box.biggest;
+        final p = widget.palette;
+        final grow = min(1 + _escapes * .08, 1.6);
+        final top = area.height * .80;
+        final yesW = _w * grow, yesH = _h * grow;
+        final yes = Rect.fromLTWH(_escapes == 0 ? area.width / 2 - _w - 8 : (area.width - yesW) / 2, top, yesW, yesH);
+        final no = (_no ?? Offset(area.width / 2 + 8, top)) & const Size(_w, _h);
+        void shy(PointerEvent e) => _shy(e.localPosition, area, no, yes);
+        return Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: shy,
+          onPointerMove: shy,
+          onPointerHover: shy,
+          child: Stack(children: [
+            Positioned(
+              left: 24,
+              right: 24,
+              bottom: area.height - top + 28,
+              child: Text(widget.text, textAlign: TextAlign.center, style: serifStyle(38, weight: 600)),
+            ),
+            AnimatedPositioned.fromRect(
+              duration: const Duration(milliseconds: 250),
+              rect: yes,
+              child: LoveButton(widget.s.yes, palette: p, onTap: widget.onYes),
+            ),
+            AnimatedPositioned.fromRect(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOut,
+              rect: no,
+              // Never receives the press itself, even if caught mid-flight.
+              child: IgnorePointer(child: LoveButton(widget.s.no, palette: p, outlined: true, onTap: () {})),
+            ),
+          ]),
+        );
+      });
 }

@@ -34,7 +34,7 @@ const maxName = 20, maxLetter = 400, maxQuestion = 80;
 
 /// Everything a greeting contains. The server keeps it and hands out links.
 class Greeting {
-  const Greeting({required this.name, this.letter = '', this.question = '', this.theme = 'malina', this.lang = 'uz', this.since, this.birthday = false, this.space = false, this.paris = false, this.whom = '', this.bouquet = const [], this.roses = '', this.portrait = ''});
+  const Greeting({required this.name, this.letter = '', this.question = '', this.theme = 'malina', this.lang = 'uz', this.since, this.birthday = false, this.space = false, this.paris = false, this.seasons = false, this.whom = '', this.bouquet = const [], this.roses = '', this.portrait = ''});
   final String name, letter, question, theme, lang;
 
   /// For a birthday rather than a declaration of love.
@@ -46,6 +46,10 @@ class Greeting {
   /// One that leads into a snow globe with Paris in it. It is opened by the same
   /// payment as the gifts.
   final bool paris;
+
+  /// One on a record, out of which a land grows that lives through the four
+  /// seasons. It is a part of Pro too.
+  final bool seasons;
 
   /// Who the birthday is of: an id from `relations`, or nothing.
   final String whom;
@@ -66,7 +70,7 @@ class Greeting {
 
   Map<String, String> toJson() => {
         'name': name, 'letter': letter, 'question': question, 'theme': theme, 'lang': lang, //
-        'since': since == null ? '' : isoDay(since!), 'kind': birthday ? 'birthday' : space ? 'space' : paris ? 'paris' : '', 'whom': whom, 'bouquet': writeBouquet(bouquet),
+        'since': since == null ? '' : isoDay(since!), 'kind': birthday ? 'birthday' : space ? 'space' : paris ? 'paris' : seasons ? 'seasons' : '', 'whom': whom, 'bouquet': writeBouquet(bouquet),
         'roses': roses, 'portrait': portrait,
       };
 
@@ -81,6 +85,7 @@ class Greeting {
         birthday: json['kind'] == 'birthday',
         space: json['kind'] == 'space',
         paris: json['kind'] == 'paris',
+        seasons: json['kind'] == 'seasons',
         whom: json['whom'] as String? ?? '',
         bouquet: readBouquet(json['bouquet'] as String? ?? ''),
         roses: readRoses(json['roses'] as String? ?? ''),

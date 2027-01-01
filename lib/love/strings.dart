@@ -132,10 +132,15 @@ class S {
 
   /// Said on the way there.
   String get toParis => _('Parij. Faqat sen va men', 'Париж. Только ты и я');
+  String get recordHint => _('Boshlash uchun plastinkani bosing', 'Нажмите на пластинку, чтобы начать');
+
+  /// Said as the first spring comes.
+  String get everySeason => _('Sen bilan har fasl go‘zal', 'С тобой прекрасно любое время года');
   String get whichStory => _('Hikoyani tanlang', 'Выберите историю');
   String get letterStory => _('Yurak maktubi', 'Письмо сердца');
   String get spaceStory => _('Koinotdagi yagonam', 'Моя вселенная');
   String get parisStory => _('Parijdagi “Ha”', '«Да» в Париже');
+  String get seasonsStory => _('To‘rt fasl sen bilan', 'Четыре сезона с тобой');
   String get tapBack => _('Qaytish uchun yana bosing', 'Нажмите ещё раз, чтобы вернуться');
   String get yes => _('Ha', 'Да');
   String get no => _('Yo‘q', 'Нет');

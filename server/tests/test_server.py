@@ -629,7 +629,7 @@ async def test_the_stories_that_belong_to_pro(world):
     # It opens the flowers and the other story, and they open it.
     await buy(world, 8, {**GREETING, "bouquet": "aa"})
     for user in 7, 8:
-        for greeting in paris, {**paris, "bouquet": "aa"}, {**GREETING, "kind": "space"}:
+        for greeting in paris, {**paris, "bouquet": "aa"}, {**GREETING, "kind": "space"}, {**GREETING, "kind": "seasons", "roses": "ac"}:
             assert (await world.api("POST", "orders", user, json=greeting))["status"] == "done"
     space = {**GREETING, "kind": "space"}
     order = await buy(world, 9, space)

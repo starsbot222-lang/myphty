@@ -4,6 +4,7 @@ import 'flowers.dart';
 import 'greeting.dart';
 import 'party_strings.dart';
 import 'phrases.dart';
+import 'roses.dart';
 import 'strings.dart';
 import 'ui.dart';
 import 'word_field.dart';
@@ -137,7 +138,3 @@ class _RosesScreenState extends State<RosesScreen> {
         ),
       );
 }
-
-/// The colours, as indices of [tones]: of the roses, and of the heart among them
-/// if there is one.
-(int, int?) tonesOfRoses(String roses) => (roses.codeUnitAt(0) - 97, roses.length > 1 ? roses.codeUnitAt(1) - 97 : null);

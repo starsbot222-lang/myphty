@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sayt/love/book.dart';
 import 'package:sayt/love/compose_screen.dart';
 import 'package:sayt/love/greeting.dart';
-import 'package:sayt/love/paris.dart';
+import 'package:sayt/love/live.dart';
 import 'package:sayt/love/rose.dart';
 import 'package:sayt/love/server.dart';
 import 'package:sayt/love/story_screen.dart';
@@ -14,7 +14,7 @@ import 'package:sayt/love/word_field.dart';
 
 /// The third love story, which leads into a snow globe with Paris in it.
 void main() {
-  tearDown(() => ParisScene.there = true);
+  tearDown(() => LiveScene.there = true);
 
   void phone(WidgetTester t) {
     t.view.physicalSize = const Size(390, 780);
@@ -29,7 +29,7 @@ void main() {
   }
 
   Finder said(String text) => find.byWidgetPredicate((w) => w is Semantics && w.properties.label == text);
-  ParisGuide guide(WidgetTester t) => t.widget<ParisScene>(find.byType(ParisScene)).guide;
+  LiveGuide guide(WidgetTester t) => t.widget<LiveScene>(find.byType(LiveScene)).guide;
   const right = Offset(300, 400), left = Offset(40, 400);
 
   test('the story survives the server', () {
@@ -43,10 +43,11 @@ void main() {
   test('the browser and the app agree on when what happens', () {
     final js = File('web/paris.js').readAsStringSync();
     double at(String name) => double.parse(RegExp('\\b$name = ([0-9.]+)').firstMatch(js)!.group(1)!);
-    expect(parisTimes, [0, at('MEET'), at('RING'), at('CHORUS'), closeTo(at('LIFT') + 1.6, 1e-9)]);
-    expect(parisEnd, at('STAY'));
+    final (:parts, :over) = livePlaces['paris']!;
+    expect(parts, [0, at('MEET'), at('RING'), at('CHORUS'), closeTo(at('LIFT') + 1.6, 1e-9)]);
+    expect(over, at('STAY'));
     expect(js, contains('var PARTS = [0, MEET, RING, CHORUS, LIFT + 1.6];'));
-    expect(parisTimes.length, ParisPart.values.length);
+    expect(parts.length, ParisPart.values.length);
     // The chorus is where it is in the other stories.
     expect(at('CHORUS') * 1000, revealTime.inMilliseconds + gatherTime.inMilliseconds);
     expect(File('web/index.html').readAsStringSync(), contains('<script src="paris.js" defer></script>'));
@@ -83,11 +84,11 @@ void main() {
     await t.tap(find.text('Ha'));
     await run(t, 4500);
     expect([find.byType(Rose), find.text('Men seni sevaman')], everyElement(findsOneWidget));
-    expect(find.byType(ParisScene), findsNothing);
+    expect(find.byType(LiveScene), findsNothing);
     await t.tap(find.text('Qayta ko‘rish'));
     await run(t, 1000);
     expect(find.text('Parijga borish uchun ismni bosing'), findsOneWidget);
-    expect(find.byType(ParisScene), findsOneWidget);
+    expect(find.byType(LiveScene), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
@@ -130,7 +131,7 @@ void main() {
 
   testWidgets('where Paris cannot be shown the letter takes its place', (t) async {
     phone(t);
-    ParisScene.there = false;
+    LiveScene.there = false;
     await t.pumpWidget(const MaterialApp(home: StoryScreen(greeting: Greeting(name: 'Madina', paris: true, question: 'Meni sevasanmi?'))));
     await run(t, 1000);
     expect(t.widget<WordField>(find.byType(WordField)).shape, FieldShape.envelope);
@@ -163,13 +164,13 @@ void main() {
       await run(t, 700);
     }
 
-    expect([find.text('Parijdagi “Ha”'), find.text('Koinotdagi yagonam')], everyElement(findsOneWidget));
-    expect(find.text('PRO'), findsNWidgets(2));
+    expect([find.text('Parijdagi “Ha”'), find.text('Koinotdagi yagonam'), find.text('To‘rt fasl sen bilan')], everyElement(findsOneWidget));
+    expect(find.text('PRO'), findsNWidgets(3));
     expect(find.textContaining('25\u00A0000'), findsNothing);
     await tap(find.byKey(const ValueKey('story paris')));
     expect(find.text('Havola yaratish · 25\u00A0000\u00A0so‘m'), findsOneWidget);
     await tap(find.text('Ko‘rib chiqish')); // looking is free
-    expect(find.byType(ParisScene), findsOneWidget);
+    expect(find.byType(LiveScene), findsOneWidget);
     Navigator.pop(t.element(find.byType(StoryScreen)));
     await run(t, 700);
     await tap(find.textContaining('Havola yaratish'));

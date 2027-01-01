@@ -6,16 +6,18 @@ import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
 import 'greeting.dart';
-import 'paris.dart';
+import 'live.dart';
+import 'flowers.dart';
+import 'roses.dart';
 
 /// These functions live in web/paris.js.
-@JS('loveParisShow')
+@JS('loveSceneShow')
 external void _show(web.HTMLElement host, String options, JSFunction tell);
-@JS('loveParisGo')
+@JS('loveSceneGo')
 external void _go(int part);
-@JS('loveParisMood')
+@JS('loveSceneMood')
 external void _mood(String mood);
-@JS('loveParisStop')
+@JS('loveSceneStop')
 external void _stop();
 
 /// Without the scene the story still has to go on, so nothing here may throw,
@@ -25,18 +27,18 @@ bool _try(void Function() call) {
     call();
     return true;
   } catch (e) {
-    debugPrint('Paris cannot be shown: $e');
+    debugPrint('The scene cannot be shown: $e');
     return false;
   }
 }
 
 /// Leads through the scene, wherever it is shown.
-class ParisGuide {
-  /// Back to the globe.
+class LiveGuide {
+  /// Back to the cover.
   void home() => _try(() => _go(-1));
-  void go(ParisPart part) => _try(() => _go(part.index));
+  void go(int part) => _try(() => _go(part));
 
-  /// To where all of it is over and the balloon floats above the city.
+  /// To where all of it is over.
   void end() => _try(() => _go(9));
 
   /// How it looks behind whatever follows; [text] gathers in front of it.
@@ -44,17 +46,20 @@ class ParisGuide {
       _try(() => _mood(jsonEncode({'show': show, 'dim': dim, 'raise': raise, 'text': text})));
 }
 
-/// A snow globe with Paris in it, and the story behind its glass.
-class ParisScene extends StatefulWidget {
-  const ParisScene({super.key, required this.greeting, required this.guide, required this.news});
+/// A story that the browser draws out of tiny particles.
+class LiveScene extends StatefulWidget {
+  const LiveScene(this.place, {super.key, required this.greeting, required this.guide, required this.news});
+
+  /// One of [livePlaces].
+  final String place;
   final Greeting greeting;
-  final ParisGuide guide;
-  final ParisNews news;
+  final LiveGuide guide;
+  final LiveNews news;
   @override
-  State<ParisScene> createState() => _ParisSceneState();
+  State<LiveScene> createState() => _LiveSceneState();
 }
 
-class _ParisSceneState extends State<ParisScene> {
+class _LiveSceneState extends State<LiveScene> {
   @override
   void dispose() {
     _try(() => _stop());
@@ -64,13 +69,16 @@ class _ParisSceneState extends State<ParisScene> {
   String get _options {
     List<double> channels(Color c) => [c.r, c.g, c.b];
     final g = widget.greeting, p = g.palette;
+    final (rose, heart) = g.roses.isEmpty ? (null, null) : tonesOfRoses(g.roses);
     return jsonEncode({
+      'scene': widget.place,
       'name': g.name,
       'glow': channels(p.glow),
       'deep': channels(p.mid),
       'dark': channels(p.dark),
       'word': channels(p.word),
       'pale': channels(p.pale),
+      if (rose != null) 'roses': [for (final i in [rose, ?heart]) channels(Color(tones[i][1]))],
       'font': 'assets/assets/fonts/CormorantGaramond-Italic.ttf',
     });
   }
@@ -79,7 +87,7 @@ class _ParisSceneState extends State<ParisScene> {
     if (!mounted) return;
     if (what < 0) return widget.news.onMissing?.call();
     if (what == 9) return widget.news.onOver?.call();
-    if (what > 0) widget.news.onPart?.call(ParisPart.values[what]);
+    if (what > 0) widget.news.onPart?.call(what);
   }
 
   @override
