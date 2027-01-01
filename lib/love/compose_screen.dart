@@ -215,6 +215,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
                           : Text(Greeting.isoDay(_since!).split('-').reversed.join('.'), style: text),
                     ),
                   ),
+                  if (widget.birthday) Padding(padding: const EdgeInsets.only(top: 10), child: Text(t.skyNote, style: TextStyle(color: p.pale, fontSize: 14, height: 1.35))),
                   _label(widget.birthday ? t.letter : s.letter, s.letterLimit),
                   TextField(
                       controller: _letter, maxLength: maxLetter, minLines: 5, maxLines: 10, cursorColor: Colors.white, style: text, decoration: loveInput(p, widget.birthday ? t.letterHint : s.letterHint)),

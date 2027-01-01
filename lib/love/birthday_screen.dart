@@ -7,12 +7,13 @@ import 'package:flutter/scheduler.dart';
 import 'greeting.dart';
 import 'party_bridge.dart';
 import 'party_strings.dart';
+import 'sky.dart';
 import 'story_parts.dart';
 import 'strings.dart';
 import 'ui.dart';
 import 'word_field.dart';
 
-enum _Step { gift, cake, name, portrait, age, letter, flowers, roses, finale }
+enum _Step { gift, cake, name, portrait, sky, age, letter, flowers, roses, finale }
 
 /// A birthday: a present to open, a cake with candles to blow out, and a letter.
 class BirthdayScreen extends StatefulWidget {
@@ -41,6 +42,7 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
   late final _scenes = [
     _Step.name,
     if (g.portrait.isNotEmpty) _Step.portrait,
+    if (g.since != null) _Step.sky,
     if (_age > 0) _Step.age,
     if (g.letter.isNotEmpty) _Step.letter,
     if (g.bouquet.isNotEmpty) _Step.flowers,
@@ -166,6 +168,7 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
               _Step.portrait => FieldShape.portrait,
               _Step.flowers => FieldShape.bouquet,
               _Step.roses => FieldShape.roses,
+              _Step.sky => FieldShape.sky,
               _ => FieldShape.text,
             },
             fireworks: _step == _Step.name || _step == _Step.finale,
@@ -173,6 +176,7 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
             bouquet: g.bouquet,
             roses: g.roses,
             portrait: g.portrait,
+            night: g.since,
             petals: _step == _Step.flowers,
             dim: _step == _Step.letter ? .16 : 1,
             center: Alignment(0, _step == _Step.cake ? -.1 : -.16),
@@ -302,6 +306,16 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
         return _tapToSkip(_bottom([_greetings(), const SizedBox(height: 44)]));
       case _Step.portrait:
         return _tapToSkip(_bottom([Later(_title(s.dearest)), const SizedBox(height: 44)]));
+      case _Step.sky:
+        return _tapToSkip(_bottom([
+          _note(t.day(g.since!)),
+          const SizedBox(height: 6),
+          _title(t.sky, 32),
+          const SizedBox(height: 10),
+          // As the star flares up.
+          Later(wait: Duration(milliseconds: (Sky.named * 1000).toInt()), Text(t.brightest, textAlign: TextAlign.center, style: serifStyle(23, color: p.pale))),
+          const SizedBox(height: 30),
+        ]));
       case _Step.age:
         return _tapToSkip(_bottom([
           _title(t.age(_age), 38),

@@ -16,6 +16,7 @@ import 'package:sayt/love/phrases.dart';
 import 'package:sayt/love/ready.dart';
 import 'package:sayt/love/rose.dart';
 import 'package:sayt/love/server.dart';
+import 'package:sayt/love/sky.dart';
 import 'package:sayt/love/story_parts.dart';
 import 'package:sayt/love/story_screen.dart';
 import 'package:sayt/love/typesetter.dart';
@@ -123,6 +124,50 @@ void main() {
     expect(ageTurned(DateTime(2026, 6, 1), DateTime(2027, 1, 1)), 0);
     expect(PartyS(false).daysOld(7670), 'Dunyo sen bilan 7\u00A0670 kundan beri go‘zal');
     expect(PartyS(true).age(22), startsWith('года'));
+  });
+
+  test('the moon is where it was', () {
+    double days(DateTime utc) => utc.difference(DateTime.utc(2000, 1, 1, 12)).inMinutes / 1440;
+    double apart(DateTime utc) {
+      final (sun, moon, above) = sunAndMoon(days(utc));
+      expect(above.abs(), lessThan(5.4));
+      return (moon - sun) % 360;
+    }
+
+    // Eclipses: of the sun when it is new, of the moon when it is full.
+    for (final t in [DateTime.utc(1961, 2, 15, 8, 11), DateTime.utc(1999, 8, 11, 11, 8), DateTime.utc(2024, 4, 8, 18, 21)]) {
+      expect((apart(t) + 180) % 360, closeTo(180, 1), reason: '$t');
+    }
+    for (final t in [DateTime.utc(1982, 7, 6, 7, 30), DateTime.utc(2000, 1, 21, 4, 41), DateTime.utc(2018, 7, 27, 20, 21)]) {
+      expect(apart(t), closeTo(180, 1), reason: '$t');
+    }
+  });
+
+  test('the night of any birthday has a sky, and the brightest star in it takes the name', () {
+    final type = Typesetter({0: 2.4, 1: 3.1, 2: 5.5}, Random(1));
+    var moons = 0, skies = 0;
+    for (final screen in const [Size(360, 640), Size(390, 844), Size(1280, 720)]) {
+      for (var day = DateTime(1958, 1, 3); day.year < 2027; day = day.add(const Duration(days: 211))) {
+        final sky = Sky(day, screen, Offset(screen.width / 2, screen.height * .42))..lay(type, 'Muhammadyusuf', serifStyle(27));
+        final reason = '$day on $screen';
+        expect(sky.inSight.first.$1, sky.star, reason: reason);
+        expect(sky.inSight.length, greaterThan(40), reason: reason);
+        final lines = sky.words!.where((w) => w.drawn).length;
+        expect(lines, inInclusiveRange(25, 900), reason: reason);
+        expect(sky.words!.length, lessThanOrEqualTo(1700), reason: reason);
+        skies++;
+        for (final t in const [5.0, 10.0]) {
+          sky.pose(t);
+          final (moon, name) = sky.places;
+          final at = name.shift(sky.centre);
+          expect(at.left >= 0 && at.right <= screen.width && at.top > 40 && at.bottom < screen.height - 190, isTrue, reason: '$reason: $at');
+          if (moon == null) continue;
+          if ((Offset.zero & screen).contains(moon + sky.centre)) moons++;
+          expect(name.inflate(sky.moonSize * .8).contains(moon), isFalse, reason: '$reason covers the moon');
+        }
+      }
+    }
+    expect(moons / 2 / skies, greaterThan(.4), reason: '$moons of ${skies * 2}'); // up at some hour, and in sight
   });
 
   test('elders are spoken to politely', () {
@@ -657,6 +702,10 @@ void main() {
     expect(find.text('yoshing muborak!'), findsNothing);
     await t.tapAt(const Offset(300, 300));
     await run(t, 800);
+    expect(find.text('Sen tug‘ilgan kecha\nosmon shunday edi'), findsOneWidget);
+    expect(find.textContaining('${born.year}-yil ${born.day}-'), findsOneWidget);
+    await t.tapAt(const Offset(300, 300));
+    await run(t, 800);
     expect(find.text('yoshing muborak!'), findsOneWidget);
     expect(find.textContaining('9\u00A0000 kun'), findsOneWidget);
     await t.tapAt(const Offset(300, 300));
@@ -676,7 +725,7 @@ void main() {
     await t.tap(find.text('Qayta ko‘rish'));
     await light(t);
     await pinch(t);
-    await run(t, 10000 + 10000 + 11000);
+    await run(t, 3 * 10000 + 11000);
     expect(find.text('Rahmating yetkazildi'), findsOneWidget);
     expect(asked.length, 2);
     await t.pumpWidget(const SizedBox());

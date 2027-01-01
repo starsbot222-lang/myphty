@@ -13,13 +13,14 @@ import 'greeting.dart';
 import 'phrases.dart';
 import 'portrait.dart';
 import 'roses.dart';
+import 'sky.dart';
 import 'typesetter.dart';
 
 /// From [revealTime] until the heart has gathered and first beats. The song is
 /// cut to this too.
 const gatherTime = Duration(milliseconds: 1350);
 
-enum FieldShape { heart, text, flight, envelope, emblem, gift, cake, bouquet, portrait, roses }
+enum FieldShape { heart, text, flight, envelope, emblem, gift, cake, bouquet, portrait, roses, sky }
 
 /// Strength of a heartbeat [t] seconds after it began: two quick thumps.
 double lubDub(double t) {
@@ -70,6 +71,7 @@ class WordField extends StatefulWidget {
     this.portrait = '',
     this.roses = '',
     this.ahead = 0,
+    this.night,
   });
   final LovePalette palette;
   final FieldShape shape;
@@ -137,6 +139,9 @@ class WordField extends StatefulWidget {
   /// How many seconds of the portrait's coming together are left out.
   final double ahead;
 
+  /// For [FieldShape.sky]: the day whose night it shows.
+  final DateTime? night;
+
   @override
   State<WordField> createState() => _WordFieldState();
 }
@@ -148,6 +153,7 @@ class _Word {
   Spot? inCake;
   Floret? inBloom;
   RoseWord? inRoses;
+  SkyWord? inSky;
   Slot? inFire; // for words left over from the envelope
   double x = 0, y = 0, size = 0, alpha = 0, turn = 0; // current, logical px from centre
   double depth = 0; // paint order, nearest last
@@ -295,6 +301,9 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
 
   Roses? _roses;
 
+  Sky? _sky;
+  double _skyGone = 1, _nightAmt = 0;
+
   static const _turn = 24.0; // seconds per full rotation
   static const _beatEvery = 1.5;
   double _yaw = 0, _beat = 0, _beatAt = 0, _r = 0;
@@ -375,6 +384,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
     _big?.image.dispose();
     _heroText?.dispose();
     _book?.dispose();
+    _sky?.dispose();
     super.dispose();
   }
 
@@ -509,6 +519,19 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
     if (widget.shape == FieldShape.roses) _dress();
   }
 
+  /// Gives the words their places in the constellations.
+  void _layoutSky() {
+    final night = widget.night;
+    if (_size.isEmpty || night == null || _small == null) return;
+    _sky?.dispose();
+    final now = _sky = Sky(night, _size, widget.center.alongSize(_size))..lay(_typesetter(lead: .62), widget.name, serifStyle(27, weight: 650));
+    final words = List.of(_words)..shuffle(_rnd), slots = now.words!;
+    for (var i = 0; i < _count; i++) {
+      words[i].inSky = i < slots.length ? slots[i] : null;
+    }
+    if (widget.shape == FieldShape.sky) _dress();
+  }
+
   void _relight() {
     _burning.fillRange(0, Cake.candles, 1);
     _out.fillRange(0, Cake.candles, 0);
@@ -564,6 +587,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
             FieldShape.cake => w.inCake?.phrase,
             FieldShape.bouquet => w.inBloom?.phrase,
             FieldShape.roses => w.inRoses?.phrase,
+            FieldShape.sky => w.inSky?.phrase,
             _ => null,
           } ??
           w.own;
@@ -816,6 +840,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
     var shape = widget.shape;
     if (widget.bouquet.isNotEmpty && (shape == FieldShape.bouquet || shape == FieldShape.text || shape == FieldShape.flight)) _layOn(shape);
     if (_roses == null && widget.roses.isNotEmpty && (shape == FieldShape.roses || shape == FieldShape.text || shape == FieldShape.flight)) _layoutRoses();
+    if (_sky == null && widget.night != null && (shape == FieldShape.sky || shape == FieldShape.text || shape == FieldShape.portrait)) _layoutSky();
     // The first name typed on the landing page takes a moment to typeset.
     if (shape == FieldShape.text && !_textReady) shape = _emblem ? FieldShape.emblem : FieldShape.heart;
     final radius = _r = _r == 0 ? _radius : _r + (_radius - _r) * (1 - exp(-dt * 4));
@@ -854,10 +879,13 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
     _petalAmt += ((widget.petals && widget.bouquet.isNotEmpty ? 1 : 0) - _petalAmt) * (1 - exp(-dt * 1.5));
     _faceGone = shape == FieldShape.portrait ? 0 : min(1, _faceGone + dt / 1.1);
     _rosesGone = shape == FieldShape.roses ? 0 : min(1, _rosesGone + dt / .9);
+    _skyGone = shape == FieldShape.sky ? 0 : min(1, _skyGone + dt / .9);
+    _nightAmt += ((shape == FieldShape.sky ? 1 : 0) - _nightAmt) * (1 - exp(-dt * 3));
     _choice += ((widget.chosen == null ? 0 : 1) - _choice) * (1 - exp(-dt * 7));
     final bouquet = shape == FieldShape.bouquet ? (_bouquet?..pose(_sinceShape)) : null;
     final roses = shape == FieldShape.roses ? (_roses?..pose(_sinceShape)) : null;
-    final pieces = shape == FieldShape.roses || shape == FieldShape.bouquet || shape == FieldShape.envelope || shape == FieldShape.emblem || shape == FieldShape.gift || shape == FieldShape.cake;
+    final sky = shape == FieldShape.sky ? (_sky?..pose(_sinceShape)) : null;
+    final pieces = sky != null || shape == FieldShape.roses || shape == FieldShape.bouquet || shape == FieldShape.envelope || shape == FieldShape.emblem || shape == FieldShape.gift || shape == FieldShape.cake;
     _envelopeAmt += ((pieces ? 1 : 0) - _envelopeAmt) * (1 - exp(-dt * 3));
     // Words change their phrase in flight, where nobody can tell.
     if (!_dressed && _sinceShape > .3) _dress();
@@ -920,6 +948,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
           FieldShape.bouquet => w.inBloom == null,
           FieldShape.portrait => true,
           FieldShape.roses => w.inRoses == null,
+          FieldShape.sky => w.inSky == null,
         };
         if (idle) {
           w.alpha = 0;
@@ -1096,6 +1125,31 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
             ta = slot.seen * (.86 + .14 * w.shade) * (.84 + .16 * slot.tone);
             w.depth = slot.depth;
           }
+        case FieldShape.sky:
+          final slot = w.inSky;
+          if (slot == null || sky == null) {
+            tx = w.x * 1.2;
+            ty = w.y * 1.2;
+            ts = w.size * .8;
+            ta = 0;
+            turn = w.turn;
+          } else {
+            sky.move(slot, _sinceShape);
+            tx = slot.nowX;
+            ty = slot.nowY;
+            ts = slot.nowSize;
+            turn = slot.nowTurn;
+            // Gone from where it was, and then wherever the camera has it.
+            rate = slot.seen > 0 ? 60 : w.alpha > .03 ? 5 : 900;
+            if (slot.seen <= 0 && w.alpha > .03) {
+              tx = w.x * 1.04;
+              ty = w.y * 1.04;
+              ts = w.size;
+              turn = w.turn;
+            }
+            ta = slot.seen * (slot.drawn ? .8 + .2 * w.shade : .08 + .3 * slot.tone * w.shade);
+            w.depth = slot.drawn ? 1 : 0;
+          }
         case FieldShape.portrait:
           // They make way for the particles.
           tx = w.x * 1.25 + w.fx * 50;
@@ -1247,6 +1301,8 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
           if (_bouquet != null) _layoutBouquet();
           _makeFace();
           _roses = null;
+          _sky?.dispose();
+          _sky = null;
           _dress();
         }
         final paint = CustomPaint(
@@ -1347,6 +1403,9 @@ class _FieldPainter extends CustomPainter {
           ..shader = ui.Gradient.radial(at, r, [roses.light.withValues(alpha: k), roses.light.withValues(alpha: k * .45), roses.light.withValues(alpha: 0)], const [0, .5, 1]));
       }
       _drawWords(canvas, size, c);
+      if (s._sky case final sky? when s._skyGone < 1) {
+        sky.paint(canvas, c, small.image, small.rects, small.dot, small.font, s.widget.shape == FieldShape.sky ? s._sinceShape : 99, s._skyGone);
+      }
       if (s._roses case final roses? when s._rosesGone < 1) {
         final close = roses.zoom * roses.k * 3 * dpr > 40, atlas = close ? big : small;
         roses.paint(canvas, c, atlas.image, atlas.rects, atlas.font, s.widget.shape == FieldShape.roses ? s._sinceShape : 99, s._rosesGone);
@@ -1707,7 +1766,8 @@ class _FieldPainter extends CustomPainter {
         final w = s._words[i], twinkle = sin(s._time * (.4 + w.tint) + i), scale = (.6 + w.tint * .8) / 11;
         final y = (w.sy * .5 + .5 - s._time * (.004 + w.tint * .008)) % 1;
         batch.add(small.dot, scale, 0, (w.sx * .5 + .5) * size.width - 12 * scale, y * size.height - 12 * scale,
-            _argb((.12 + .3 * twinkle * twinkle) * s._dim, pale.r, pale.g, pale.b));
+            _argb((.12 + .3 * twinkle * twinkle) * s._dim * (1 - s._nightAmt), // no false stars
+                pale.r, pale.g, pale.b));
       }
     }
     final dust = batch.length;
@@ -1742,7 +1802,7 @@ class _FieldPainter extends CustomPainter {
         FieldShape.emblem => w.inEmblem,
         FieldShape.gift => w.inGift,
         FieldShape.cake => w.inCake,
-        FieldShape.bouquet || FieldShape.portrait || FieldShape.roses => null,
+        FieldShape.bouquet || FieldShape.portrait || FieldShape.roses || FieldShape.sky => null,
         _ => w.inEnvelope,
       };
       final piece = slot == null ? null : parts[slot.part.index];
@@ -1764,6 +1824,8 @@ class _FieldPainter extends CustomPainter {
             ..g += (bloom.g - mix.g) * envelopeAmt
             ..b += (bloom.b - mix.b) * envelopeAmt;
         }
+      } else if (shape == FieldShape.sky) {
+        if (w.inSky?.drawn ?? false) mix.add(bright, envelopeAmt * (.55 + .4 * w.shade));
       } else if (emblem) {
         mix.add(bright, .25 + .4 * w.shade);
       } else if (shape == FieldShape.gift || shape == FieldShape.cake) {

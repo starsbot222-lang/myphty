@@ -129,16 +129,19 @@ class _ChangesState extends State<Changes> {
   Widget build(BuildContext context) => widget.builder(_now);
 }
 
-/// Comes into sight only once a portrait can be made out.
+/// Comes into sight only after [wait], by when a portrait can be made out.
 class Later extends StatelessWidget {
-  const Later(this.child, {super.key});
+  const Later(this.child, {super.key, this.wait = const Duration(milliseconds: 1760)});
   final Widget child;
+  final Duration wait;
+
+  static const _fade = Duration(milliseconds: 1440);
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder(
         tween: Tween(begin: 0.0, end: 1.0),
-        duration: const Duration(milliseconds: 3200),
-        curve: const Interval(.55, 1, curve: Curves.easeOut),
+        duration: wait + _fade,
+        curve: Interval(wait.inMilliseconds / (wait + _fade).inMilliseconds, 1, curve: Curves.easeOut),
         builder: (_, v, child) => Opacity(opacity: v, child: child),
         child: child,
       );

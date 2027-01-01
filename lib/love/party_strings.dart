@@ -106,6 +106,13 @@ class PartyS {
     return a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
   }
 
+  String get sky => _by('Sen tug‘ilgan kecha\nosmon shunday edi', 'Siz tug‘ilgan kecha\nosmon shunday edi', 'Таким было небо\nв ночь твоего рождения', 'Таким было небо\nв ночь вашего рождения');
+  String get brightest => _by('Eng yorqin yulduz — sen', 'Eng yorqin yulduz — siz', 'Самая яркая звезда — ты', 'Самая яркая звезда — вы');
+  String get skyNote => _('Sanani yozsangiz, o‘sha kechaning haqiqiy osmoni ham chiqadi.', 'Укажите дату, и появится настоящее небо той ночи.');
+  String day(DateTime d) => ru ? '${d.day} ${_ruMonths[d.month - 1]} ${d.year}' : '${d.year}-yil ${d.day}-${_uzMonths[d.month - 1]}';
+  static const _uzMonths = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+  static const _ruMonths = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+
   String get thank => _('Rahmat aytish', 'Сказать спасибо');
   String get thanked => _by('Rahmating yetkazildi', 'Rahmatingiz yetkazildi', 'Спасибо передано', 'Спасибо передано');
 
