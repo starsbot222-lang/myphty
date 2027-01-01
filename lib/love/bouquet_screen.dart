@@ -16,7 +16,7 @@ import 'word_field.dart';
 /// A tap on a flower changes that one alone. A ready-made one, which has a
 /// [title], is only shown until one wants to change it. Returns the bouquet.
 class BouquetScreen extends StatefulWidget {
-  const BouquetScreen({super.key, required this.stems, this.title, required this.name, required this.s, required this.palette, this.birthday = false, this.price = 0});
+  const BouquetScreen({super.key, required this.stems, this.title, required this.name, required this.s, required this.palette, this.birthday = false});
 
   /// What to start from; may be empty.
   final List<Stem> stems;
@@ -25,9 +25,6 @@ class BouquetScreen extends StatefulWidget {
   final S s;
   final LovePalette palette;
   final bool birthday;
-
-  /// What it adds to the price of the link.
-  final int price;
   @override
   State<BouquetScreen> createState() => _BouquetScreenState();
 }
@@ -186,8 +183,6 @@ class _BouquetScreenState extends State<BouquetScreen> {
     );
   }
 
-  String _priced(String text) => widget.price == 0 ? text : '$text · +${s.money(widget.price)}';
-
   Widget _bottom(Widget child) => ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 620), child: Padding(padding: const EdgeInsets.fromLTRB(24, 12, 24, 20), child: child));
 
@@ -241,7 +236,7 @@ class _BouquetScreenState extends State<BouquetScreen> {
                   _kinds(),
                   const SizedBox(height: 4),
                   _row([for (var i = 0; i < tones.length; i++) _tone(i)], gap: 3),
-                  _bottom(LoveButton(_priced(s.done), palette: p, onTap: () => Navigator.pop(context, _stems))),
+                  _bottom(LoveButton(s.done, palette: p, onTap: () => Navigator.pop(context, _stems))),
                   ]),
                 ),
                 if (!_editing)
@@ -249,7 +244,7 @@ class _BouquetScreenState extends State<BouquetScreen> {
                     Text(widget.title!, textAlign: TextAlign.center, style: serifStyle(34, weight: 600)),
                     const SizedBox(height: 18),
                     _bottom(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      LoveButton(_priced(s.takeBouquet), palette: p, onTap: () => Navigator.pop(context, _stems)),
+                      LoveButton(s.takeBouquet, palette: p, onTap: () => Navigator.pop(context, _stems)),
                       const SizedBox(height: 12),
                       LoveButton(s.changeBouquet, palette: p, outlined: true, onTap: () => _pick(null)),
                     ])),

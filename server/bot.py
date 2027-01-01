@@ -9,7 +9,7 @@ from texts import card_text, money, texts
 
 ASK = {
     "price": "💰 Havola necha so‘m? Mijoz buni bir marta to‘laydi, keyingi havolalari bepul. Raqam yozing, masalan: <code>15000</code>\n\n0 yozsangiz, hammaga bepul bo‘ladi.",
-    "bouquet": "💐 Guldasta uchun havola narxiga necha so‘m qo‘shiladi? Raqam yozing, masalan: <code>10000</code>\n\n0 yozsangiz, guldasta bepul bo‘ladi. <code>-</code> yozsangiz, mijozlarga ko‘rinmaydi.",
+    "bouquet": "💐 Gullar necha so‘m? Mijoz buni bir marta, havola bilan birga to‘laydi, keyin hamma gullar unga doim ochiq. Raqam yozing, masalan: <code>10000</code>\n\n0 yozsangiz, gullar bepul bo‘ladi. <code>-</code> yozsangiz, mijozlarga ko‘rinmaydi.",
     "card": "💳 Karta raqami va egasining ismini bitta xabarda yozing, masalan:\n<code>8600 1234 5678 9012 Aliyev Vali</code>",
     "free": "🎁 Kimga bepul qilamiz? Uning Telegram ID raqamini yozing.\n\nU ID raqamini botga /id deb yozib bilib oladi.",
 }
@@ -82,7 +82,7 @@ class Bot:
         lines = [
             "⚙️ <b>Admin</b>\n",
             "💰 Narx: " + ("<b>kiritilmagan</b>" if price is None else "<b>hammaga bepul</b>" if price == 0 else f"<b>{money(price)}</b>"),
-            "💐 Guldasta: " + ("<b>kiritilmagan</b>, mijozlarga ko‘rinmaydi" if bouquet is None else "<b>bepul</b>" if bouquet == 0 else f"<b>+{money(bouquet)}</b>"),
+            "💐 Gullar: " + ("<b>kiritilmagan</b>, mijozlarga ko‘rinmaydi" if bouquet is None else "<b>bepul</b>" if bouquet == 0 else f"<b>+{money(bouquet)}</b>"),
             "💳 Karta: " + (f"<code>{card_text(card)}</code> {escape(holder)}" if card else "<b>kiritilmagan</b>"),
             f"🎁 Bepul foydalanuvchilar: <b>{len(free)}</b>",
             "🤖 Cheklar: " + ("mos kelganini <b>bot o‘zi tasdiqlaydi</b>, qolganini siz" if auto else "hammasini <b>siz tasdiqlaysiz</b>"),
@@ -91,7 +91,7 @@ class Bot:
         if not shop.db.lasting:
             lines.append("\n⚠️ DATABASE_URL yo‘q: server qayta yonganda narx, karta, bepul ro‘yxat va havolalar o‘chib ketadi.")
         await shop.tell(shop.admin, "\n".join(lines), [
-            [{"text": "💰 Narx", "callback_data": "ask:price"}, {"text": "💐 Guldasta narxi", "callback_data": "ask:bouquet"}],
+            [{"text": "💰 Narx", "callback_data": "ask:price"}, {"text": "💐 Gullar narxi", "callback_data": "ask:bouquet"}],
             [{"text": "💳 Karta", "callback_data": "ask:card"}],
             [{"text": "🤖 Avto-tasdiqni " + ("o‘chirish" if auto else "yoqish"), "callback_data": "auto:" + ("off" if auto else "on")}],
             [{"text": "🎁 Bepul berish", "callback_data": "ask:free"}, {"text": "📋 Bepullar", "callback_data": "list"}],

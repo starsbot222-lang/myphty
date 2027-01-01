@@ -145,7 +145,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
                       final price = account == null ? 0 : account.bouquet;
                       if (price == null) return const SizedBox(); // not sold for now
                       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        _label(s.bouquet, price == 0 ? s.optional : '+${s.money(price)}'),
+                        _label(s.bouquet, price == 0 ? s.optional : s.allFlowers(price)),
                         _flowers(price),
                       ]);
                     },

@@ -72,7 +72,7 @@ class Shop:
         return int(value) if value else None
 
     async def bouquet_price(self):
-        """What a bouquet adds to the price of a link. None: customers are not offered any."""
+        """What all the flowers cost, paid once together with a link. None: customers are not offered any."""
         value = await self.setting("bouquet")
         return int(value) if value else None
 
@@ -93,9 +93,10 @@ class Shop:
             return True
         return bool(await self.db.run("SELECT 1 AS yes FROM free_users WHERE user_id = $1", user_id))
 
-    async def has_paid(self, user_id):
-        """Whether they have bought a link. One does so once: later links are free, and only bouquets still cost something."""
-        return bool(await self.db.run("SELECT 1 AS yes FROM orders WHERE user_id = $1 AND status = 'done' AND price > 0 LIMIT 1", user_id))
+    async def bought(self, user_id):
+        """Whether they have paid for links, and for flowers. One pays for each once: after that all links and all bouquets are free."""
+        rows = await self.db.run("SELECT greeting FROM orders WHERE user_id = $1 AND status = 'done' AND price > 0", user_id)
+        return bool(rows), any(json.loads(r["greeting"]).get("bouquet") for r in rows)
 
     async def free_users(self):
         return await self.db.run("SELECT user_id, name FROM free_users ORDER BY added DESC, user_id")
@@ -129,17 +130,18 @@ class Shop:
         }
 
     async def account(self, user_id):
-        rows, free, paid = await asyncio.gather(self.db.run(
+        rows, free, (links, flowers) = await asyncio.gather(self.db.run(
             "SELECT * FROM orders WHERE user_id = $1 AND (status <> 'done' OR expires IS NULL OR expires > $2) ORDER BY id DESC LIMIT 1", user_id, int(time.time())),
-            self.is_free(user_id), self.has_paid(user_id))
+            self.is_free(user_id), self.bought(user_id))
         price, order = await self.price(), rows[0] if rows else None
-        free_link = free or paid or price == 0
-        if order and order["status"] in ("unpaid", "rejected") and (free or free_link and not json.loads(order["greeting"]).get("bouquet")):
+        free_link = free or links or price == 0
+        bouquet = 0 if free or flowers else await self.bouquet_price()
+        if order and order["status"] in ("unpaid", "rejected") and free_link and (bouquet == 0 or not json.loads(order["greeting"]).get("bouquet")):
             order = None  # a bill from before they stopped having to pay
         return {
             "free": free_link,
             "price": price,
-            "bouquet": 0 if free else await self.bouquet_price(),
+            "bouquet": bouquet,
             "order": await self.view(order) if order else None,
         }
 
@@ -150,10 +152,9 @@ class Shop:
     async def place(self, user_id, greeting):
         """Returns a finished order for those who need not pay, else one to pay for."""
         now, text = int(time.time()), json.dumps(greeting, ensure_ascii=False)
-        free, paid = await asyncio.gather(self.is_free(user_id), self.has_paid(user_id))
-        price, (card, _) = 0 if paid else await self.price(), await self.card()
-        first = bool(price)  # the one time that the link itself is paid for
-        if greeting["bouquet"] and not free:
+        free, (links, flowers) = await asyncio.gather(self.is_free(user_id), self.bought(user_id))
+        price, (card, _) = 0 if links else await self.price(), await self.card()
+        if greeting["bouquet"] and not free and not flowers:
             extra = await self.bouquet_price()
             if extra is None:
                 raise Refused("no_bouquet")
@@ -167,7 +168,7 @@ class Shop:
         if price is None or not card:
             await self.tell(self.admin, "⚠️ Mijoz havola olmoqchi, lekin narx yoki karta kiritilmagan. /admin")
             raise Refused("not_ready")
-        if first and await self.db.run("SELECT 1 AS yes FROM orders WHERE user_id = $1 AND status = 'review' LIMIT 1", user_id):
+        if await self.db.run("SELECT 1 AS yes FROM orders WHERE user_id = $1 AND status = 'review' LIMIT 1", user_id):
             raise Refused("in_review")  # or they might pay twice for what one payment covers
         # A greeting that was changed before it was paid for is still one order.
         before = await self.db.run(

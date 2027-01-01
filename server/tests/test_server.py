@@ -323,20 +323,46 @@ async def test_a_link_is_paid_for_once(world):
     assert (await world.api("POST", "orders", 777777, json=GREETING))["status"] == "unpaid"
 
 
-async def test_a_bouquet_is_paid_for_even_when_the_link_is_not(world):
+async def test_flowers_are_paid_for_once(world):
     await world.open_shop("5000")
     await world.press(ADMIN, "ask:bouquet")
     await world.write(ADMIN, "10000")
     flowers = {**GREETING, "bouquet": "aa"}
-    assert (await buy(world, 7, flowers))["price"] == 15000
+    # Whoever has paid for a link only still pays for the flowers, and for nothing else.
+    await buy(world, 7)
     me = await world.api("GET", "me", 7)
     assert me["free"] and me["bouquet"] == 10000
     bill = await world.api("POST", "orders", 7, json=flowers)
     assert (bill["status"], bill["price"]) == ("unpaid", 10000)
     assert (await world.api("GET", "me", 7))["order"]["id"] == bill["id"]
-    # A plain link needs no waiting for the receipt of a bouquet.
+    # Until the receipt is approved they have none, but need not pay again either. A plain link does not wait for it.
     await world.api("POST", f"orders/{bill['id']}/receipt", 7, data=PNG)
+    assert (await world.api("GET", "me", 7))["bouquet"] == 10000
+    assert await world.api("POST", "orders", 7, json=flowers, status=409) == {"error": "in_review"}
     assert (await world.api("POST", "orders", 7, json=GREETING))["status"] == "done"
+    await world.press(ADMIN, f"no:{bill['id']}")
+    assert (await world.api("POST", "orders", 7, json=flowers))["price"] == 10000
+    await world.api("POST", f"orders/{bill['id']}/receipt", 7, data=PNG)
+    await world.press(ADMIN, f"ok:{bill['id']}")
+    # From then on every bouquet is theirs, even if flowers are no longer sold.
+    for price in "20000", "-":
+        await world.press(ADMIN, "ask:bouquet")
+        await world.write(ADMIN, price)
+        assert (await world.api("GET", "me", 7))["bouquet"] == 0
+        for bouquet in "Dh", "aabhzaaaaa":
+            order = await world.api("POST", "orders", 7, json={**GREETING, "bouquet": bouquet})
+            assert (order["status"], order["price"]) == ("done", 0)
+    # Both may be paid for in one go; and it is so for this person alone.
+    await world.press(ADMIN, "ask:bouquet")
+    await world.write(ADMIN, "10000")
+    assert (await world.api("GET", "me", 8))["bouquet"] == 10000
+    assert (await buy(world, 8, flowers))["price"] == 15000
+    me = await world.api("GET", "me", 8)
+    assert me["free"] and me["bouquet"] == 0
+    assert (await world.api("POST", "orders", 8, json=flowers))["status"] == "done"
+    # A name that looks like a bouquet opens nothing.
+    await buy(world, 9, {**GREETING, "name": '"bouquet": "aa"'})
+    assert (await world.api("GET", "me", 9))["bouquet"] == 10000
 
 
 async def test_an_old_bill_is_forgotten_once_links_are_free(world):
@@ -443,13 +469,13 @@ async def test_bad_input(world):
 
 async def test_receipts_do_not_flood_the_admin(world):
     await world.open_shop()
-    await world.press(ADMIN, "ask:bouquet")
-    await world.write(ADMIN, "10000")
-    await buy(world, 7)  # from here on only bouquets are paid for
+    db = world.client.app[main.SHOP].db
+    # One bill at a time is what the app leads to, but older ones may be open again after a payment was taken back.
+    for i in range(1, 5):
+        await db.run("INSERT INTO orders (user_id, greeting, price, status, created) VALUES (7, $1, 5000, 'rejected', $2)", json.dumps(GREETING), i)
     world.calls.clear()
-    for i in range(4):
-        order = await world.api("POST", "orders", 7, json={**GREETING, "bouquet": "aa"})
-        await world.api("POST", f"orders/{order['id']}/receipt", 7, status=200 if i < 3 else 409, data=PNG)
+    for i, row in enumerate(await db.run("SELECT id FROM orders ORDER BY id")):
+        await world.api("POST", f"orders/{row['id']}/receipt", 7, status=200 if i < 3 else 409, data=PNG)
     assert len(world.sent(ADMIN, "sendPhoto")) == 3
 
 

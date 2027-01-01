@@ -40,6 +40,9 @@ class S {
       'Кнопка «Нет» будет убегать. Ответ «Да» придёт вам в чат бота.');
   String get bouquet => _('Guldasta', 'Букет');
   String get bouquetHint => _('Tanlang yoki yasang', 'Выберите или соберите');
+  /// What is paid for flowers; they are never sold one by one.
+  String allFlowers(int price) => _('barcha gullar +${money(price)}', 'все цветы +${money(price)}');
+  String flowersOnce(int price) => _('Bir marta ${money(price)}: hamma gullar doim ochiq', 'Один раз ${money(price)}: все цветы открыты навсегда');
   String get pickBouquet => _('Guldasta tanlang', 'Выберите букет');
   String get makeBouquet => _('O‘zim yasayman', 'Собрать самому');
   String get takeBouquet => _('Shuni olaman', 'Беру этот');

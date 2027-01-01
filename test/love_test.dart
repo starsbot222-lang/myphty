@@ -312,9 +312,10 @@ void main() {
     expect(find.text('Havola yaratish · 15\u00A0000\u00A0so‘m'), findsOneWidget);
     // First a ready-made one, which is shown before it is taken.
     await tap(find.byKey(const ValueKey('flowers')));
+    expect(find.text('Bir marta 10\u00A0000\u00A0so‘m: hamma gullar doim ochiq'), findsOneWidget);
     await tap(find.text('Birgina atirgul'));
     expect(find.text('3 ta').hitTestable(), findsNothing);
-    await tap(find.text('Shuni olaman · +10\u00A0000\u00A0so‘m'));
+    await tap(find.text('Shuni olaman'));
     expect(find.text('Birgina atirgul'), findsOneWidget);
     expect(find.text('Havola yaratish · 25\u00A0000\u00A0so‘m'), findsOneWidget);
     await tap(find.descendant(of: find.byKey(const ValueKey('flowers')), matching: find.byIcon(Icons.close)));
@@ -338,7 +339,7 @@ void main() {
     await run(t, 400);
     await tap(find.byKey(const ValueKey('tone3')));
     expect(stems(), [(1, 3), (0, 3), (1, 3)]);
-    await tap(find.text('Tayyor · +10\u00A0000\u00A0so‘m'));
+    await tap(find.text('Tayyor'));
     expect(find.text('2 ta Lola, 1 ta Atirgul'), findsOneWidget);
     await tap(find.text('Havola yaratish · 25\u00A0000\u00A0so‘m'));
     expect(asked.singleWhere((a) => a.startsWith('POST')), contains('"bouquet":"bdadbd"'));

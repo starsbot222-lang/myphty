@@ -20,12 +20,13 @@ class PickScreen extends StatelessWidget {
   final LovePalette palette;
   final bool birthday;
 
-  /// What it adds to the price of the link.
+  /// What all flowers together cost, if they still have to be paid for. Until
+  /// then one may look at them and try them out, but gets no link with any.
   final int price;
 
   Future<void> _open(BuildContext context, List<Stem> stems, {String? title}) async {
     final made = await Navigator.push<List<Stem>>(context, MaterialPageRoute(
-        builder: (_) => BouquetScreen(stems: stems, title: title, name: name, s: s, palette: palette, birthday: birthday, price: price)));
+        builder: (_) => BouquetScreen(stems: stems, title: title, name: name, s: s, palette: palette, birthday: birthday)));
     if (made != null && context.mounted) Navigator.pop(context, made);
   }
 
@@ -72,6 +73,11 @@ class PickScreen extends StatelessWidget {
                     child: Text(s.pickBouquet, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600))),
                 const SizedBox(width: 56),
               ]),
+              if (price > 0)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
+                  child: Text(s.flowersOnce(price), textAlign: TextAlign.center, style: TextStyle(color: palette.pale, fontSize: 14, height: 1.3)),
+                ),
               Expanded(
                 child: Center(
                   child: ConstrainedBox(
