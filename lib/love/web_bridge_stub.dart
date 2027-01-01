@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'portrait.dart';
 
-void loadSong() {}
+void loadSong([String? name]) {}
 void startSong() {}
 void playSong(bool on) {}
 void shareTelegram(String url, String text) {}

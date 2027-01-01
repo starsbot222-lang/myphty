@@ -102046,7 +102046,7 @@ r.as=s
 q=s}return q},
 aK(){var s,r,q=this,p=null
 q.ba()
-v.G.loveSongLoad()
+v.G.loveSongLoad("seasons")
 s=new A.qh(new A.aBP(q))
 $.eN.iz$.a.J(0,s.gv0())
 q.r!==$&&A.aF()
@@ -103779,7 +103779,7 @@ gYd(){var s=this.w
 return s===$?this.w=!this.a.c.w:s},
 aK(){var s,r,q=this,p=null
 q.ba()
-v.G.loveSongLoad()
+v.G.loveSongLoad(null)
 s=new A.qh(q.gapd())
 $.eN.iz$.a.J(0,s.gv0())
 q.CW!==$&&A.aF()

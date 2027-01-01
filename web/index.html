@@ -98,8 +98,9 @@
     // lib/love/book.dart plus gatherTime in lib/love/word_field.dart.
     (function () {
       // It then plays to the end, and after that the whole song from its beginning,
-      // over and over.
-      var audio, ready = false, playing = false, startedAt = 0, clip, whole, fetching = false;
+      // over and over. A story with a song of its own (music/<name>.m4a, cut the same
+      // way) repeats just that.
+      var audio, song, songs = {}, failed = false, ready = false, playing = false, startedAt = 0, clip, whole, fetching = false;
       function load(file) {
         return fetch(file).then(function (r) {
           if (!r.ok) throw new Error(r.status);
@@ -116,29 +117,44 @@
         v.setUint32(40, n, true);
         return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
       }
-      window.loveSongLoad = function () {
-        if (audio) return;
-        audio = new Audio();
+      window.loveSongLoad = function (name) {
+        name = name || 'song';
+        if (!audio) create();
+        if (song === name && !failed) return;
+        song = name;
+        ready = failed = false;
+        audio.pause();
         audio.loop = true;
-        audio.preload = 'auto';
+        audio.removeAttribute('src');
         // Held in memory: phones ignore preload, and streaming would start late.
-        load('music/song.m4a').then(function (url) {
+        (songs[name] = songs[name] || load('music/' + name + '.m4a')).then(function (url) {
+          if (song !== name) return; // another story was opened meanwhile
           ready = true;
           clip = url;
           audio.loop = false; // only the silence was to repeat
           audio.src = clip;
           if (playing) play();
-        }).catch(function () { audio.pause(); });
+        }).catch(function () {
+          delete songs[name];
+          if (song !== name) return;
+          failed = true; // the next call tries again
+          audio.pause();
+        });
+      };
+      function create() {
+        audio = new Audio();
+        audio.preload = 'auto';
         audio.addEventListener('ended', function () {
           if (!ready || !playing) return;
-          audio.loop = !!whole;
-          audio.src = whole || clip;
+          var next = song === 'song' && whole;
+          audio.loop = !!next;
+          audio.src = next || clip;
           play();
         });
         // The whole song is large and few stay that long, so it is fetched only
         // when it is about to be needed.
         audio.addEventListener('timeupdate', function () {
-          if (!ready || fetching || !(audio.duration - audio.currentTime < 75)) return;
+          if (!ready || song !== 'song' || fetching || !(audio.duration - audio.currentTime < 75)) return;
           fetching = true;
           load('music/whole.m4a').then(function (url) { whole = url; }).catch(function () {
             setTimeout(function () { fetching = false; }, 5000);
@@ -155,7 +171,7 @@
           if (document.hidden) audio.pause();
           else if (playing) play();
         });
-      };
+      }
       function play() {
         if (!audio.src) audio.src = silence();
         var p = audio.play();
@@ -165,7 +181,7 @@
         });
       }
       window.loveSongStart = function () {
-        window.loveSongLoad();
+        window.loveSongLoad(song);
         playing = true;
         startedAt = performance.now();
         if (ready) {

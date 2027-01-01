@@ -65,7 +65,7 @@ class _SeasonsScreenState extends State<SeasonsScreen> with SingleTickerProvider
   @override
   void initState() {
     super.initState();
-    loadSong();
+    loadSong('seasons');
     _fonts = FontNews(() => setState(_captions.refresh));
     _progress = AnimationController(vsync: this)
       ..addStatusListener((st) {

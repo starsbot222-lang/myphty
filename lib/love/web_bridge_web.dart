@@ -4,7 +4,7 @@ import 'portrait.dart';
 
 /// These functions live in web/index.html.
 @JS('loveSongLoad')
-external void _load();
+external void _load(String? name);
 @JS('loveSongStart')
 external void _start();
 @JS('loveSongPlay')
@@ -32,8 +32,8 @@ extension type _Pixels(JSObject _) implements JSObject {
   external JSUint8Array get rgba;
 }
 
-/// Fetches the song ahead of time.
-void loadSong() => _load();
+/// Fetches the song ahead of time: the one all stories share, or web/music/[name].m4a.
+void loadSong([String? name]) => _load(name);
 
 /// Plays from the beginning, in step with the envelope opening.
 void startSong() => _start();
