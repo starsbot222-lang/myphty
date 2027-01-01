@@ -1,5 +1,7 @@
 import 'dart:js_interop';
 
+import 'portrait.dart';
+
 /// These functions live in web/index.html.
 @JS('loveSongLoad')
 external void _load();
@@ -18,6 +20,16 @@ external JSPromise<JSBoolean> _pickReceipt();
 @JS('loveRequest')
 external JSPromise<JSString> _request(String method, String path, String? body);
 
+/// This one in web/photo.js.
+@JS('lovePickPhoto')
+external JSPromise<_Pixels?> _pickPhoto(int most);
+
+extension type _Pixels(JSObject _) implements JSObject {
+  external int get width;
+  external int get height;
+  external JSUint8Array get rgba;
+}
+
 /// Fetches the song ahead of time.
 void loadSong() => _load();
 
@@ -33,6 +45,13 @@ void openBot() => _openBot();
 /// Lets the user choose a picture or a PDF. Must be called during a tap, and
 /// never completes if they change their mind.
 Future<bool> pickReceipt() async => (await _pickReceipt().toDart).toDart;
+
+/// Lets the user choose a photo and reads it, null if that is no picture. It
+/// stays on the phone. Like [pickReceipt] in all else.
+Future<Photo?> pickPhoto() async {
+  final read = await _pickPhoto(480).toDart;
+  return read == null ? null : Photo(read.width, read.height, read.rgba.toDart);
+}
 
 /// Answers with the status code, a line break and the body. Without a [body]
 /// a POST carries the chosen receipt.

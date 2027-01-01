@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'greeting.dart';
+import 'roses.dart';
 import 'word_field.dart';
 
 /// Lines of text laid out only once: some scripts take so long that whatever
@@ -118,6 +119,35 @@ class _ChangesState extends State<Changes> {
 
   @override
   Widget build(BuildContext context) => widget.builder(_now);
+}
+
+/// Comes into sight only once a portrait can be made out.
+class Later extends StatelessWidget {
+  const Later(this.child, {super.key});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder(
+        tween: Tween(begin: 0.0, end: 1.0),
+        duration: const Duration(milliseconds: 3200),
+        curve: const Interval(.55, 1, curve: Curves.easeOut),
+        builder: (_, v, child) => Opacity(opacity: v, child: child),
+        child: child,
+      );
+}
+
+/// Counts a hundred and one roses as they open, over the length of [scene].
+class RoseCount extends StatelessWidget {
+  const RoseCount(this.scene, this.text, {super.key});
+  final AnimationController scene;
+  final String Function(int n) text;
+
+  @override
+  Widget build(BuildContext context) => Changes(
+        animation: scene,
+        read: () => Roses.countAt(scene.value * scene.duration!.inMilliseconds / 1000),
+        builder: (n) => Text(text(n), textAlign: TextAlign.center, style: serifStyle(38, weight: 600)),
+      );
 }
 
 /// Corner button; the ring around the arrow shows when the story moves on by itself.

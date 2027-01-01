@@ -7,6 +7,8 @@ import 'greeting.dart';
 import 'order_sheet.dart';
 import 'party_strings.dart';
 import 'pick_screen.dart';
+import 'portrait_screen.dart';
+import 'roses_screen.dart';
 import 'server.dart';
 import 'story_screen.dart';
 import 'strings.dart';
@@ -30,6 +32,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
   DateTime? _since;
   var _whom = '';
   var _bouquet = const <Stem>[];
+  var _roses = '';
+  Sitting? _sitting;
   late final s = S(widget.lang == 'ru');
   PartyS get t => PartyS(s.ru, _whom);
 
@@ -53,6 +57,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
       lang: widget.lang,
       since: _since,
       bouquet: _bouquet,
+      roses: _roses,
+      portrait: _sitting?.tones ?? '',
     );
   }
 
@@ -75,7 +81,11 @@ class _ComposeScreenState extends State<ComposeScreen> {
     FocusScope.of(context).unfocus();
     final made = await Navigator.push<List<Stem>>(context, MaterialPageRoute(
         builder: (_) => PickScreen(stems: _bouquet, name: _greeting.name, s: s, palette: _palette, birthday: widget.birthday, price: price)));
-    if (made != null && mounted) setState(() => _bouquet = made);
+    if (made == null || !mounted) return;
+    setState(() {
+      _bouquet = made;
+      _roses = ''; // one or the other
+    });
   }
 
   /// Leads to where a bouquet is chosen or made, and looks like the field for
@@ -94,6 +104,60 @@ class _ComposeScreenState extends State<ComposeScreen> {
           child: _bouquet.isEmpty ? null : Text(describeBouquet(_bouquet, s), style: const TextStyle(color: Colors.white, fontSize: 17, height: 1.4)),
         ),
       );
+
+  Future<void> _chooseRoses(int price) async {
+    FocusScope.of(context).unfocus();
+    final made = await Navigator.push<String>(context, MaterialPageRoute(
+        builder: (_) => RosesScreen(roses: _roses, name: _greeting.name, s: s, palette: _palette, birthday: widget.birthday, price: price)));
+    if (made == null || !mounted) return;
+    setState(() {
+      _roses = made;
+      _bouquet = const []; // one or the other
+    });
+  }
+
+  Future<void> _sit(int price) async {
+    FocusScope.of(context).unfocus();
+    final made = await Navigator.push<Sitting>(
+        context, MaterialPageRoute(builder: (_) => PortraitScreen(before: _sitting, s: s, palette: _palette, price: price)));
+    if (made != null && mounted) setState(() => _sitting = made);
+  }
+
+  /// Leads to where something for an extra [price] is made, and looks like the
+  /// field for the date. Not there while it is not sold. [made] says what there is.
+  Widget _extra(int? Function(Account) price, String label, String hint, IconData icon, String? made, void Function(int price) onTap, VoidCallback onClear) =>
+      ValueListenableBuilder(
+        valueListenable: Server.account,
+        builder: (_, account, _) {
+          final cost = account == null ? 0 : price(account);
+          if (cost == null) return const SizedBox();
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _label(label, cost == 0 ? s.optional : s.once(cost)),
+            GestureDetector(
+              key: ValueKey(label),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onTap(cost),
+              child: InputDecorator(
+                isEmpty: made == null,
+                decoration: loveInput(_palette, hint).copyWith(
+                  suffixIcon: made == null
+                      ? Icon(icon, color: _palette.pale, size: 22)
+                      : IconButton(tooltip: s.clear, color: _palette.pale, icon: const Icon(Icons.close), onPressed: () => setState(onClear)),
+                ),
+                child: made == null ? null : Text(made, style: const TextStyle(color: Colors.white, fontSize: 17, height: 1.4)),
+              ),
+            ),
+          ]);
+        },
+      );
+
+  /// What the link costs with all that has been added to it.
+  int _total(Account? a) => [
+        a?.price, //
+        if (_bouquet.isNotEmpty) a?.bouquet,
+        if (_roses.isNotEmpty) a?.roses,
+        if (_sitting != null) a?.portrait,
+      ].fold(0, (sum, price) => sum + (price ?? 0));
 
   void _preview() {
     FocusScope.of(context).unfocus();
@@ -150,6 +214,9 @@ class _ComposeScreenState extends State<ComposeScreen> {
                       ]);
                     },
                   ),
+                  _extra((a) => a.roses, s.roses, s.rosesHint, Icons.spa_outlined, _roses.isEmpty ? null : s.describeRoses(tonesOfRoses(_roses).$1, tonesOfRoses(_roses).$2),
+                      _chooseRoses, () => _roses = ''),
+                  _extra((a) => a.portrait, s.portrait, s.portraitHint, Icons.face_outlined, _sitting == null ? null : s.portraitReady, _sit, () => _sitting = null),
                   if (widget.birthday) ...[
                     _label(t.relation, s.optional),
                     Wrap(spacing: 10, runSpacing: 10, children: [
@@ -204,7 +271,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   ValueListenableBuilder(
                     valueListenable: Server.account,
                     builder: (_, account, _) {
-                      final price = (account?.price ?? 0) + (_bouquet.isEmpty ? 0 : account?.bouquet ?? 0);
+                      final price = _total(account);
                       return LoveButton(price == 0 ? s.create : '${s.create} · ${s.money(price)}', palette: p, onTap: _link);
                     },
                   ),

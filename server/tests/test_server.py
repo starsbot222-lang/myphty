@@ -35,7 +35,7 @@ except ImportError:
 TOKEN, ADMIN, URL = "123:abc", 1, "https://morphy.example"
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 50
 GREETING = {"name": "Madina <3", "letter": "Salom", "question": "Meni sevasanmi?", "theme": "tun", "lang": "uz", "since": "2025-01-01",
-            "kind": "", "whom": "", "bouquet": ""}
+            "kind": "", "whom": "", "bouquet": "", "roses": "", "portrait": ""}
 
 
 def init_data(user_id, token=TOKEN, age=0, **more):
@@ -156,7 +156,7 @@ async def test_introduces_itself_to_telegram(world):
 async def test_paid_link_from_app_to_answer(world):
     await world.open_shop()
     me = await world.api("GET", "me", 7)
-    assert me == {"free": False, "price": 15000, "bouquet": None, "order": None}
+    assert me == {"free": False, "price": 15000, "bouquet": None, "roses": None, "portrait": None, "order": None}
     order = await world.api("POST", "orders", 7, json=GREETING)
     assert (order["status"], order["price"], order["card"], order["holder"], order["link"]) == (
         "unpaid", 15000, "8600 1234 5678 9012", "Aliyev Vali", "")
@@ -392,7 +392,7 @@ async def test_the_admin_may_expel_a_buyer(world):
     assert [*buttons(world.sent(ADMIN)[-1]).items()][:2] == [("buyer:700002", "Vali · 5 000 so‘m"), ("buyer:700001", "Vali · 15 000 so‘m")]
     await world.press(ADMIN, "buyer:700001")
     card = world.sent(ADMIN)[-1]
-    assert "15 000 so‘m</b> (gullar ham ochiq)" in card["text"] and "havolalari: <b>2</b>" in card["text"]
+    assert "15 000 so‘m</b>" in card["text"] and "ochiq: 💐 Gullar\n" in card["text"] and "havolalari: <b>2</b>" in card["text"]
     assert {"out:700001", "outall:700001"} < set(buttons(card))
 
     # Nobody else can do it. Links that were made stay, and everything costs again.
@@ -506,6 +506,40 @@ async def test_a_bouquet_costs_extra(world):
     assert (await world.api("GET", "me", 8))["bouquet"] is None
     for wrong in "aa1", "az", "aA", "aaaa", "Eaaaaa", "aa" * 7 + "a":
         await world.api("POST", "orders", ADMIN, json={**GREETING, "bouquet": wrong}, status=409)
+
+
+async def test_roses_and_a_portrait_are_paid_for_once_each(world):
+    await world.open_shop()
+    gift = {**GREETING, "roses": "ac", "portrait": "Az09-_" * 2048}
+    assert await world.api("POST", "orders", 7, json=gift, status=409) == {"error": "no_roses"}
+    for extra, price in ("roses", "20000"), ("portrait", "30000"):
+        await world.press(ADMIN, "ask:" + extra)
+        await world.write(ADMIN, price)
+    panel = world.sent(ADMIN)[-1]["text"]
+    assert "101 atirgul: <b>+20 000" in panel and "Portret: <b>+30 000" in panel
+    me = await world.api("GET", "me", 7)
+    assert (me["bouquet"], me["roses"], me["portrait"]) == (None, 20000, 30000)
+    order = await buy(world, 7, gift)
+    assert order["price"] == 65000
+    caption = world.sent(ADMIN, "sendPhoto")[-1]["caption"]
+    assert "101 atirgul bilan" in caption and "portret bilan" in caption and len(caption) < 1024
+    shown = await world.api("GET", "greetings/" + order["link"].partition("=")[2])
+    assert (shown["roses"], shown["portrait"]) == ("ac", gift["portrait"])
+    # From then on both are free, which does not make other flowers so.
+    me = await world.api("GET", "me", 7)
+    assert (me["free"], me["bouquet"], me["roses"], me["portrait"]) == (True, None, 0, 0)
+    assert (await world.api("POST", "orders", 7, json=gift))["status"] == "done"
+    # One of them alone leaves the other to be paid for.
+    assert (await buy(world, 8, {**GREETING, "portrait": gift["portrait"]}))["price"] == 45000
+    me = await world.api("GET", "me", 8)
+    assert (me["roses"], me["portrait"]) == (20000, 0)
+    assert (await world.api("POST", "orders", 8, json=gift))["price"] == 20000
+    await world.press(ADMIN, "ask:portrait")
+    await world.write(ADMIN, "-")
+    assert await world.api("POST", "orders", 9, json=gift, status=409) == {"error": "no_portrait"}
+    assert (await world.api("POST", "orders", 7, json=gift))["status"] == "done"  # what is paid for stays
+    for wrong in {"roses": "i"}, {"roses": "abc"}, {"portrait": "A" * 12287}, {"portrait": "A" * 12287 + "!"}, {"portrait": "A" * 12289}:
+        await world.api("POST", "orders", ADMIN, json={**GREETING, **wrong}, status=409)
 
 
 async def test_admin_settings(world):

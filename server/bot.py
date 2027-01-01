@@ -3,19 +3,27 @@ import asyncio
 import re
 from html import escape
 
-from shop import UNREACHED, Refused
+from shop import EXTRAS, UNREACHED, Refused
 from telegram import TelegramError
 from texts import card_text, money, texts
 
 ASK = {
     "price": "💰 Havola necha so‘m? Mijoz buni bir marta to‘laydi, keyingi havolalari bepul. Raqam yozing, masalan: <code>15000</code>\n\n0 yozsangiz, hammaga bepul bo‘ladi.",
     "bouquet": "💐 Gullar necha so‘m? Mijoz buni bir marta, havola bilan birga to‘laydi, keyin hamma gullar unga doim ochiq. Raqam yozing, masalan: <code>10000</code>\n\n0 yozsangiz, gullar bepul bo‘ladi. <code>-</code> yozsangiz, mijozlarga ko‘rinmaydi.",
+    "roses": "🌹 101 atirgul necha so‘m? Mijoz buni bir marta, havola bilan birga to‘laydi, keyin unga doim ochiq. Raqam yozing, masalan: <code>20000</code>\n\n0 yozsangiz, bepul bo‘ladi. <code>-</code> yozsangiz, mijozlarga ko‘rinmaydi.",
+    "portrait": "🖼 Rasmdan portret necha so‘m? Mijoz buni bir marta, havola bilan birga to‘laydi, keyin unga doim ochiq. Raqam yozing, masalan: <code>20000</code>\n\n0 yozsangiz, bepul bo‘ladi. <code>-</code> yozsangiz, mijozlarga ko‘rinmaydi.",
     "card": "💳 Karta raqami va egasining ismini bitta xabarda yozing, masalan:\n<code>8600 1234 5678 9012 Aliyev Vali</code>",
     "buyer": "🔎 Mijozning Telegram ID raqamini yozing. U har bir chek ostida 🆔 yonida turadi.",
     "free": "🎁 Kimga bepul qilamiz? Uning Telegram ID raqamini yozing.\n\nU ID raqamini botga /id deb yozib bilib oladi.",
 }
 
 PAGE = 10  # customers listed at a time
+NAMES = {"bouquet": "💐 Gullar", "roses": "🌹 101 atirgul", "portrait": "🖼 Portret"}
+
+
+def extra_text(price):
+    """The price of an extra, for the admin."""
+    return "<b>kiritilmagan</b>, mijozlarga ko‘rinmaydi" if price is None else "<b>bepul</b>" if price == 0 else f"<b>+{money(price)}</b>"
 
 
 class Bot:
@@ -80,12 +88,12 @@ class Bot:
 
     async def _panel(self):
         shop = self.shop
-        price, bouquet, (card, holder), free, auto, buyers = await asyncio.gather(
-            shop.price(), shop.bouquet_price(), shop.card(), shop.free_users(), shop.checks_receipts(), shop.buyers())
+        price, (card, holder), free, auto, buyers = await asyncio.gather(
+            shop.price(), shop.card(), shop.free_users(), shop.checks_receipts(), shop.buyers())
         lines = [
             "⚙️ <b>Admin</b>\n",
             "💰 Narx: " + ("<b>kiritilmagan</b>" if price is None else "<b>hammaga bepul</b>" if price == 0 else f"<b>{money(price)}</b>"),
-            "💐 Gullar: " + ("<b>kiritilmagan</b>, mijozlarga ko‘rinmaydi" if bouquet is None else "<b>bepul</b>" if bouquet == 0 else f"<b>+{money(bouquet)}</b>"),
+            *[f"{name}: {extra_text(await shop.extra_price(extra))}" for extra, name in NAMES.items()],
             "💳 Karta: " + (f"<code>{card_text(card)}</code> {escape(holder)}" if card else "<b>kiritilmagan</b>"),
             f"👥 Sotib olganlar: <b>{len(buyers)}</b>",
             f"🎁 Bepul foydalanuvchilar: <b>{len(free)}</b>",
@@ -96,6 +104,7 @@ class Bot:
             lines.append("\n⚠️ DATABASE_URL yo‘q: server qayta yonganda narx, karta, bepul ro‘yxat va havolalar o‘chib ketadi.")
         await shop.tell(shop.admin, "\n".join(lines), [
             [{"text": "💰 Narx", "callback_data": "ask:price"}, {"text": "💐 Gullar narxi", "callback_data": "ask:bouquet"}],
+            [{"text": "🌹 101 atirgul narxi", "callback_data": "ask:roses"}, {"text": "🖼 Portret narxi", "callback_data": "ask:portrait"}],
             [{"text": "💳 Karta", "callback_data": "ask:card"}],
             [{"text": "🤖 Avto-tasdiqni " + ("o‘chirish" if auto else "yoqish"), "callback_data": "auto:" + ("off" if auto else "on")}],
             [{"text": "👥 Sotib olganlar", "callback_data": "buyers:0"}],
@@ -147,9 +156,9 @@ class Bot:
 
     async def _answered(self, asked, text):
         shop = self.shop
-        if asked == "bouquet" and text.strip() == "-":
-            await shop.set("bouquet", "")
-        elif asked in ("price", "bouquet"):
+        if asked in EXTRAS and text.strip() == "-":
+            await shop.set(asked, "")
+        elif asked == "price" or asked in EXTRAS:
             digits = re.sub(r"[\s.,]|so.?m|сум", "", text.lower())
             if not re.fullmatch(r"\d{1,9}", digits):
                 return await shop.tell(shop.admin, "Faqat raqam yozing, masalan: <code>15000</code>")
@@ -195,7 +204,7 @@ class Bot:
     async def _buyer(self, user_id):
         """What one customer has, and the buttons that take it away."""
         shop = self.shop
-        name, buyers, (_, flowers), free, links = await asyncio.gather(
+        name, buyers, bought, free, links = await asyncio.gather(
             self._name(user_id), shop.buyers(), shop.bought(user_id), shop.free_users(), shop.open_links(user_id))
         paid, given = dict(buyers).get(user_id), user_id in [u["user_id"] for u in free]
         buttons = []
@@ -205,7 +214,8 @@ class Bot:
             buttons.append([{"text": "🚪 Chiqarish, havolalari ham o‘chsin", "callback_data": f"outall:{user_id}"}])
         await shop.tell(shop.admin, "\n".join(filter(None, [
             f"👤 <b>{escape(name) or 'Ismi noma’lum'}</b>\n🆔 <code>{user_id}</code>",
-            f"💰 To‘lagan: <b>{money(paid)}</b>" + (" (gullar ham ochiq)" if flowers else "") if paid else "💰 Amaldagi to‘lovi yo‘q",
+            f"💰 To‘lagan: <b>{money(paid)}</b>" if paid else "💰 Amaldagi to‘lovi yo‘q",
+            "🔓 Doim ochiq: " + ", ".join(opened) if (opened := [name for extra, name in NAMES.items() if extra in bought]) else None,
             "🎁 Bepul ro‘yxatida" if given else None,
             f"🔗 Ishlab turgan havolalari: <b>{links}</b>",
             "\nChiqarilgan odam yangi havola uchun qaytadan to‘laydi, chekini faqat siz tasdiqlaysiz." if buttons else None,

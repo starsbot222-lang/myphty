@@ -60,6 +60,37 @@ class S {
   String flowersFor(int n, {bool formal = false}) => n == 1
       ? _(formal ? 'Bu gul sizga' : 'Bu gul senga', formal ? 'Этот цветок для вас' : 'Этот цветок для тебя')
       : _(formal ? 'Bu gullar sizga' : 'Bu gullar senga', formal ? 'Эти цветы для вас' : 'Эти цветы для тебя');
+  /// The price of something that is paid for once and then free.
+  String once(int price) => _('+${money(price)}, bir marta', '+${money(price)}, один раз');
+  String get roses => _('101 ta atirgul', '101 роза');
+  String get rosesHint => _('Birma-bir ochiladigan katta guldasta', 'Большой букет, что раскрывается роза за розой');
+  String get roseTone => _('Atirgullar rangi', 'Цвет роз');
+  String get heartTone => _('Ichidagi yurakcha', 'Сердечко внутри');
+  String get noHeart => _('Yurakchasiz', 'Без сердечка');
+
+  /// Said while they open, one after another.
+  String rosesFor(int n, {bool formal = false}) => ru
+      ? '$n ${_plural(n, 'роза', 'розы', 'роз')} для ${formal ? 'вас' : 'тебя'}'
+      : '${formal ? 'Sizga' : 'Senga'} $n ta atirgul';
+
+  /// The colours chosen, as indices of [toneNames].
+  String describeRoses(int rose, int? heart) =>
+      toneNames[rose] + (heart == null ? '' : _(', yurakchasi ', ', сердечко: ') + toneNames[heart].toLowerCase());
+  String get portrait => _('Rasmdan portret', 'Портрет по фото');
+  String get portraitHint => _('Minglab zarradan yig‘iladi', 'Собирается из тысяч частиц');
+  String get portraitAbout => _('Uning rasmini tanlang: minglab zarra uchib kelib, yuziga aylanadi',
+      'Выберите фото: тысячи частиц слетятся и сложатся в лицо');
+  String get portraitReady => _('Portret tayyor', 'Портрет готов');
+  String get pickPhoto => _('Rasm tanlash', 'Выбрать фото');
+  String get otherPhoto => _('Boshqa rasm', 'Другое фото');
+  String get movePhoto => _('Suring yoki ikki barmoq bilan kattalashtiring', 'Двигайте или увеличивайте двумя пальцами');
+  String get brightness => _('Yorug‘lik', 'Яркость');
+  String get noBackground => _('Fonsiz', 'Без фона');
+  String get photoStays => _('Rasmning o‘zi hech qayerga yuborilmaydi, havolada faqat zarrali portret bo‘ladi.',
+      'Само фото никуда не отправляется, в ссылке будет только портрет из частиц.');
+  String get badPhoto => _('Bu rasmni ochib bo‘lmadi. Boshqasini tanlang.', 'Не удалось открыть это фото. Выберите другое.');
+  String get onlyYou => _('Yuragimda faqat sen', 'В моём сердце только ты');
+  String get dearest => _('Eng aziz insonim', 'Самый дорогой мне человек');
   String get theme => _('Rang', 'Цвет');
   String get preview => _('Ko‘rib chiqish', 'Посмотреть');
   String get ready => _('Havola tayyor', 'Ссылка готова');
@@ -103,6 +134,8 @@ class S {
   String problem(String code) => switch (code) {
         'not_ready' => _('Hozircha havola olib bo‘lmaydi. Birozdan keyin urinib ko‘ring.', 'Сейчас получить ссылку нельзя. Попробуйте чуть позже.'),
         'no_bouquet' => _('Hozircha guldasta qo‘shib bo‘lmaydi. Uni olib tashlab, qayta urinib ko‘ring.', 'Букет сейчас добавить нельзя. Уберите его и попробуйте снова.'),
+        'no_roses' => _('Hozircha 101 ta atirgul qo‘shib bo‘lmaydi. Uni olib tashlab, qayta urinib ko‘ring.', '101 розу сейчас добавить нельзя. Уберите её и попробуйте снова.'),
+        'no_portrait' => _('Hozircha portret qo‘shib bo‘lmaydi. Uni olib tashlab, qayta urinib ko‘ring.', 'Портрет сейчас добавить нельзя. Уберите его и попробуйте снова.'),
         'in_review' => _('Oldingi cheklaringiz tekshirilmoqda. Biroz kuting.', 'Ваши предыдущие чеки проверяются. Подождите немного.'),
         'bad_file' => _('Chek rasm yoki PDF bo‘lishi kerak.', 'Чек должен быть изображением или PDF.'),
         'too_large' => _('Fayl juda katta. 20 MB dan kichigini tanlang.', 'Файл слишком большой. Выберите файл меньше 20 МБ.'),

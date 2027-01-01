@@ -26,15 +26,21 @@ class Refused(Exception):
     """The request makes no sense right now; the message says why, as a code."""
 
 
+# What a greeting may have on top, each for a price of its own, and how it is written:
+# flowers, the two colours of a hundred and one roses, the light of each point of a portrait.
+EXTRAS = {"bouquet": BOUQUET, "roses": re.compile("[a-h]{1,2}"), "portrait": re.compile("[A-Za-z0-9_-]{12288}")}
+
+
 def clean_greeting(data):
     """Checks what the app sent. The app itself cuts texts to their exact length."""
-    limits = {"name": 100, "letter": 3000, "question": 500, "theme": 20, "lang": 2, "since": 10, "kind": 10, "whom": 10, "bouquet": 14}
+    limits = {"name": 100, "letter": 3000, "question": 500, "theme": 20, "lang": 2, "since": 10, "kind": 10, "whom": 10,
+              "bouquet": 14, "roses": 2, "portrait": 12288}
     if not isinstance(data, dict):
         raise Refused("bad_greeting")
     g = {k: data.get(k) or "" for k in limits}
     if any(not isinstance(v, str) or len(v) > limits[k] for k, v in g.items()) or not g["name"].strip():
         raise Refused("bad_greeting")
-    if g["bouquet"] and not BOUQUET.fullmatch(g["bouquet"]):
+    if any(g[extra] and not written.fullmatch(g[extra]) for extra, written in EXTRAS.items()):
         raise Refused("bad_greeting")
     if g["since"]:
         try:
@@ -72,9 +78,9 @@ class Shop:
         value = await self.setting("price")
         return int(value) if value else None
 
-    async def bouquet_price(self):
-        """What all the flowers cost, paid once together with a link. None: customers are not offered any."""
-        value = await self.setting("bouquet")
+    async def extra_price(self, extra):
+        """What one of the EXTRAS costs, paid once together with a link. None: customers are not offered it."""
+        value = await self.setting(extra)
         return int(value) if value else None
 
     async def card(self):
@@ -95,9 +101,9 @@ class Shop:
         return bool(await self.db.run("SELECT 1 AS yes FROM free_users WHERE user_id = $1", user_id))
 
     async def bought(self, user_id):
-        """Whether they have paid for links, and for flowers. One pays for each once: after that all links and all bouquets are free."""
+        """What they have paid for: "link", and any of the EXTRAS. One pays for each once: after that it is always free."""
         rows = await self.db.run(f"SELECT greeting FROM orders WHERE user_id = $1 AND {PAID}", user_id)
-        return bool(rows), any(json.loads(r["greeting"]).get("bouquet") for r in rows)
+        return {"link"}.union(*(extras_of(json.loads(r["greeting"])) for r in rows)) if rows else set()
 
     async def buyers(self):
         """Those who have bought something that still holds, and for how much, the latest first."""
@@ -157,18 +163,18 @@ class Shop:
         }
 
     async def account(self, user_id):
-        rows, free, (links, flowers) = await asyncio.gather(self.db.run(
+        rows, free, bought = await asyncio.gather(self.db.run(
             "SELECT * FROM orders WHERE user_id = $1 AND (status <> 'done' OR expires IS NULL OR expires > $2) ORDER BY id DESC LIMIT 1", user_id, int(time.time())),
             self.is_free(user_id), self.bought(user_id))
         price, order = await self.price(), rows[0] if rows else None
-        free_link = free or links or price == 0
-        bouquet = 0 if free or flowers else await self.bouquet_price()
-        if order and order["status"] in ("unpaid", "rejected") and free_link and (bouquet == 0 or not json.loads(order["greeting"]).get("bouquet")):
+        free_link = free or "link" in bought or price == 0
+        costs = {extra: 0 if free or extra in bought else await self.extra_price(extra) for extra in EXTRAS}
+        if order and order["status"] in ("unpaid", "rejected") and free_link and not any(costs[extra] != 0 for extra in extras_of(json.loads(order["greeting"]))):
             order = None  # a bill from before they stopped having to pay
         return {
             "free": free_link,
             "price": price,
-            "bouquet": bouquet,
+            **costs,
             "order": await self.view(order) if order else None,
         }
 
@@ -179,13 +185,15 @@ class Shop:
     async def place(self, user_id, greeting):
         """Returns a finished order for those who need not pay, else one to pay for."""
         now, text = int(time.time()), json.dumps(greeting, ensure_ascii=False)
-        free, (links, flowers) = await asyncio.gather(self.is_free(user_id), self.bought(user_id))
-        price, (card, _) = 0 if links else await self.price(), await self.card()
-        if greeting["bouquet"] and not free and not flowers:
-            extra = await self.bouquet_price()
-            if extra is None:
-                raise Refused("no_bouquet")
-            price = None if price is None else price + extra
+        free, bought = await asyncio.gather(self.is_free(user_id), self.bought(user_id))
+        price, (card, _) = 0 if "link" in bought else await self.price(), await self.card()
+        for extra in extras_of(greeting):
+            if free or extra in bought:
+                continue
+            more = await self.extra_price(extra)
+            if more is None:
+                raise Refused("no_" + extra)
+            price = None if price is None else price + more
         if free or price == 0:
             order = (await self.db.run(
                 "INSERT INTO orders (user_id, greeting, price, status, token, created) VALUES ($1, $2, 0, 'done', $3, $4) RETURNING *",
@@ -244,7 +252,7 @@ class Shop:
         name = " ".join(filter(None, [user.get("first_name"), user.get("last_name")]))
         nick = f" @{user['username']}" if user.get("username") else ""
         caption = (f"🧾 <b>Chek</b> · buyurtma #{order['id']}\n💰 <b>{money(order['price'])}</b>\n👤 {escape(name)}{escape(nick)}\n"
-                   f"🆔 <code>{user['id']}</code>\n💌 Kimga: {escape(g['name'])}{' · 💐 guldasta bilan' if g.get('bouquet') else ''}\n\nPul tushgan bo‘lsa, tasdiqlang.")
+                   f"🆔 <code>{user['id']}</code>\n💌 Kimga: {escape(g['name'])}{''.join(' · ' + WITH[extra] for extra in extras_of(g))}\n\nPul tushgan bo‘lsa, tasdiqlang.")
         buttons = {"inline_keyboard": [[
             {"text": "✅ Ha", "callback_data": f"ok:{order['id']}"},
             {"text": "❌ Yo‘q", "callback_data": f"no:{order['id']}"},
@@ -397,6 +405,14 @@ class Shop:
         except TelegramError as e:
             print("message not delivered:", e, flush=True)
             return False
+
+
+WITH = {"bouquet": "💐 guldasta bilan", "roses": "🌹 101 atirgul bilan", "portrait": "🖼 portret bilan"}
+
+
+def extras_of(greeting):
+    """Which of the EXTRAS it has."""
+    return [extra for extra in EXTRAS if greeting.get(extra)]
 
 
 def invitation(greeting):
