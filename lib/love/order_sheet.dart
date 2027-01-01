@@ -167,6 +167,7 @@ class _OrderSheetState extends State<_OrderSheet> {
           _box(order.link, maxLines: 2),
           const SizedBox(height: 10),
           _text(s.lasts, size: 14),
+          if (order.left case final left?) ...[const SizedBox(height: 10), _text(s.linksLeft(left), color: Colors.white)],
           const SizedBox(height: 16),
           CopyButton(s.copy, text: order.link, s: s, palette: p),
           const SizedBox(height: 12),

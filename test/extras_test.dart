@@ -126,7 +126,7 @@ void main() {
     String sum(int price) => const S(false).money(price);
     Finder billed(int price) => find.text(sum(price));
     expect([billed(15000), billed(10000), billed(25000)], everyElement(findsOneWidget));
-    expect(find.text('Bir marta to‘laysiz, keyin havolalar ham, Pro ham butunlay bepul.'), findsOneWidget);
+    expect(find.text('Bitta to‘lov bilan 5 ta havola yaratasiz, Pro esa doim ochiq qoladi.'), findsOneWidget);
     // Both may be given, for the price of one.
     await tap(t, field('flowers'));
     await tap(t, find.text('Birgina atirgul'));
@@ -146,8 +146,28 @@ void main() {
     expect(clear('flowers'), findsOneWidget);
     await tap(t, clear('flowers'));
     expect(find.text(create(15000)), findsOneWidget);
-    expect([billed(15000), find.text('Bir marta to‘laysiz, keyin havolalar butunlay bepul.')], everyElement(findsOneWidget));
+    expect([billed(15000), find.text('5 ta havola'), find.text('Bitta to‘lov bilan 5 ta havola yaratasiz.')], everyElement(findsOneWidget));
     expect([billed(10000), find.text('Jami')], everyElement(findsNothing));
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('who has links left is told how many, and pays for Pro alone', (t) async {
+    phone(t);
+    serve({
+      'GET api/me': {'free': true, 'left': 3, 'links': 5, 'price': 5000, 'bouquet': 10000, 'order': null},
+      'POST api/orders': {...bill, 'status': 'done', 'price': 0, 'link': 'https://x/?g=a', 'left': 2},
+    });
+    await Server.loadAccount();
+    await t.pumpWidget(const MaterialApp(home: ComposeScreen(name: 'Madina', lang: 'uz')));
+    await run(t, 500);
+    expect(find.text('Yana 3 ta havola yaratishingiz mumkin.'), findsOneWidget);
+    await tap(t, field('roses'));
+    await tap(t, find.text('Tayyor'));
+    expect([find.text('to‘langan'), find.text(create(10000))], everyElement(findsOneWidget));
+    expect(find.text('Pro uchun bir marta to‘laysiz, keyin u doim ochiq. Yana 3 ta havola yaratishingiz mumkin.'), findsOneWidget);
+    await tap(t, clear('roses'));
+    await tap(t, find.text('Havola yaratish'));
+    expect([find.text('Havola tayyor'), find.text('Yana 2 ta havola yaratishingiz mumkin.')], everyElement(findsOneWidget));
     expect(t.takeException(), isNull);
   });
 
@@ -162,7 +182,7 @@ void main() {
       await run(t, 500);
       expect(find.text('Havola yaratish'), findsOneWidget);
       expect(field('roses'), findsOneWidget);
-      expect(find.textContaining('Bir marta'), findsNothing);
+      expect(find.textContaining('Bitta to‘lov'), findsNothing);
       await tap(t, field('roses'));
       await tap(t, find.text('Tayyor'));
       expect(find.text('Havola yaratish'), findsOneWidget); // as it costs them nothing
@@ -174,7 +194,7 @@ void main() {
     for (final price in [5000, 10000, 15000]) {
       expect(find.text(sum(price)), findsOneWidget);
     }
-    expect(find.text('Mijoz shuni to‘laydi. Siz adminsiz, sizga bepul.'), findsOneWidget);
+    expect(find.text('Mijoz shuni 5 ta havola uchun to‘laydi. Siz adminsiz, sizga bepul.'), findsOneWidget);
     await open(5000, null);
     expect(find.textContaining('Mijozlarga hozir ko‘rinmaydi'), findsOneWidget);
     await open(null, 0);
@@ -245,7 +265,7 @@ void main() {
     expect(field('portrait'), findsNothing);
     expect(field('flowers'), findsNothing);
     expect(find.textContaining('Sovg‘a'), findsNothing);
-    expect(find.text('Bir marta to‘laysiz, keyin havolalar butunlay bepul.'), findsOneWidget);
+    expect(find.text('Bitta to‘lov bilan 5 ta havola yaratasiz.'), findsOneWidget);
   });
 
   testWidgets('the story shows the portrait after the name and gives the roses', (t) async {

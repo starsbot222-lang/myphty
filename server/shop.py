@@ -7,12 +7,14 @@ import time
 from datetime import date
 from html import escape
 from urllib.parse import quote
+from weakref import WeakValueDictionary
 
 from ocr import read_text
 from receipt import doubts_and_marks, may_be_receipt, read_well
 from telegram import TelegramError
 from texts import card_text, money, texts
 
+LINKS = 5  # that one payment is good for
 LINK_LIFE = 24 * 3600  # seconds, counted from when the recipient first opens the link; it waits for that as long as need be
 REMEMBER = 60  # seconds for which settings are not asked of the database again
 MAX_ANSWERS = 5  # so that nobody can flood a sender through an open link
@@ -69,6 +71,7 @@ class Shop:
         self._checks = {}  # order id: the task that reads its receipt, until there is a verdict
         self._sent = set()  # orders whose link has reached the chat, as far as is known since the start
         self._wrong = {}  # customer: how many pictures in a row were no receipts
+        self._placing = WeakValueDictionary()  # customer: a lock, or two orders at once might both take the last link
         self._reading = asyncio.Lock()  # one at a time, as memory is scarce
 
     # Settings
@@ -116,9 +119,19 @@ class Shop:
         return bool(await self.db.run("SELECT 1 AS yes FROM free_users WHERE user_id = $1", user_id))
 
     async def bought(self, user_id):
-        """Whether they have paid for links, and for the EXTRAS. One pays for each once: after that all links and all extras are free."""
-        rows = await self.db.run(f"SELECT greeting, created FROM orders WHERE user_id = $1 AND {PAID}", user_id)
-        return bool(rows), any(pro_in(json.loads(r["greeting"]), r["created"]) for r in rows)
+        """How many links they may still make of those they have paid for, and whether they have paid for the EXTRAS, which then stay open for good.
+
+        None stands for any number of links: whoever paid before there was a limit was promised that."""
+        rows, [counted] = await asyncio.gather(
+            self.db.run(f"SELECT greeting, created, links FROM orders WHERE user_id = $1 AND {PAID}", user_id),
+            self.db.run("SELECT sum(links) AS links FROM orders WHERE user_id = $1 AND status = 'done' AND id NOT IN (SELECT order_id FROM ended)", user_id))
+        left = None if any(r["links"] is None for r in rows) else max(0, int(counted["links"] or 0))
+        return left, any(pro_in(json.loads(r["greeting"]), r["created"]) for r in rows)
+
+    async def left(self, user_id):
+        """How many links they may still make before they have to pay again. None if they need not pay at all."""
+        free, price, (left, _) = await asyncio.gather(self.is_free(user_id), self.price(), self.bought(user_id))
+        return None if free or price == 0 else left
 
     async def buyers(self):
         """Those who have bought something that still holds, and for how much, the latest first."""
@@ -134,7 +147,8 @@ class Shop:
         """Ends all that this customer has for free, whether bought or given, and on request the links made so far.
 
         They may buy again, but it is for the admin to approve. None if there is nothing to end, else whether they could be told."""
-        ended = await self.db.run(f"INSERT INTO ended (order_id) SELECT id FROM orders WHERE user_id = $1 AND {PAID} RETURNING order_id", user_id)
+        ended = await self.db.run("INSERT INTO ended (order_id) SELECT id FROM orders WHERE user_id = $1 AND status = 'done' AND (price > 0 OR links < 0)"
+                                  " AND id NOT IN (SELECT order_id FROM ended) RETURNING order_id", user_id)  # also what was taken from the number of links
         ended += await self.db.run("DELETE FROM free_users WHERE user_id = $1 RETURNING user_id", user_id)
         if links:  # whoever was sent one sees that its time is over
             ended += await self.db.run(
@@ -176,19 +190,23 @@ class Shop:
             "link": self.link(order) if done else "",
             "sent": done and order["id"] in self._sent,
             "invitation": invitation(json.loads(order["greeting"])) if done else "",
+            "left": await self.left(order["user_id"]) if done else None,
         }
 
     async def account(self, user_id):
-        rows, free, (links, extras) = await asyncio.gather(self.db.run(
+        rows, free, (left, extras) = await asyncio.gather(self.db.run(
             "SELECT * FROM orders WHERE user_id = $1 AND (status <> 'done' OR expires IS NULL OR expires > $2) ORDER BY id DESC LIMIT 1", user_id, int(time.time())),
             self.is_free(user_id), self.bought(user_id))
         price, order = await self.price(), rows[0] if rows else None
-        free_link = free or links or price == 0
+        unlimited = free or left is None or price == 0
+        free_link = unlimited or left > 0
         extras_price = 0 if free or extras else await self.extras_price()
         if order and order["status"] in ("unpaid", "rejected") and free_link and (extras_price == 0 or not extras_of(json.loads(order["greeting"]))):
             order = None  # a bill from before they stopped having to pay
         account = {
             "free": free_link,
+            "left": None if unlimited else left,
+            "links": LINKS,
             "price": price,
             "bouquet": extras_price,
             "order": await self.view(order) if order else None,
@@ -203,9 +221,20 @@ class Shop:
 
     async def place(self, user_id, greeting):
         """Returns a finished order for those who need not pay, else one to pay for."""
+        lock = self._placing.setdefault(user_id, asyncio.Lock())
+        async with lock:
+            return await self._place(user_id, greeting)
+
+    async def _place(self, user_id, greeting):
         now, text = int(time.time()), json.dumps(greeting, ensure_ascii=False)
-        free, (links, extras) = await asyncio.gather(self.is_free(user_id), self.bought(user_id))
-        price, (card, _) = 0 if links else await self.price(), await self.card()
+        free, (left, extras) = await asyncio.gather(self.is_free(user_id), self.bought(user_id))
+        price, (card, _) = await self.price(), await self.card()
+        if free or left is None or price == 0:
+            price, links = 0, 0
+        elif left:
+            price, links = 0, -1
+        else:
+            links = LINKS - 1  # as this order is the first of them
         if extras_of(greeting) and not free and not extras:
             more = await self.extras_price()
             if more is None:
@@ -213,8 +242,8 @@ class Shop:
             price = None if price is None else price + more
         if free or price == 0:
             order = (await self.db.run(
-                "INSERT INTO orders (user_id, greeting, price, status, token, created) VALUES ($1, $2, 0, 'done', $3, $4) RETURNING *",
-                user_id, text, secrets.token_urlsafe(9), now))[0]
+                "INSERT INTO orders (user_id, greeting, price, status, token, created, links) VALUES ($1, $2, 0, 'done', $3, $4, $5) RETURNING *",
+                user_id, text, secrets.token_urlsafe(9), now, links))[0]
             await self.send_link(order)
             return order
         if price is None or not card:
@@ -226,13 +255,13 @@ class Shop:
         before = await self.db.run(
             "SELECT id, price FROM orders WHERE user_id = $1 AND status IN ('unpaid', 'rejected') ORDER BY id DESC LIMIT 1", user_id)
         rows = before and await self.db.run(
-            "UPDATE orders SET greeting = $1, price = $2, created = $3 WHERE id = $4 AND status IN ('unpaid', 'rejected') RETURNING *",
-            text, price, now, before[0]["id"])
+            "UPDATE orders SET greeting = $1, price = $2, created = $3, links = $4 WHERE id = $5 AND status IN ('unpaid', 'rejected') RETURNING *",
+            text, price, now, links, before[0]["id"])
         if rows and before[0]["price"] == price:
             return rows[0]
         order = rows[0] if rows else (await self.db.run(
-            "INSERT INTO orders (user_id, greeting, price, status, created) VALUES ($1, $2, $3, 'unpaid', $4) RETURNING *",
-            user_id, text, price, now))[0]
+            "INSERT INTO orders (user_id, greeting, price, status, created, links) VALUES ($1, $2, $3, 'unpaid', $4, $5) RETURNING *",
+            user_id, text, price, now, links))[0]
         await self.send_bill(order)
         return order
 
@@ -240,13 +269,16 @@ class Shop:
         """Also in the chat, as the app may be closed by the time one has paid."""
         g = json.loads(order["greeting"])
         card, holder = await self.card()
-        await self.tell(order["user_id"], texts(g["lang"])["pay"].format(
-            name=escape(g["name"]), price=money(order["price"], g["lang"]), card=card_text(card), holder=escape(holder)))
+        t = texts(g["lang"])
+        await self.tell(order["user_id"], t["pay"].format(
+            name=escape(g["name"]), price=money(order["price"], g["lang"]), card=card_text(card), holder=escape(holder),
+            links=t["pay_links"].format(n=LINKS) if (order["links"] or 0) > 0 else ""))
 
     async def send_link(self, order):
         g = json.loads(order["greeting"])
-        t, link = texts(g["lang"]), self.link(order)
-        sent = await self.tell(order["user_id"], t["done"].format(name=escape(g["name"]), link=link), [[
+        t, link, left = texts(g["lang"]), self.link(order), await self.left(order["user_id"])
+        number = "" if left is None else "\n\n" + (t["left"].format(n=left) if left else t["none_left"])
+        sent = await self.tell(order["user_id"], t["done"].format(name=escape(g["name"]), link=link) + number, [[
             {"text": t["open_link"], "web_app": {"url": link}},  # tells who looks, so that the sender may at any time
             {"text": t["share"], "url": f"https://t.me/share/url?url={quote(link, safe='')}&text={quote(invitation(g), safe='')}"},
         ]])

@@ -7,12 +7,12 @@ from datetime import datetime
 from html import escape
 
 from news import TASHKENT
-from shop import UNREACHED, Refused
+from shop import LINKS, UNREACHED, Refused
 from telegram import TelegramError
 from texts import card_text, money, texts
 
 ASK = {
-    "price": "💰 Havola necha so‘m? Mijoz buni bir marta to‘laydi, keyingi havolalari bepul. Raqam yozing, masalan: <code>15000</code>\n\n0 yozsangiz, hammaga bepul bo‘ladi.",
+    "price": f"💰 {LINKS} ta havola necha so‘m? Mijoz shu narxga {LINKS} ta havola yaratadi, keyin qaytadan to‘laydi. Raqam yozing, masalan: <code>15000</code>\n\n0 yozsangiz, hammaga bepul bo‘ladi.",
     "bouquet": "⭐️ Pro necha so‘m? Guldasta, katta guldasta (101 ta atirgul), rasmdan portret, koinot, Parij va to‘rt fasl hikoyalari: hammasiga bitta narx. Mijoz buni bir marta, havola bilan birga to‘laydi, keyin hammasi unga doim ochiq. Raqam yozing, masalan: <code>10000</code>\n\n0 yozsangiz, bepul bo‘ladi. <code>-</code> yozsangiz, mijozlarga ko‘rinmaydi.",
     "card": "💳 Karta raqami va egasining ismini bitta xabarda yozing, masalan:\n<code>8600 1234 5678 9012 Aliyev Vali</code>",
     "buyer": "🔎 Mijozning Telegram ID raqamini yozing. U har bir chek ostida 🆔 yonida turadi.",
@@ -113,7 +113,7 @@ class Bot:
             shop.price(), shop.extras_price(), shop.card(), shop.free_users(), shop.checks_receipts(), shop.buyers(), shop.waiting())
         lines = [
             "⚙️ <b>Admin</b>\n",
-            "💰 Havola narxi: " + ("<b>kiritilmagan</b>" if price is None else "<b>hammaga bepul</b>" if price == 0 else f"<b>{money(price)}</b>"),
+            f"💰 {LINKS} ta havola narxi: " + ("<b>kiritilmagan</b>" if price is None else "<b>hammaga bepul</b>" if price == 0 else f"<b>{money(price)}</b>"),
             "⭐️ Pro narxi: " + ("<b>kiritilmagan</b>, mijozlarga ko‘rinmaydi" if extras is None else "<b>bepul</b>" if extras == 0 else f"<b>+{money(extras)}</b>"),
             "💳 Karta: " + (f"<code>{card_text(card)}</code> {escape(holder)}" if card else "<b>kiritilmagan</b>"),
             f"👥 Sotib olganlar: <b>{len(buyers)}</b>",
@@ -260,7 +260,7 @@ class Bot:
     async def _buyer(self, user_id):
         """What one customer has, and the buttons that take it away."""
         shop = self.shop
-        name, buyers, (_, extras), free, links = await asyncio.gather(
+        name, buyers, (left, extras), free, links = await asyncio.gather(
             self._name(user_id), shop.buyers(), shop.bought(user_id), shop.free_users(), shop.open_links(user_id))
         paid, given = dict(buyers).get(user_id), user_id in [u["user_id"] for u in free]
         buttons = []
@@ -271,6 +271,7 @@ class Bot:
         await shop.tell(shop.admin, "\n".join(filter(None, [
             f"👤 <b>{escape(name) or 'Ismi noma’lum'}</b>\n🆔 <code>{user_id}</code>",
             f"💰 To‘lagan: <b>{money(paid)}</b>" + (" (gullar va portret ham ochiq)" if extras else "") if paid else "💰 Amaldagi to‘lovi yo‘q",
+            ("🎟 Yana yaratishi mumkin: " + ("<b>cheksiz</b> (cheklovdan oldin to‘lagan)" if left is None else f"<b>{left} ta</b>")) if paid else None,
             "🎁 Bepul ro‘yxatida" if given else None,
             f"🔗 Ishlab turgan havolalari: <b>{links}</b>",
             "\nChiqarilgan odam yangi havola uchun qaytadan to‘laydi, chekini faqat siz tasdiqlaysiz." if buttons else None,

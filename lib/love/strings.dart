@@ -54,15 +54,23 @@ class S {
   /// For the admin, who sees them all the same.
   String get giftsHidden => _('Mijozlarga hozir ko‘rinmaydi: Pro narxi qo‘yilmagan. Botda /admin ni oching.',
       'Клиенты этого пока не видят: цена Pro не указана. Откройте /admin в боте.');
+  String billLinks(int n) => _('$n ta havola', '$n ${_plural(n, 'ссылка', 'ссылки', 'ссылок')}');
   String get billLink => _('Havola', 'Ссылка');
+  String get paid => _('to‘langan', 'оплачено');
   String get billTotal => _('Jami', 'Итого');
   String get free => _('bepul', 'бесплатно');
   String get noPrice => _('narxi qo‘yilmagan', 'цена не указана');
-  String payOnce({required bool gifts}) => gifts
-      ? _('Bir marta to‘laysiz, keyin havolalar ham, Pro ham butunlay bepul.', 'Платите один раз, потом и ссылки, и Pro навсегда бесплатны.')
-      : _('Bir marta to‘laysiz, keyin havolalar butunlay bepul.', 'Платите один раз, потом ссылки навсегда бесплатны.');
-  String billForAdmin({required bool priced}) => priced
-      ? _('Mijoz shuni to‘laydi. Siz adminsiz, sizga bepul.', 'Это платит клиент. Вы админ, для вас бесплатно.')
+
+  /// What the payment is good for: a number of [links], unless they need not be paid for, and [gifts].
+  String payFor({required int? links, required bool gifts}) => links == null
+      ? _('Pro uchun bir marta to‘laysiz, keyin u doim ochiq.', 'За Pro платите один раз, потом он всегда открыт.')
+      : _('Bitta to‘lov bilan $links ta havola yaratasiz', 'За один платёж вы создадите ${billLinks(links)}') +
+          (gifts ? _(', Pro esa doim ochiq qoladi.', ', а Pro останется открытым навсегда.') : '.');
+  String linksLeft(int n) => n == 0
+      ? _('To‘lovingizdagi havolalar tugadi. Keyingisi uchun qaytadan to‘laysiz.', 'Оплаченные ссылки закончились. За следующую нужно будет заплатить снова.')
+      : _('Yana $n ta havola yaratishingiz mumkin.', 'Вы можете создать ещё ${billLinks(n)}.');
+  String billForAdmin({required bool priced, required int links}) => priced
+      ? _('Mijoz shuni $links ta havola uchun to‘laydi. Siz adminsiz, sizga bepul.', 'Столько клиент платит за ${billLinks(links)}. Вы админ, для вас бесплатно.')
       : _('Mijoz hozir havola ololmaydi: botda /admin ni ochib, narx qo‘ying.', 'Клиент пока не может получить ссылку: укажите цену в боте, /admin.');
   String get pickBouquet => _('Guldasta tanlang', 'Выберите букет');
   String get makeBouquet => _('O‘zim yasayman', 'Собрать самому');

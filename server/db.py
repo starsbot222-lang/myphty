@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS orders (
   token TEXT UNIQUE,
   created BIGINT NOT NULL,
   expires BIGINT,
-  answers BIGINT NOT NULL DEFAULT 0
+  answers BIGINT NOT NULL DEFAULT 0,
+  links BIGINT
 );
 CREATE INDEX IF NOT EXISTS orders_by_user ON orders (user_id, id);
 CREATE TABLE IF NOT EXISTS receipts (mark TEXT PRIMARY KEY, order_id BIGINT NOT NULL);
@@ -36,6 +37,10 @@ CREATE TABLE IF NOT EXISTS people (
   gone BIGINT NOT NULL DEFAULT 0
 );
 """
+
+# What it adds to the number of links its customer may still make, or takes from it. Null is for
+# orders from before there was such a number: one that was paid for then is good for any number.
+LINKS = "ALTER TABLE orders ADD COLUMN {} links BIGINT"
 
 
 def clean_url(url):
@@ -54,6 +59,7 @@ class Postgres:
         self._pool = await asyncpg.create_pool(
             clean_url(url), min_size=0, max_size=5, statement_cache_size=0, max_inactive_connection_lifetime=240, command_timeout=20)
         await self._pool.execute(SCHEMA.format(serial="BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY"))
+        await self._pool.execute(LINKS.format("IF NOT EXISTS"))
 
     async def run(self, sql, *args):
         try:
@@ -72,6 +78,8 @@ class Sqlite:
         self._db = sqlite3.connect(path, isolation_level=None)
         self._db.row_factory = sqlite3.Row
         self._db.executescript(SCHEMA.format(serial="INTEGER PRIMARY KEY AUTOINCREMENT"))
+        if "links" not in [column["name"] for column in self._db.execute("PRAGMA table_info(orders)")]:
+            self._db.execute(LINKS.format(""))
 
     async def run(self, sql, *args):
         return [dict(r) for r in self._db.execute(re.sub(r"\$(\d+)", r"?\1", sql), args).fetchall()]

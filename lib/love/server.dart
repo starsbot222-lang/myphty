@@ -23,6 +23,7 @@ class Order {
         holder = j['holder'] as String,
         link = j['link'] as String,
         invitation = j['invitation'] as String,
+        left = j['left'] as int?,
         sent = j['sent'] == true;
   final int id, price;
 
@@ -32,6 +33,10 @@ class Order {
 
   /// Whether the [link] is known to have reached the chat with the bot too.
   final bool sent;
+
+  /// How many more links may be made of those paid for, once this one is there.
+  /// Null for those who pay nothing.
+  final int? left;
 }
 
 /// For a link, and once for all that may be added to it; null where the admin has
@@ -43,6 +48,8 @@ class Account {
   Account.fromJson(Map<String, dynamic> j)
       : price = j['free'] == true ? 0 : j['price'] as int?,
         extras = j['bouquet'] as int?,
+        left = j['left'] as int?,
+        links = j['links'] as int? ?? 5,
         customers = switch (j['customers']) {
           {'price': int? link, 'bouquet': int? extras} => (link: link, extras: extras),
           _ => null,
@@ -53,6 +60,12 @@ class Account {
   /// What flowers, a hundred and one roses, a portrait and the story in Paris add
   /// to that, all together and only once; null while none are sold.
   final int? extras;
+
+  /// How many links may still be made of those paid for; null for those who pay nothing.
+  final int? left;
+
+  /// How many one payment is good for.
+  final int links;
 
   /// What others pay. Only the admin is told.
   final Prices? customers;

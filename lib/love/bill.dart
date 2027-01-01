@@ -63,8 +63,8 @@ class GiftTile extends StatelessWidget {
       );
 }
 
-/// What has to be paid, for what, and that it is only once. Nothing for those
-/// who pay nothing, except the admin: they read what their customers pay.
+/// What has to be paid, for what, and how many links that is good for, or how
+/// many are left of those paid for. Nothing for those who pay nothing, except the admin: they read what their customers pay.
 class Bill extends StatelessWidget {
   const Bill(this.account, {super.key, required this.gifts, required this.s, required this.palette});
   final Account? account;
@@ -77,7 +77,12 @@ class Bill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = account;
-    if (a == null || a.customers == null && (a.price == null || a.total(gifts: gifts) == 0)) return const SizedBox();
+    if (a == null) return const SizedBox();
+    final left = a.left ?? 0;
+    final note = TextStyle(color: palette.pale, fontSize: 14, height: 1.35);
+    if (a.customers == null && (a.price == null || a.total(gifts: gifts) == 0)) {
+      return left == 0 ? const SizedBox() : Padding(padding: const EdgeInsets.only(bottom: 14), child: Text(s.linksLeft(left), textAlign: TextAlign.center, style: note));
+    }
     final (:link, :extras) = a.customers ?? (link: a.price, extras: a.extras);
     String cost(int? price) => price == null ? s.noPrice : price == 0 ? s.free : s.money(price);
     Widget row(String what, String price, {bool strong = false}) {
@@ -94,15 +99,18 @@ class Bill extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 18),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        row(s.billLink, cost(link)),
+        left > 0 ? row(s.billLink, s.paid) : row(link == null || link == 0 ? s.billLink : s.billLinks(a.links), cost(link)),
         if (gifts) ...[
           row('Pro', cost(extras)),
           Divider(height: 13, thickness: 1, color: palette.pale.withValues(alpha: .3)),
           row(s.billTotal, cost((link ?? 0) + (extras ?? 0)), strong: true),
         ],
         const SizedBox(height: 4),
-        Text(a.customers == null ? s.payOnce(gifts: gifts) : s.billForAdmin(priced: link != null),
-            style: TextStyle(color: palette.pale, fontSize: 14, height: 1.35)),
+        Text(
+            a.customers != null
+                ? s.billForAdmin(priced: link != null, links: a.links)
+                : [s.payFor(links: link == 0 ? null : a.links, gifts: gifts), if (left > 0) s.linksLeft(left)].join(' '),
+            style: note),
       ]),
     );
   }

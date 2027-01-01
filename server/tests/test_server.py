@@ -25,7 +25,7 @@ import main  # noqa: E402
 import news  # noqa: E402
 import ocr  # noqa: E402
 import receipt  # noqa: E402
-from db import clean_url  # noqa: E402
+from db import clean_url, connect  # noqa: E402
 from shop import SPACE_IN_PRO  # noqa: E402
 from telegram import TelegramError, check_init_data  # noqa: E402
 from texts import NEWS, texts  # noqa: E402
@@ -161,7 +161,7 @@ async def test_introduces_itself_to_telegram(world):
 async def test_paid_link_from_app_to_answer(world):
     await world.open_shop()
     me = await world.api("GET", "me", 7)
-    assert me == {"free": False, "price": 15000, "bouquet": None, "order": None}
+    assert me == {"free": False, "left": 0, "links": 5, "price": 15000, "bouquet": None, "order": None}
     order = await world.api("POST", "orders", 7, json=GREETING)
     assert (order["status"], order["price"], order["card"], order["holder"], order["link"]) == (
         "unpaid", 15000, "8600 1234 5678 9012", "Aliyev Vali", "")
@@ -312,7 +312,7 @@ async def buy(world, user, greeting=GREETING, verdict="ok"):
     return await world.api("GET", f"orders/{order['id']}", user)
 
 
-async def test_a_link_is_paid_for_once(world):
+async def test_a_payment_is_good_for_five_links(world):
     await world.open_shop("5000")
     # A receipt that was turned down buys nothing.
     assert (await buy(world, 7, verdict="no"))["status"] == "rejected"
@@ -327,7 +327,9 @@ async def test_a_link_is_paid_for_once(world):
     await world.press(ADMIN, f"ok:{first['id']}")
     first = await world.api("GET", f"orders/{first['id']}", 7)
 
-    # From the second on they are free, whatever the greeting, and for good.
+    assert first["left"] == 4 and "Yana <b>4 ta</b>" in world.sent(7)[-1]["text"]
+
+    # Four more are free, whatever the greeting, also when the price changes.
     links = {first["link"]}
     for name in "Bobur", "Lola", "Aziz":
         order = await world.api("POST", "orders", 7, json={**GREETING, "name": name})
@@ -338,8 +340,17 @@ async def test_a_link_is_paid_for_once(world):
     await world.press(ADMIN, "ask:price")
     await world.write(ADMIN, "9000")
     me = await world.api("GET", "me", 7)
-    assert me["free"] and me["order"] is None
-    assert (await world.api("POST", "orders", 7, json=GREETING))["status"] == "done"
+    assert me["free"] and me["left"] == 1 and me["order"] is None
+    await world.press(ADMIN, "buyer:7")
+    assert "mumkin: <b>1 ta</b>" in world.sent(ADMIN)[-1]["text"]
+    # The last one cannot be had twice, however fast one presses.
+    last = await asyncio.gather(*(world.api("POST", "orders", 7, json=GREETING) for _ in range(3)))
+    assert sorted(o["status"] for o in last) == ["done", "unpaid", "unpaid"]
+    assert [o["left"] for o in last if o["status"] == "done"] == [0]
+    assert any("tugadi" in m["text"] for m in world.sent(7)) and "jami 5 ta havola" in world.sent(7)[-1]["text"]
+    me = await world.api("GET", "me", 7)
+    assert (me["free"], me["left"], me["order"]["price"]) == (False, 0, 9000)
+    assert (await buy(world, 7))["left"] == 4
 
     # That is so for this person alone, and free links given by the admin are no purchase.
     assert (await world.api("POST", "orders", 8, json=GREETING))["price"] == 9000
@@ -350,7 +361,79 @@ async def test_a_link_is_paid_for_once(world):
     assert (await world.api("POST", "orders", 777777, json=GREETING))["status"] == "unpaid"
 
 
-async def test_flowers_are_paid_for_once(world):
+async def test_who_paid_before_there_was_a_limit_has_none(world, tmp_path):
+    await world.open_shop("5000")
+    await buy(world, 7)
+    db = world.client.app[main.SHOP].db
+    await db.run("UPDATE orders SET links = NULL")
+    for _ in range(7):
+        order = await world.api("POST", "orders", 7, json=GREETING)
+        assert order["status"] == "done" and order["left"] is None and "🔗" not in world.sent(7)[-1]["text"]
+    me = await world.api("GET", "me", 7)
+    assert me["free"] and me["left"] is None
+    await world.press(ADMIN, "buyer:7")
+    assert "cheksiz" in world.sent(ADMIN)[-1]["text"]
+    # Until they are expelled: then it is five for them too, and none of the old ones count.
+    await world.press(ADMIN, "out:7")
+    assert (await buy(world, 7))["left"] == 4
+
+
+async def test_what_was_used_ends_with_what_was_bought(world):
+    await world.open_shop("5000")
+    for press in "out:7", None:
+        bought = await buy(world, 7)
+        for left in 3, 2:
+            assert (await world.api("POST", "orders", 7, json=GREETING))["left"] == left
+        if press:
+            await world.press(ADMIN, press)
+    # Links given for nothing are not taken from those paid for.
+    await world.press(ADMIN, "ask:free")
+    await world.write(ADMIN, "700001")
+    await world.api("POST", "orders", 700001, json=GREETING)
+    await world.press(ADMIN, "drop:700001")
+    assert (await buy(world, 700001))["left"] == 4
+    await world.press(ADMIN, "ask:price")
+    await world.write(ADMIN, "0")
+    assert (await world.api("POST", "orders", 7, json=GREETING))["left"] is None
+    await world.press(ADMIN, "ask:price")
+    await world.write(ADMIN, "5000")
+    assert (await world.api("GET", "me", 7))["left"] == 2
+    # If the money never came, paying after all gives back what is left of the five.
+    await world.press(ADMIN, f"undo:{bought['id']}")
+    assert (await world.api("GET", "me", 7))["left"] == 0
+    assert (await buy(world, 7))["left"] == 2
+
+
+async def test_flowers_alone_bring_no_links(world):
+    await world.open_shop("5000")
+    await world.press(ADMIN, "ask:bouquet")
+    await world.write(ADMIN, "10000")
+    flowers = {**GREETING, "bouquet": "aa"}
+    await buy(world, 7)
+    order = await buy(world, 7, flowers)
+    assert (order["price"], order["left"]) == (10000, 3) and "jami" not in world.sent(7)[-2]["text"]
+    for _ in range(3):
+        await world.api("POST", "orders", 7, json=flowers)
+    order = await world.api("POST", "orders", 7, json=flowers)
+    assert (order["status"], order["price"]) == ("unpaid", 5000)
+
+
+async def test_an_old_database_learns_to_count(tmp_path):
+    import sqlite3
+    path = str(tmp_path / "old")
+    old = sqlite3.connect(path)
+    old.execute("CREATE TABLE orders (id INTEGER PRIMARY KEY, user_id BIGINT, greeting TEXT, price BIGINT, status TEXT, token TEXT, created BIGINT, expires BIGINT, answers BIGINT)")
+    old.execute("INSERT INTO orders (user_id, price) VALUES (7, 5000)")
+    old.commit()
+    old.close()
+    for _ in range(2):
+        db = await connect("", path)
+        assert [r["links"] for r in await db.run("SELECT * FROM orders")] == [None]
+        await db.close()
+
+
+async def test_flowers_are_paid_for_once(world, monkeypatch):
+    monkeypatch.setattr("shop.LINKS", 50)  # not what this is about
     await world.open_shop("5000")
     await world.press(ADMIN, "ask:bouquet")
     await world.write(ADMIN, "10000")
@@ -447,7 +530,7 @@ async def test_the_admin_may_expel_a_buyer(world):
     # With their links, and in their language.
     await world.press(ADMIN, "outall:700002")
     assert "отменено" in world.sent(700002)[-1]["text"] and "не открываются" in world.sent(700002)[-1]["text"]
-    assert (await world.api("GET", "me", 700002)) == {"free": False, "price": 5000, "bouquet": 10000, "order": None}
+    assert (await world.api("GET", "me", 700002)) == {"free": False, "left": 0, "links": 5, "price": 5000, "bouquet": 10000, "order": None}
     await world.press(ADMIN, "buyer:700002")
     assert "Amaldagi to‘lovi yo‘q" in world.sent(ADMIN)[-1]["text"] and set(buttons(world.sent(ADMIN)[-1])) == {"buyers:0"}
 
@@ -617,7 +700,8 @@ async def test_one_payment_opens_flowers_roses_and_portraits(world):
         await world.api("POST", "orders", ADMIN, json={**GREETING, **wrong}, status=409)
 
 
-async def test_the_stories_that_belong_to_pro(world):
+async def test_the_stories_that_belong_to_pro(world, monkeypatch):
+    monkeypatch.setattr("shop.LINKS", 50)  # not what this is about
     await world.open_shop()
     paris = {**GREETING, "kind": "paris"}
     assert await world.api("POST", "orders", 7, json=paris, status=409) == {"error": "no_bouquet"}
