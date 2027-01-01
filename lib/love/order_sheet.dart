@@ -92,6 +92,22 @@ class _OrderSheetState extends State<_OrderSheet> {
   Widget _text(String text, {double size = 15, Color? color}) =>
       Text(text, textAlign: TextAlign.center, style: TextStyle(color: color ?? p.pale, fontSize: size, height: 1.4));
 
+  /// What to do, in order.
+  Widget _step(int n, String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Row(children: [
+          Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: p.accent),
+            child: Text('$n', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 16, height: 1.35))),
+        ]),
+      );
+
   Widget _title(String text) => Text(text, textAlign: TextAlign.center, style: serifStyle(34));
 
   Widget _box(String text, {double size = 14, int? maxLines}) => Container(
@@ -140,18 +156,21 @@ class _OrderSheetState extends State<_OrderSheet> {
           _title(s.payTitle),
           const SizedBox(height: 6),
           Text(s.money(order.price), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 18),
+          if (problem != null) ...[const SizedBox(height: 12), _text(problem, color: Colors.white)],
+          const SizedBox(height: 22),
+          _step(1, s.payHint),
           _box(order.card, size: 21, maxLines: 1),
           const SizedBox(height: 8),
           _text(order.holder, color: Colors.white),
           const SizedBox(height: 14),
           CopyButton(s.copyCard, text: order.card.replaceAll(' ', ''), s: s, palette: p, outlined: true),
-          const SizedBox(height: 18),
-          _text(problem ?? s.payHint, color: problem == null ? null : Colors.white),
-          const SizedBox(height: 14),
+          const SizedBox(height: 24),
+          _step(2, s.receiptHint),
           LoveButton(_busy ? s.sending : s.sendReceipt, palette: p, icon: Icons.receipt_long_outlined, onTap: _sendReceipt),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           _text(s.receiptInChat, size: 14),
+          const SizedBox(height: 24),
+          _step(3, s.linkHint),
         ];
     }
   }

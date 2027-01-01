@@ -171,12 +171,15 @@ class Shop:
         extras_price = 0 if free or extras else await self.extras_price()
         if order and order["status"] in ("unpaid", "rejected") and free_link and (extras_price == 0 or not extras_of(json.loads(order["greeting"]))):
             order = None  # a bill from before they stopped having to pay
-        return {
+        account = {
             "free": free_link,
             "price": price,
             "bouquet": extras_price,
             "order": await self.view(order) if order else None,
         }
+        if user_id == self.admin:  # for whom all is free, so that they see what others pay
+            account["customers"] = {"price": price, "bouquet": await self.extras_price()}
+        return account
 
     async def order(self, order_id, user_id):
         rows = await self.db.run("SELECT * FROM orders WHERE id = $1 AND user_id = $2", order_id, user_id)
@@ -425,7 +428,7 @@ class Shop:
             return False
 
 
-WITH = {"bouquet": "💐 guldasta bilan", "roses": "🌹 101 atirgul bilan", "portrait": "🖼 portret bilan"}
+WITH = {"bouquet": "💐 guldasta bilan", "roses": "🌹 bir quchoq atirgul bilan", "portrait": "🖼 portret bilan"}
 
 
 def extras_of(greeting):

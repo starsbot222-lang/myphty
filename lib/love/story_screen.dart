@@ -12,7 +12,7 @@ import 'ui.dart';
 import 'web_bridge.dart';
 import 'word_field.dart';
 
-enum _Step { cover, heart, name, portrait, days, letter, flowers, question, rose, finale }
+enum _Step { cover, heart, name, portrait, days, letter, flowers, roses, question, rose, finale }
 
 /// What the recipient sees: a story that plays itself, scene by scene.
 class StoryScreen extends StatefulWidget {
@@ -41,7 +41,8 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
     if (g.portrait.isNotEmpty) _Step.portrait,
     if (g.since != null) _Step.days,
     if (g.letter.isNotEmpty) _Step.letter,
-    if (g.bouquet.isNotEmpty || g.roses.isNotEmpty) _Step.flowers,
+    if (g.bouquet.isNotEmpty) _Step.flowers,
+    if (g.roses.isNotEmpty) _Step.roses,
     if (g.question.isNotEmpty) _Step.question,
   ];
   late final AnimationController _progress;
@@ -106,7 +107,8 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
       _Step.name => const Duration(milliseconds: 7000),
       _Step.days => const Duration(milliseconds: 9000),
       _Step.portrait => const Duration(milliseconds: 10000),
-      _Step.flowers => Duration(milliseconds: g.roses.isEmpty ? 11000 : 13000),
+      _Step.flowers => const Duration(milliseconds: 11000),
+      _Step.roses => const Duration(milliseconds: 13000),
       // Time to write it out, then to read it.
       _Step.letter => Typed.duration(_letterText) + Duration(milliseconds: 3000 + _letterText.length * 35),
       _ => const Duration(milliseconds: 600),
@@ -137,7 +139,8 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
         _Step.letter || _Step.rose || _Step.finale => FieldShape.flight,
         _Step.name || _Step.days => FieldShape.text,
         _Step.portrait => FieldShape.portrait,
-        _Step.flowers => g.roses.isEmpty ? FieldShape.bouquet : FieldShape.roses,
+        _Step.flowers => FieldShape.bouquet,
+        _Step.roses => FieldShape.roses,
         _ => FieldShape.heart,
       };
 
@@ -152,7 +155,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
       body: LoveBackground(
         palette: p,
         // Dark behind words that have to be made out by themselves.
-        calm: const {_Step.cover, _Step.name, _Step.portrait, _Step.days, _Step.flowers}.contains(_step),
+        calm: const {_Step.cover, _Step.name, _Step.portrait, _Step.days, _Step.flowers, _Step.roses}.contains(_step),
         child: Stack(fit: StackFit.expand, children: [
           Offstage(
             offstage: _dark,
@@ -372,10 +375,12 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
         ]);
       case _Step.flowers:
         return _tapToSkip(_bottom([
-          if (g.roses.isEmpty)
-            Text(s.flowersFor(g.bouquet.length), textAlign: TextAlign.center, style: serifStyle(38, weight: 600))
-          else
-            RoseCount(_progress, (n) => s.rosesFor(n)),
+          Text(s.flowersFor(g.bouquet.length), textAlign: TextAlign.center, style: serifStyle(38, weight: 600)),
+          const SizedBox(height: 44),
+        ]));
+      case _Step.roses:
+        return _tapToSkip(_bottom([
+          RoseCount(_progress, (n) => s.rosesFor(n)),
           const SizedBox(height: 44),
         ]));
       case _Step.question:

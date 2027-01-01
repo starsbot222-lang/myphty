@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'birthday_screen.dart';
+import 'bill.dart';
 import 'bouquet_screen.dart';
 import 'flowers.dart';
 import 'greeting.dart';
@@ -82,10 +83,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
     final made = await Navigator.push<List<Stem>>(context, MaterialPageRoute(
         builder: (_) => PickScreen(stems: _bouquet, name: _greeting.name, s: s, palette: _palette, birthday: widget.birthday, price: price)));
     if (made == null || !mounted) return;
-    setState(() {
-      _bouquet = made;
-      _roses = ''; // one or the other
-    });
+    setState(() => _bouquet = made);
   }
 
   Future<void> _chooseRoses(int price) async {
@@ -93,10 +91,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
     final made = await Navigator.push<String>(context, MaterialPageRoute(
         builder: (_) => RosesScreen(roses: _roses, name: _greeting.name, s: s, palette: _palette, birthday: widget.birthday, price: price)));
     if (made == null || !mounted) return;
-    setState(() {
-      _roses = made;
-      _bouquet = const []; // one or the other
-    });
+    setState(() => _roses = made);
   }
 
   Future<void> _sit(int price) async {
@@ -106,43 +101,51 @@ class _ComposeScreenState extends State<ComposeScreen> {
     if (made != null && mounted) setState(() => _sitting = made);
   }
 
-  /// Leads to where something more for the greeting is chosen, and looks like the
-  /// field for the date. [made] says what there is.
-  Widget _extra(String key, String label, String hint, IconData icon, String? made, VoidCallback onTap, VoidCallback onClear) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _label(label, s.optional),
-        GestureDetector(
-          key: ValueKey(key),
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: InputDecorator(
-            isEmpty: made == null,
-            decoration: loveInput(_palette, hint).copyWith(
-              suffixIcon: made == null
-                  ? Icon(icon, color: _palette.pale, size: 22)
-                  : IconButton(tooltip: s.clear, color: _palette.pale, icon: const Icon(Icons.close), onPressed: () => setState(onClear)),
-            ),
-            child: made == null ? null : Text(made, style: const TextStyle(color: Colors.white, fontSize: 17, height: 1.4)),
-          ),
-        ),
+  bool get _gifts => _bouquet.isNotEmpty || _roses.isNotEmpty || _sitting != null;
+
+  /// What may be given along with the greeting. One payment of [price] opens
+  /// all of it.
+  Widget _giftBox(int price, Prices? customers) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _label(s.addGifts, s.optional),
+        if (customers != null && customers.extras == null)
+          _note(s.giftsHidden)
+        else if (customers?.extras ?? price case final cost when cost > 0)
+          _note(s.giftsPrice(cost)),
+        GiftBox(palette: _palette, children: [
+          GiftTile(s.bouquet,
+              key: const ValueKey('flowers'),
+              hint: s.bouquetHint,
+              icon: Icons.local_florist_outlined,
+              made: _bouquet.isEmpty ? null : describeBouquet(_bouquet, s),
+              s: s,
+              palette: _palette,
+              onTap: () => _arrange(price),
+              onClear: () => setState(() => _bouquet = const [])),
+          GiftTile(s.roses,
+              key: const ValueKey('roses'),
+              hint: s.rosesHint,
+              icon: Icons.spa_outlined,
+              made: _roses.isEmpty ? null : s.describeRoses(tonesOfRoses(_roses).$1, tonesOfRoses(_roses).$2),
+              s: s,
+              palette: _palette,
+              onTap: () => _chooseRoses(price),
+              onClear: () => setState(() => _roses = '')),
+          GiftTile(s.portrait,
+              key: const ValueKey('portrait'),
+              hint: s.portraitHint,
+              icon: Icons.face_outlined,
+              made: _sitting == null ? null : s.portraitReady,
+              s: s,
+              palette: _palette,
+              onTap: () => _sit(price),
+              onClear: () => setState(() => _sitting = null)),
+        ]),
       ]);
 
-  /// Flowers and the portrait. One payment of [price] opens all of them.
-  Widget _extras(int price) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (price > 0)
-          Padding(
-            padding: const EdgeInsets.only(top: 22),
-            child: Text(s.extrasOnce(price), style: TextStyle(color: _palette.pale, fontSize: 14, height: 1.35)),
-          ),
-        _extra('flowers', s.bouquet, s.bouquetHint, Icons.local_florist_outlined, _bouquet.isEmpty ? null : describeBouquet(_bouquet, s),
-            () => _arrange(price), () => _bouquet = const []),
-        _extra('roses', s.roses, s.rosesHint, Icons.spa_outlined, _roses.isEmpty ? null : s.describeRoses(tonesOfRoses(_roses).$1, tonesOfRoses(_roses).$2),
-            () => _chooseRoses(price), () => _roses = ''),
-        _extra('portrait', s.portrait, s.portraitHint, Icons.face_outlined, _sitting == null ? null : s.portraitReady, () => _sit(price), () => _sitting = null),
-      ]);
-
-  /// What the link costs with all that has been added to it.
-  int _total(Account? a) => (a?.price ?? 0) + (_bouquet.isEmpty && _roses.isEmpty && _sitting == null ? 0 : a?.extras ?? 0);
+  Widget _note(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Text(text, style: TextStyle(color: _palette.pale, fontSize: 14, height: 1.35)),
+      );
 
   void _preview() {
     FocusScope.of(context).unfocus();
@@ -188,13 +191,6 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   ),
                   _label(s.forWhom),
                   TextField(controller: _name, maxLength: maxName, cursorColor: Colors.white, style: serifStyle(24), decoration: loveInput(p, s.nameHint)),
-                  ValueListenableBuilder(
-                    valueListenable: Server.account,
-                    builder: (_, account, _) {
-                      final price = account == null ? 0 : account.extras;
-                      return price == null ? const SizedBox() : _extras(price); // not sold for now
-                    },
-                  ),
                   if (widget.birthday) ...[
                     _label(t.relation, s.optional),
                     Wrap(spacing: 10, runSpacing: 10, children: [
@@ -243,14 +239,24 @@ class _ComposeScreenState extends State<ComposeScreen> {
                       for (final t in palettes) SizedBox(width: (box.maxWidth / columns).floorToDouble(), child: _swatch(t)),
                     ]);
                   }),
-                  const SizedBox(height: 32),
-                  LoveButton(s.preview, palette: p, outlined: true, onTap: _preview),
-                  const SizedBox(height: 14),
                   ValueListenableBuilder(
                     valueListenable: Server.account,
                     builder: (_, account, _) {
-                      final price = _total(account);
-                      return LoveButton(price == 0 ? s.create : '${s.create} · ${s.money(price)}', palette: p, onTap: _link);
+                      final price = account == null ? 0 : account.extras;
+                      return price == null ? const SizedBox() : _giftBox(price, account?.customers); // not sold for now
+                    },
+                  ),
+                  const SizedBox(height: 28),
+                  LoveButton(s.preview, palette: p, outlined: true, onTap: _preview),
+                  const SizedBox(height: 24),
+                  ValueListenableBuilder(
+                    valueListenable: Server.account,
+                    builder: (_, account, _) {
+                      final price = account?.total(gifts: _gifts) ?? 0;
+                      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Bill(account, gifts: _gifts, s: s, palette: p),
+                        LoveButton(price == 0 ? s.create : '${s.create} · ${s.money(price)}', palette: p, onTap: _link),
+                      ]);
                     },
                   ),
                 ]),

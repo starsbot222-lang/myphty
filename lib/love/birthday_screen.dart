@@ -12,7 +12,7 @@ import 'strings.dart';
 import 'ui.dart';
 import 'word_field.dart';
 
-enum _Step { gift, cake, name, portrait, age, letter, flowers, finale }
+enum _Step { gift, cake, name, portrait, age, letter, flowers, roses, finale }
 
 /// A birthday: a present to open, a cake with candles to blow out, and a letter.
 class BirthdayScreen extends StatefulWidget {
@@ -43,7 +43,8 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
     if (g.portrait.isNotEmpty) _Step.portrait,
     if (_age > 0) _Step.age,
     if (g.letter.isNotEmpty) _Step.letter,
-    if (g.bouquet.isNotEmpty || g.roses.isNotEmpty) _Step.flowers,
+    if (g.bouquet.isNotEmpty) _Step.flowers,
+    if (g.roses.isNotEmpty) _Step.roses,
   ];
   late final AnimationController _progress;
   var _step = _Step.gift;
@@ -103,7 +104,8 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
       _Step.name => const Duration(milliseconds: 13000),
       _Step.age => const Duration(milliseconds: 9000),
       _Step.portrait => const Duration(milliseconds: 10000),
-      _Step.flowers => Duration(milliseconds: g.roses.isEmpty ? 11000 : 13000),
+      _Step.flowers => const Duration(milliseconds: 11000),
+      _Step.roses => const Duration(milliseconds: 13000),
       // Time to write it out, then to read it.
       _ => Typed.duration(_letterText) + Duration(milliseconds: 3000 + _letterText.length * 35),
     };
@@ -167,7 +169,8 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
               _Step.cake => FieldShape.cake,
               _Step.letter => FieldShape.flight,
               _Step.portrait => FieldShape.portrait,
-              _Step.flowers => g.roses.isEmpty ? FieldShape.bouquet : FieldShape.roses,
+              _Step.flowers => FieldShape.bouquet,
+              _Step.roses => FieldShape.roses,
               _ => FieldShape.text,
             },
             fireworks: _step == _Step.name || _step == _Step.finale,
@@ -332,7 +335,12 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
         ]);
       case _Step.flowers:
         return _tapToSkip(_bottom([
-          g.roses.isEmpty ? _title(s.flowersFor(g.bouquet.length, formal: t.siz), 38) : RoseCount(_progress, (n) => s.rosesFor(n, formal: t.siz)),
+          _title(s.flowersFor(g.bouquet.length, formal: t.siz), 38),
+          const SizedBox(height: 44),
+        ]));
+      case _Step.roses:
+        return _tapToSkip(_bottom([
+          RoseCount(_progress, (n) => s.rosesFor(n, formal: t.siz)),
           const SizedBox(height: 44),
         ]));
       case _Step.finale:

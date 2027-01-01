@@ -11,7 +11,7 @@ from texts import card_text, money, texts
 
 ASK = {
     "price": "💰 Havola necha so‘m? Mijoz buni bir marta to‘laydi, keyingi havolalari bepul. Raqam yozing, masalan: <code>15000</code>\n\n0 yozsangiz, hammaga bepul bo‘ladi.",
-    "bouquet": "💐 Gullar, 101 atirgul va rasmdan portret birga necha so‘m? Mijoz buni bir marta, havola bilan birga to‘laydi, keyin hammasi unga doim ochiq. Raqam yozing, masalan: <code>10000</code>\n\n0 yozsangiz, bepul bo‘ladi. <code>-</code> yozsangiz, mijozlarga ko‘rinmaydi.",
+    "bouquet": "💐 Sovg‘alar necha so‘m? Guldasta, bir quchoq atirgul va rasmdan portret uchun bitta narx. Mijoz buni bir marta, havola bilan birga to‘laydi, keyin hammasi unga doim ochiq. Raqam yozing, masalan: <code>10000</code>\n\n0 yozsangiz, bepul bo‘ladi. <code>-</code> yozsangiz, mijozlarga ko‘rinmaydi.",
     "card": "💳 Karta raqami va egasining ismini bitta xabarda yozing, masalan:\n<code>8600 1234 5678 9012 Aliyev Vali</code>",
     "buyer": "🔎 Mijozning Telegram ID raqamini yozing. U har bir chek ostida 🆔 yonida turadi.",
     "free": "🎁 Kimga bepul qilamiz? Uning Telegram ID raqamini yozing.\n\nU ID raqamini botga /id deb yozib bilib oladi.",
@@ -87,8 +87,8 @@ class Bot:
             shop.price(), shop.extras_price(), shop.card(), shop.free_users(), shop.checks_receipts(), shop.buyers(), shop.waiting())
         lines = [
             "⚙️ <b>Admin</b>\n",
-            "💰 Narx: " + ("<b>kiritilmagan</b>" if price is None else "<b>hammaga bepul</b>" if price == 0 else f"<b>{money(price)}</b>"),
-            "💐 Gullar va portret: " + ("<b>kiritilmagan</b>, mijozlarga ko‘rinmaydi" if extras is None else "<b>bepul</b>" if extras == 0 else f"<b>+{money(extras)}</b>"),
+            "💰 Havola narxi: " + ("<b>kiritilmagan</b>" if price is None else "<b>hammaga bepul</b>" if price == 0 else f"<b>{money(price)}</b>"),
+            "💐 Sovg‘alar narxi: " + ("<b>kiritilmagan</b>, mijozlarga ko‘rinmaydi" if extras is None else "<b>bepul</b>" if extras == 0 else f"<b>+{money(extras)}</b>"),
             "💳 Karta: " + (f"<code>{card_text(card)}</code> {escape(holder)}" if card else "<b>kiritilmagan</b>"),
             f"👥 Sotib olganlar: <b>{len(buyers)}</b>",
             f"🎁 Bepul foydalanuvchilar: <b>{len(free)}</b>",
@@ -99,7 +99,7 @@ class Bot:
             lines.append("\n⚠️ DATABASE_URL yo‘q: server qayta yonganda narx, karta, bepul ro‘yxat va havolalar o‘chib ketadi.")
         await shop.tell(shop.admin, "\n".join(lines), [
             *([[{"text": f"⏳ Javob kutayotgan cheklar: {len(waiting)}", "callback_data": "waiting"}]] if waiting else []),
-            [{"text": "💰 Narx", "callback_data": "ask:price"}, {"text": "💐 Gullar va portret narxi", "callback_data": "ask:bouquet"}],
+            [{"text": "💰 Havola narxi", "callback_data": "ask:price"}, {"text": "💐 Sovg‘alar narxi", "callback_data": "ask:bouquet"}],
             [{"text": "💳 Karta", "callback_data": "ask:card"}],
             [{"text": "🤖 Avto-tasdiqni " + ("o‘chirish" if auto else "yoqish"), "callback_data": "auto:" + ("off" if auto else "on")}],
             [{"text": "👥 Sotib olganlar", "callback_data": "buyers:0"}],

@@ -519,7 +519,9 @@ async def test_a_bouquet_costs_extra(world):
     await world.open_shop()
     flowers = {**GREETING, "bouquet": "aaDabhzaaa"}
     # Not offered before it has a price, though the admin may make one.
-    assert (await world.api("GET", "me", 7))["bouquet"] is None and (await world.api("GET", "me", ADMIN))["bouquet"] == 0
+    assert (await world.api("GET", "me", 7))["bouquet"] is None
+    me = await world.api("GET", "me", ADMIN)
+    assert me["bouquet"] == 0 and me["customers"] == {"price": 15000, "bouquet": None}  # not on sale, which the admin has to know
     assert await world.api("POST", "orders", 7, json=flowers, status=409) == {"error": "no_bouquet"}
     assert (await world.api("POST", "orders", ADMIN, json=flowers))["status"] == "done"
     await world.press(ADMIN, "ask:bouquet")
@@ -554,20 +556,23 @@ async def test_a_bouquet_costs_extra(world):
 async def test_one_payment_opens_flowers_roses_and_portraits(world):
     await world.open_shop()
     face = "Az09-_" * 2048
-    gift = {**GREETING, "roses": "ac", "portrait": face}
+    gift = {**GREETING, "bouquet": "aa", "roses": "ac", "portrait": face}
     for extra in {"roses": "ac"}, {"portrait": face}:
         assert await world.api("POST", "orders", 7, json={**GREETING, **extra}, status=409) == {"error": "no_bouquet"}
     await world.press(ADMIN, "ask:bouquet")
     await world.write(ADMIN, "10000")
-    assert "Gullar va portret: <b>+10 000" in world.sent(ADMIN)[-1]["text"]
+    assert "Sovg‘alar narxi: <b>+10 000" in world.sent(ADMIN)[-1]["text"]
     assert (await world.api("GET", "me", 7))["bouquet"] == 10000
-    # Two in one greeting cost it once.
+    me = await world.api("GET", "me", ADMIN)  # pays nothing, but is told what others pay
+    assert me["free"] and me["bouquet"] == 0 and me["customers"] == {"price": 15000, "bouquet": 10000}
+    assert "customers" not in await world.api("GET", "me", 7)
+    # All of them in one greeting cost it once.
     order = await buy(world, 7, gift)
     assert order["price"] == 25000
     caption = world.sent(ADMIN, "sendPhoto")[-1]["caption"]
-    assert "101 atirgul bilan" in caption and "portret bilan" in caption and len(caption) < 1024
+    assert "bir quchoq atirgul bilan" in caption and "portret bilan" in caption and len(caption) < 1024
     shown = await world.api("GET", "greetings/" + order["link"].partition("=")[2])
-    assert (shown["roses"], shown["portrait"]) == ("ac", face)
+    assert (shown["bouquet"], shown["roses"], shown["portrait"]) == ("aa", "ac", face)
     # From then on all of them are open, whichever it was paid with.
     await buy(world, 8, {**GREETING, "bouquet": "aa"})
     await buy(world, 9, {**GREETING, "portrait": face})

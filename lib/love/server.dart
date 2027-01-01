@@ -30,17 +30,31 @@ class Order {
   final String name, status, card, holder, link, invitation;
 }
 
+/// For a link, and once for all that may be added to it; null where the admin has
+/// not set any.
+typedef Prices = ({int? link, int? extras});
+
 /// What the user pays for a link, and the order they have not finished with.
 class Account {
   Account.fromJson(Map<String, dynamic> j)
       : price = j['free'] == true ? 0 : j['price'] as int?,
         extras = j['bouquet'] as int?,
+        customers = switch (j['customers']) {
+          {'price': int? link, 'bouquet': int? extras} => (link: link, extras: extras),
+          _ => null,
+        },
         order = j['order'] == null ? null : Order.fromJson(j['order'] as Map<String, dynamic>);
   final int? price;
 
   /// What flowers, a hundred and one roses and a portrait add to that, all
   /// together and only once; null while none are sold.
   final int? extras;
+
+  /// What others pay. Only the admin is told.
+  final Prices? customers;
+
+  /// What a greeting costs, with [gifts] or without.
+  int total({required bool gifts}) => (price ?? 0) + (gifts ? extras ?? 0 : 0);
   final Order? order;
 }
 

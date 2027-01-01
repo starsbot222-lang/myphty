@@ -46,7 +46,7 @@ class Greeting {
   /// Flowers, if any come with it.
   final List<Stem> bouquet;
 
-  /// A hundred and one of them instead: their colours, as [readRoses] has them.
+  /// A hundred and one roses, with or without the bouquet: their colours, as [readRoses] has them.
   final String roses;
 
   /// A portrait of whoever it is for, as [readPortrait] has it.

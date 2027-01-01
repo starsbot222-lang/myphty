@@ -41,10 +41,30 @@ class S {
   String get bouquet => _('Guldasta', 'Букет');
   String get bouquetHint => _('Tanlang yoki yasang', 'Выберите или соберите');
 
-  /// What is paid for flowers, the roses and the portrait; they are never sold
-  /// one by one.
-  String extrasOnce(int price) => _('Bir marta ${money(price)}: guldastalar, 101 ta atirgul va portret doim ochiq',
-      'Один раз ${money(price)}: букеты, 101 роза и портрет открыты навсегда');
+  String get addGifts => _('Sovg‘a qo‘shing', 'Добавьте подарок');
+
+  /// Flowers, the roses and the portrait are never sold one by one.
+  String giftsPrice(int price) => _('Bittasini yoki uchalasini qo‘shing, narxi bir xil: ${money(price)}',
+      'Добавьте один или все три, цена одна: ${money(price)}');
+
+  /// The same, where only one of the three is in sight.
+  String extrasOnce(int price) => _('Guldasta, atirgul va portret: uchalasiga bitta narx, ${money(price)}',
+      'Букет, розы и портрет: одна цена за все три, ${money(price)}');
+
+  /// For the admin, who sees them all the same.
+  String get giftsHidden => _('Mijozlarga hozir ko‘rinmaydi: sovg‘alar narxi qo‘yilmagan. Botda /admin ni oching.',
+      'Клиенты этого пока не видят: цена подарков не указана. Откройте /admin в боте.');
+  String get billLink => _('Havola', 'Ссылка');
+  String get gifts => _('Sovg‘alar', 'Подарки');
+  String get billTotal => _('Jami', 'Итого');
+  String get free => _('bepul', 'бесплатно');
+  String get noPrice => _('narxi qo‘yilmagan', 'цена не указана');
+  String payOnce({required bool gifts}) => gifts
+      ? _('Bir marta to‘laysiz, keyingi havolalar va sovg‘alar bepul.', 'Платите один раз, следующие ссылки и подарки бесплатны.')
+      : _('Bir marta to‘laysiz, keyingi havolalar bepul.', 'Платите один раз, следующие ссылки бесплатны.');
+  String billForAdmin({required bool priced}) => priced
+      ? _('Mijoz shuni to‘laydi. Siz adminsiz, sizga bepul.', 'Это платит клиент. Вы админ, для вас бесплатно.')
+      : _('Mijoz hozir havola ololmaydi: botda /admin ni ochib, narx qo‘ying.', 'Клиент пока не может получить ссылку: укажите цену в боте, /admin.');
   String get pickBouquet => _('Guldasta tanlang', 'Выберите букет');
   String get makeBouquet => _('O‘zim yasayman', 'Собрать самому');
   String get takeBouquet => _('Shuni olaman', 'Беру этот');
@@ -62,8 +82,8 @@ class S {
   String flowersFor(int n, {bool formal = false}) => n == 1
       ? _(formal ? 'Bu gul sizga' : 'Bu gul senga', formal ? 'Этот цветок для вас' : 'Этот цветок для тебя')
       : _(formal ? 'Bu gullar sizga' : 'Bu gullar senga', formal ? 'Эти цветы для вас' : 'Эти цветы для тебя');
-  String get roses => _('101 ta atirgul', '101 роза');
-  String get rosesHint => _('Birma-bir ochiladi', 'Раскрываются одна за другой');
+  String get roses => _('Bir quchoq atirgul', 'Охапка роз');
+  String get rosesHint => _('101 tasi birma-bir ochiladi', '101 роза, одна за другой');
   String get roseTone => _('Atirgullar rangi', 'Цвет роз');
   String get heartTone => _('Ichidagi yurakcha', 'Сердечко внутри');
   String get noHeart => _('Yurakchasiz', 'Без сердечка');
@@ -112,13 +132,13 @@ class S {
   String money(int n) => '${'$n'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => '\u00A0')}\u00A0${_('so‘m', 'сум')}';
   String get openBot => _('Telegram botda ochish', 'Открыть в Telegram');
   String get payTitle => _('To‘lov', 'Оплата');
-  String get payHint => _('Shu kartaga o‘tkazing va chekni yuboring. Tasdiqlangach havola ochiladi.',
-      'Переведите на эту карту и отправьте чек. Ссылка откроется после подтверждения.');
+  String get payHint => _('Shu kartaga pul o‘tkazing', 'Переведите деньги на эту карту');
+  String get receiptHint => _('Chek rasmini (skrinshot) yuboring', 'Отправьте скриншот чека');
+  String get linkHint => _('Chek tasdiqlangach havola shu yerda va botda chiqadi', 'После проверки чека ссылка появится здесь и в боте');
   String get copyCard => _('Karta raqamini nusxalash', 'Скопировать номер карты');
   String get sendReceipt => _('Chekni yuborish', 'Отправить чек');
   String get sending => _('Yuborilmoqda…', 'Отправляем…');
-  String get receiptInChat => _('Ilovani yopsangiz ham bo‘ladi: chekni botning chatiga yuboring.',
-      'Приложение можно закрыть и отправить чек прямо в чат бота.');
+  String get receiptInChat => _('Chekni botning chatiga yuborsangiz ham bo‘ladi.', 'Чек можно отправить и прямо в чат бота.');
   String get reviewTitle => _('Chek tekshirilmoqda', 'Чек проверяется');
   String get reviewHint => _('Tasdiqlangach havola shu yerda va botning chatida chiqadi.',
       'После подтверждения ссылка появится здесь и в чате бота.');
@@ -133,7 +153,7 @@ class S {
   /// What went wrong, by the code the server gives.
   String problem(String code) => switch (code) {
         'not_ready' => _('Hozircha havola olib bo‘lmaydi. Birozdan keyin urinib ko‘ring.', 'Сейчас получить ссылку нельзя. Попробуйте чуть позже.'),
-        'no_bouquet' => _('Hozircha gullar va portret qo‘shib bo‘lmaydi. Ularni olib tashlab, qayta urinib ko‘ring.', 'Цветы и портрет сейчас добавить нельзя. Уберите их и попробуйте снова.'),
+        'no_bouquet' => _('Hozircha sovg‘a qo‘shib bo‘lmaydi. Sovg‘alarni olib tashlab, qayta urinib ko‘ring.', 'Подарки сейчас добавить нельзя. Уберите их и попробуйте снова.'),
         'in_review' => _('Oldingi cheklaringiz tekshirilmoqda. Biroz kuting.', 'Ваши предыдущие чеки проверяются. Подождите немного.'),
         'bad_file' => _('Chek rasm yoki PDF bo‘lishi kerak.', 'Чек должен быть изображением или PDF.'),
         'too_large' => _('Fayl juda katta. 20 MB dan kichigini tanlang.', 'Файл слишком большой. Выберите файл меньше 20 МБ.'),
