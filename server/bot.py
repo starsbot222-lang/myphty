@@ -1,6 +1,8 @@
 """What happens in the chat: receipts from customers, settings for the admin."""
 import asyncio
+import json
 import re
+import time
 from html import escape
 
 from shop import UNREACHED, Refused
@@ -69,19 +71,20 @@ class Bot:
             return await say("Avval narx va kartani kiriting. /admin")
         [file_id] = sent_file(message).values()
         await say("⏳ O‘qiyapman…")
+        began = time.monotonic()
         try:
             text, doubts, _ = await self.shop.read(file_id, price)
         except TelegramError as e:
             print("receipt not read:", e, flush=True)
             return await say(texts("uz")["failed"])
-        await say("🤖 <b>Sinov.</b> Mijoz shu chekni yuborsa, "
+        await say(f"🤖 <b>Sinov</b> ({time.monotonic() - began:.0f} soniyada o‘qidim). Mijoz shu chekni yuborsa, "
                   + ("bot o‘zi tasdiqlamaydi va sizga qoldiradi:\n• " + escape("\n• ".join(doubts)) if doubts else "bot o‘zi tasdiqlaydi ✅")
                   + (f"\n\nO‘qigani:\n<pre>{escape(text[:2500])}</pre>" if text.strip() else ""))
 
     async def _panel(self):
         shop = self.shop
-        price, extras, (card, holder), free, auto, buyers = await asyncio.gather(
-            shop.price(), shop.extras_price(), shop.card(), shop.free_users(), shop.checks_receipts(), shop.buyers())
+        price, extras, (card, holder), free, auto, buyers, waiting = await asyncio.gather(
+            shop.price(), shop.extras_price(), shop.card(), shop.free_users(), shop.checks_receipts(), shop.buyers(), shop.waiting())
         lines = [
             "⚙️ <b>Admin</b>\n",
             "💰 Narx: " + ("<b>kiritilmagan</b>" if price is None else "<b>hammaga bepul</b>" if price == 0 else f"<b>{money(price)}</b>"),
@@ -95,6 +98,7 @@ class Bot:
         if not shop.db.lasting:
             lines.append("\n⚠️ DATABASE_URL yo‘q: server qayta yonganda narx, karta, bepul ro‘yxat va havolalar o‘chib ketadi.")
         await shop.tell(shop.admin, "\n".join(lines), [
+            *([[{"text": f"⏳ Javob kutayotgan cheklar: {len(waiting)}", "callback_data": "waiting"}]] if waiting else []),
             [{"text": "💰 Narx", "callback_data": "ask:price"}, {"text": "💐 Gullar va portret narxi", "callback_data": "ask:bouquet"}],
             [{"text": "💳 Karta", "callback_data": "ask:card"}],
             [{"text": "🤖 Avto-tasdiqni " + ("o‘chirish" if auto else "yoqish"), "callback_data": "auto:" + ("off" if auto else "on")}],
@@ -113,6 +117,8 @@ class Bot:
         elif action == "ask" and value in ASK:
             await shop.set("asked", value)
             await shop.tell(shop.admin, ASK[value])
+        elif action == "waiting":
+            await self._waiting()
         elif action == "buyers":
             await self._buyers(int(value))
         elif action == "buyer":
@@ -138,9 +144,10 @@ class Bot:
         if not order["reached"]:
             note += " " + UNREACHED
         if message := query.get("message"):
+            method, field = ("editMessageText", "text") if message.get("text") else ("editMessageCaption", "caption")
             try:
-                await self.telegram.call("editMessageCaption", chat_id=message["chat"]["id"], message_id=message["message_id"],
-                                         caption=message.get("caption", "").rpartition("\n\n")[0] + "\n\n" + note)
+                await self.telegram.call(method, chat_id=message["chat"]["id"], message_id=message["message_id"],
+                                         **{field: message.get(field, "").rpartition("\n\n")[0] + "\n\n" + note})
             except TelegramError as e:
                 print("caption not changed:", e, flush=True)
         return note
@@ -178,6 +185,20 @@ class Bot:
         except TelegramError:
             return ""  # has not opened the bot yet
         return " ".join(filter(None, [chat.get("first_name"), chat.get("last_name")]))
+
+    async def _waiting(self):
+        """Orders that wait for the admin, in case a receipt has been overlooked or got lost."""
+        shop, orders = self.shop, await self.shop.waiting()
+        if not orders:
+            return await shop.tell(shop.admin, "Javob kutayotgan chek yo‘q ✅")
+        names = await asyncio.gather(*(self._name(order["user_id"]) for order in orders[:PAGE]))
+        for order, name in zip(orders, names):
+            await shop.tell(shop.admin, f"⏳ <b>Buyurtma #{order['id']}</b>\n💰 <b>{money(order['price'])}</b>\n👤 {escape(name) or 'Ismi noma’lum'}\n"
+                            f"🆔 <code>{order['user_id']}</code>\n💌 Kimga: {escape(json.loads(order['greeting'])['name'])}"
+                            "\n\nCheki yuqorida bo‘lmasa, kartangizga pul tushganiga qarab javob bering.", [[
+                                {"text": "✅ Ha", "callback_data": f"ok:{order['id']}"}, {"text": "❌ Yo‘q", "callback_data": f"no:{order['id']}"}]])
+        if len(orders) > PAGE:
+            await shop.tell(shop.admin, f"Yana {len(orders) - PAGE} ta bor.", [[{"text": "⏳ Keyingilari", "callback_data": "waiting"}]])
 
     async def _buyers(self, start):
         """Those who have paid, a page at a time."""
