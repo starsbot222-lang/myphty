@@ -1,4 +1,4 @@
-"""Makes assets/stories/paris.webp and seasons.webp, by which one chooses these stories.
+"""Makes the pictures in assets/stories/ of the live scenes, by which one chooses these stories.
 Run it when their scenes look different. Needs Chrome, Playwright and Pillow."""
 import io
 import pathlib
@@ -20,9 +20,9 @@ with sync_playwright() as p:
     browser = p.chromium.launch(channel="chrome", args=["--enable-gpu"])
     page = browser.new_page(viewport={"width": 390, "height": 780}, device_scale_factor=2)
     page.set_content("<style>body { margin: 0 }</style>")
-    for file in "paris", "seasons":
+    for file in "paris", "seasons", "sands", "knight", "yours", "thread":
         page.add_script_tag(path=ROOT / f"web/{file}.js")
-    for scene, turned, t, box in ("paris", 0.5, -1, (0, 300, 780, 885)), ("seasons", 2, 9, (30, 380, 750, 920)):
+    for scene, turned, t, box in ("paris", 0.5, -1, (0, 300, 780, 885)), ("seasons", 2, 9, (30, 380, 750, 920)), ("sands", 0, -1, (30, 480, 750, 1020)), ("knight", 0, -1, (0, 600, 780, 1185)), ("yours", 0, 17, (0, 385, 780, 970)), ("thread", 0, 24, (0, 420, 780, 1005)):
         page.evaluate(DRAW, [scene, turned, t])
         image = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
         image.crop(box).resize((520, 390), Image.LANCZOS).save(ROOT / f"assets/stories/{scene}.webp", quality=76, method=6)

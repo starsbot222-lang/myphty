@@ -35,7 +35,7 @@ EXTRAS = {"bouquet": BOUQUET, "roses": re.compile("[a-h]{1,2}"), "portrait": re.
 
 
 # Kinds of stories that belong to them too. The app sends the kind, and has to have the story.
-PRO_STORIES = {"space", "paris", "seasons"}
+PRO_STORIES = {"space", "paris", "seasons", "sands", "knight", "yours", "thread"}
 # Until then the story in space cost nothing more, so whoever bought it has not bought Pro.
 SPACE_IN_PRO = 1798816071
 
@@ -503,7 +503,8 @@ class Shop:
             return False
 
 
-WITH = {"bouquet": "💐 guldasta bilan", "roses": "🌹 katta guldasta bilan", "portrait": "🖼 portret bilan", "space": "🪐 Koinot hikoyasi bilan", "paris": "🗼 Parij hikoyasi bilan", "seasons": "🍂 To‘rt fasl hikoyasi bilan"}
+WITH = {"bouquet": "💐 guldasta bilan", "roses": "🌹 katta guldasta bilan", "portrait": "🖼 portret bilan", "space": "🪐 Koinot hikoyasi bilan", "paris": "🗼 Parij hikoyasi bilan", "seasons": "🍂 To‘rt fasl hikoyasi bilan",
+        "sands": "⏳ Oltin qumlar hikoyasi bilan", "knight": "⚔️ Ritsar va ayriliq hikoyasi bilan", "yours": "💞 Seniki bo‘lay hikoyasi bilan", "thread": "🧵 Qizil ip hikoyasi bilan"}
 
 
 def verdict_buttons(order_id):

@@ -101,6 +101,7 @@
       // over and over. A story with a song of its own (music/<name>.m4a, cut the same
       // way) repeats just that.
       var audio, song, songs = {}, failed = false, ready = false, playing = false, startedAt = 0, clip, whole, fetching = false;
+      var pressed = 0, lead = 0, tries = 0, sought = 0; // when the story began, and what was done to keep up with it
       function load(file) {
         return fetch(file).then(function (r) {
           if (!r.ok) throw new Error(r.status);
@@ -165,9 +166,20 @@
           if (!ready || !startedAt) return;
           var late = (performance.now() - startedAt) / 1000 - audio.currentTime;
           startedAt = 0;
+          sought = performance.now();
           if (Math.abs(late) > 0.04) audio.currentTime += late;
         });
+        // On a slow phone that leap takes a while itself, so it leaps again, by as much farther.
+        audio.addEventListener('timeupdate', function () {
+          var now = performance.now();
+          if (!ready || !playing || !pressed || startedAt || audio.paused || audio.seeking || tries > 4 || now - sought < 900) return;
+          var late = (now - pressed) / 1000 - audio.currentTime;
+          if (Math.abs(late) < 0.12 || audio.currentTime + late > audio.duration - 5) return;
+          lead = Math.max(0, Math.min(3, lead + late)); tries++; sought = now;
+          audio.currentTime += late + lead;
+        });
         document.addEventListener('visibilitychange', function () {
+          pressed = 0; // from here on it goes its own way
           if (document.hidden) audio.pause();
           else if (playing) play();
         });
@@ -183,7 +195,8 @@
       window.loveSongStart = function () {
         window.loveSongLoad(song);
         playing = true;
-        startedAt = performance.now();
+        startedAt = pressed = performance.now();
+        lead = tries = 0;
         if (ready) {
           audio.loop = false;
           if (audio.src !== clip) audio.src = clip;
@@ -194,7 +207,12 @@
       window.loveSongPlay = function (on) {
         if (!audio) return;
         playing = on;
+        pressed = 0;
         if (on) play(); else { startedAt = 0; audio.pause(); }
+      };
+      // How far the song has come, in seconds, or -1 while it is not to be heard.
+      window.loveSongTime = function () {
+        return audio && ready && playing && !startedAt && !audio.paused && !audio.seeking ? audio.currentTime : -1;
       };
       window.loveShare = function (url, text) {
         var link = 'https://t.me/share/url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(text);
@@ -281,6 +299,10 @@
   <script src="rose.js" defer></script>
   <script src="paris.js" defer></script>
   <script src="seasons.js" defer></script>
+  <script src="sands.js" defer></script>
+  <script src="knight.js" defer></script>
+  <script src="yours.js" defer></script>
+  <script src="thread.js" defer></script>
   <script src="party.js" defer></script>
   <script src="photo.js" defer></script>
   <script src="flutter_bootstrap.js" async></script>

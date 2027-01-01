@@ -5,6 +5,7 @@ import 'portrait.dart';
 void loadSong([String? name]) {}
 void startSong() {}
 void playSong(bool on) {}
+double songTime() => -1;
 void shareTelegram(String url, String text) {}
 bool get inTelegram => true;
 void openBot() {}

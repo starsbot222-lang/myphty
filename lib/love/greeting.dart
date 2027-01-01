@@ -30,11 +30,15 @@ const palettes = [
   LovePalette('qora', 'Qora', 'Чёрный', Color(0xFF3A1016), Color(0xFF16080A), Color(0xFF040203), Color(0xFFC01529), Color(0xFFF0283C), Color(0xFFFFD0D2)),
 ];
 
+/// An hourglass and a caravan; a knight among the poppies; two halves of a heart
+/// made of words; the red thread that ties two together.
+const tales = {'sands', 'knight', 'yours', 'thread'};
+
 const maxName = 20, maxLetter = 400, maxQuestion = 80;
 
 /// Everything a greeting contains. The server keeps it and hands out links.
 class Greeting {
-  const Greeting({required this.name, this.letter = '', this.question = '', this.theme = 'malina', this.lang = 'uz', this.since, this.birthday = false, this.space = false, this.paris = false, this.seasons = false, this.whom = '', this.bouquet = const [], this.roses = '', this.portrait = ''});
+  const Greeting({required this.name, this.letter = '', this.question = '', this.theme = 'malina', this.lang = 'uz', this.since, this.birthday = false, this.space = false, this.paris = false, this.seasons = false, this.tale = '', this.whom = '', this.bouquet = const [], this.roses = '', this.portrait = ''});
   final String name, letter, question, theme, lang;
 
   /// For a birthday rather than a declaration of love.
@@ -50,6 +54,10 @@ class Greeting {
   /// One on a record, out of which a land grows that lives through the four
   /// seasons. It is a part of Pro too.
   final bool seasons;
+
+  /// One of [tales], which are told to the end only after the answer. They are a
+  /// part of Pro too, and come without any gifts.
+  final String tale;
 
   /// Who the birthday is of: an id from `relations`, or nothing.
   final String whom;
@@ -70,7 +78,7 @@ class Greeting {
 
   Map<String, String> toJson() => {
         'name': name, 'letter': letter, 'question': question, 'theme': theme, 'lang': lang, //
-        'since': since == null ? '' : isoDay(since!), 'kind': birthday ? 'birthday' : space ? 'space' : paris ? 'paris' : seasons ? 'seasons' : '', 'whom': whom, 'bouquet': writeBouquet(bouquet),
+        'since': since == null ? '' : isoDay(since!), 'kind': birthday ? 'birthday' : space ? 'space' : paris ? 'paris' : seasons ? 'seasons' : tale, 'whom': whom, 'bouquet': writeBouquet(bouquet),
         'roses': roses, 'portrait': portrait,
       };
 
@@ -86,6 +94,7 @@ class Greeting {
         space: json['kind'] == 'space',
         paris: json['kind'] == 'paris',
         seasons: json['kind'] == 'seasons',
+        tale: tales.contains(json['kind']) ? json['kind'] as String : '',
         whom: json['whom'] as String? ?? '',
         bouquet: readBouquet(json['bouquet'] as String? ?? ''),
         roses: readRoses(json['roses'] as String? ?? ''),

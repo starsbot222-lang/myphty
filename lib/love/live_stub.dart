@@ -12,13 +12,19 @@ class LiveGuide {
   /// What was asked for last, for tests to see.
   ({bool show, double dim, double raise, String text}) mood = (show: true, dim: 1, raise: 0, text: '');
 
+  /// The same for the part that was gone to last.
+  int? part;
+
   /// Back to the cover.
   void home() {
     mood = (show: true, dim: 1, raise: 0, text: '');
     _go?.call(null);
   }
 
-  void go(int part) => _go?.call(part);
+  void go(int part) {
+    this.part = part;
+    _go?.call(part);
+  }
 
   /// To where all of it is over.
   void end() => _go?.call(9);

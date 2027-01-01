@@ -134,6 +134,68 @@ class S {
   String get toParis => _('Parij. Faqat sen va men', 'Париж. Только ты и я');
   String get recordHint => _('Boshlash uchun plastinkani bosing', 'Нажмите на пластинку, чтобы начать');
 
+  String get hourglassHint => _('Boshlash uchun qum soatini bosing', 'Нажмите на песочные часы, чтобы начать');
+  String get knightHint => _('Boshlash uchun ritsarni bosing', 'Нажмите на рыцаря, чтобы начать');
+
+  /// Said on the way through the desert; in Russian without giving away who says it.
+  String get soughtLong => _('Seni uzoq izladim', 'Долгим был мой путь к тебе');
+  String get everyRoad => _('Har yo‘l senga olib keldi', 'Все дороги привели к тебе');
+  String get foundAtLast => _('Va nihoyat seni topdim', 'И наконец ты рядом');
+  String get ourTime => _('Endi vaqt bizniki', 'Теперь время — наше');
+
+  String get heartHint => _('Boshlash uchun yurakni bosing', 'Нажмите на сердце, чтобы начать');
+  String get threadHint => _('Boshlash uchun qizil ipni bosing', 'Нажмите на красную нить, чтобы начать');
+
+  /// Written in the middle of the two halves of a heart, a small line above a large one.
+  String get halfHeart => _('Yuragimning yarmi', 'Половина сердца');
+  String get withMe => _('menda', 'у меня');
+  String get otherHalf => _('ikkinchi yarmi', 'а вторая');
+  String get withYou => _('senda', 'у тебя');
+  String get letThem => _('kel, ularni', 'пусть они');
+  String get beOne => _('birlashtiraylik', 'станут одним');
+  String get toBeYours => _('Seniki bo‘lishni istayman', 'Хочу принадлежать тебе');
+  String get oneHeart => _('Endi bitta yurakmiz', 'Теперь у нас одно сердце');
+
+  /// Said along the red thread of fate.
+  String get everyHeart => _('Har bir qalbning qizil ipi bor', 'У каждого сердца есть красная нить');
+  String get itTangles => _('U adashadi, chigallashadi…', 'Она теряется и путается…');
+  String get neverBreaks => _('lekin hech qachon uzilmaydi', 'но никогда не рвётся');
+  String get ledToYou => _('Meniki senga olib keldi', 'Моя привела к тебе');
+  String get tiedForever => _('Endi bir umrga birgamiz', 'Теперь мы вместе навсегда');
+
+  /// What is told of the knight. His is a story of parting: nothing in it says
+  /// "I love you", and in Russian nothing gives away who is who.
+  String get aKnight => _('Bir ritsar bor edi…', 'Был один рыцарь…');
+  String get sheLeft => _('Malikasi o‘zga bilan ketdi', 'Его принцесса ушла с другим');
+  String get twoTears => _('Ikki tomchi yosh…', 'Две слезы…');
+  String get youLeft => _('Sen ketding, xotirang qoldi', 'Остались одни воспоминания');
+  String get beHappy => _('Qayerda bo‘lsang ham, baxtli bo‘l', 'Пусть счастье будет с тобой');
+
+  /// How it ends: with a "yes", and without one.
+  String get waited => _('Seni kutgan edim', 'Я всё это время жду тебя');
+  String get farewell => _('Alvido…', 'Прощай…');
+
+  /// The form, for the same story.
+  String get sinceApart => _('Qachondan beri ayrisiz?', 'С какого дня вы в разлуке?');
+  String daysApart(int n) => ru ? '${_plural(n, 'день', 'дня', 'дней')} без тебя' : 'kun sensiz';
+  String get apartHint => _('Masalan: aytolmay qolgan gaplaringiz', 'Например: то, что осталось несказанным');
+  String get noIsNo => _('«Ha» desa, javobi sizga botda keladi. «Yo‘q» desa, ritsar gullar orasida yolg‘iz qoladi.',
+      'Ответ «Да» придёт вам в чат бота. Если ответят «Нет», рыцарь останется среди цветов один.');
+  List<(String, String)> get lettersApart => ru
+      ? const [
+          ('Тоска', 'С того дня всё на своих местах, нет только тебя. Так многое осталось несказанным.'),
+          ('Прощание', 'Нам не суждено быть вместе. Зла я не держу. Пусть твой путь будет светлым.'),
+          ('Сожаление', 'Надо было тогда тебя остановить. Пусть поздно, но я скажу: прости меня.'),
+        ]
+      : const [
+          ('Sog‘inch', 'Ketganingdan beri hamma narsa o‘z joyida, faqat sen yo‘qsan. Ko‘p narsani aytolmay qoldim.'),
+          ('Xayrlashuv', 'Birga bo‘lish bizga nasib qilmadi. Senga yomonlik tilamayman. Yo‘ling yorug‘ bo‘lsin.'),
+          ('Afsus', 'O‘shanda seni to‘xtatishim kerak edi. Kech bo‘lsa ham aytaman: kechir meni.'),
+        ];
+  List<String> get questionsApart => ru
+      ? const ['Ты меня помнишь?', 'Ты вернёшься?', 'Увидимся ещё раз?']
+      : const ['Meni eslaysanmi?', 'Qaytasanmi?', 'Yana bir bor ko‘rishamizmi?'];
+
   /// Said as the first spring comes.
   String get everySeason => _('Sen bilan har fasl go‘zal', 'С тобой прекрасно любое время года');
   String get whichStory => _('Hikoyani tanlang', 'Выберите историю');
@@ -141,6 +203,10 @@ class S {
   String get spaceStory => _('Koinotdagi yagonam', 'Моя вселенная');
   String get parisStory => _('Parijdagi “Ha”', '«Да» в Париже');
   String get seasonsStory => _('To‘rt fasl sen bilan', 'Четыре сезона с тобой');
+  String get sandsStory => _('Oltin qumlar', 'Золотые пески');
+  String get knightStory => _('Ritsar va ayriliq', 'Рыцарь и разлука');
+  String get yoursStory => _('Seniki bo‘lay', 'Две половинки');
+  String get threadStory => _('Qizil ip', 'Красная нить');
   String get tapBack => _('Qaytish uchun yana bosing', 'Нажмите ещё раз, чтобы вернуться');
   String get yes => _('Ha', 'Да');
   String get no => _('Yo‘q', 'Нет');

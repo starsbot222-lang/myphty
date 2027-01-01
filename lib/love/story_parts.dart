@@ -287,8 +287,11 @@ class Ending extends StatelessWidget {
 
 /// "N days together" caption with a running clock.
 class Together extends StatefulWidget {
-  const Together(this.since, {super.key, required this.s, required this.palette});
+  const Together(this.since, {super.key, required this.s, required this.palette, this.apart = false});
   final DateTime since;
+
+  /// The days since they parted instead.
+  final bool apart;
   final S s;
   final LovePalette palette;
   @override
@@ -315,7 +318,7 @@ class _TogetherState extends State<Together> {
     final now = DateTime.now();
     String two(int n) => n.toString().padLeft(2, '0');
     return Column(children: [
-      Text(widget.s.daysTogether(daysBetween(widget.since, now)), textAlign: TextAlign.center, style: serifStyle(34)),
+      Text((widget.apart ? widget.s.daysApart : widget.s.daysTogether)(daysBetween(widget.since, now)), textAlign: TextAlign.center, style: serifStyle(34)),
       const SizedBox(height: 12),
       Text(widget.s.span(calendarDiff(widget.since, now)), style: TextStyle(color: widget.palette.pale, fontSize: 18)),
       const SizedBox(height: 4),
@@ -326,13 +329,14 @@ class _TogetherState extends State<Together> {
   }
 }
 
-/// "Yes" grows, "No" runs away and can never be pressed.
+/// "Yes" grows, "No" runs away and can never be pressed, unless there is an [onNo].
 class Question extends StatefulWidget {
-  const Question(this.text, {super.key, required this.s, required this.palette, required this.onYes});
+  const Question(this.text, {super.key, required this.s, required this.palette, required this.onYes, this.onNo});
   final String text;
   final S s;
   final LovePalette palette;
   final VoidCallback onYes;
+  final VoidCallback? onNo;
   @override
   State<Question> createState() => _QuestionState();
 }
@@ -345,7 +349,7 @@ class _QuestionState extends State<Question> {
 
   /// Moves "No" away as soon as a finger or cursor comes near it.
   void _shy(Offset at, Size area, Rect no, Rect yes) {
-    if (!no.inflate(22).contains(at) || yes.contains(at)) return;
+    if (widget.onNo != null || !no.inflate(22).contains(at) || yes.contains(at)) return;
     final keepOut = yes.inflate(24);
     var best = no.topLeft;
     var bestGap = -1.0;
@@ -399,7 +403,7 @@ class _QuestionState extends State<Question> {
               curve: Curves.easeOut,
               rect: no,
               // Never receives the press itself, even if caught mid-flight.
-              child: IgnorePointer(child: LoveButton(widget.s.no, palette: p, outlined: true, onTap: () {})),
+              child: IgnorePointer(ignoring: widget.onNo == null, child: LoveButton(widget.s.no, palette: p, outlined: true, onTap: widget.onNo ?? () {})),
             ),
           ]),
         );

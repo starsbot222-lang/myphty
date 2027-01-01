@@ -629,8 +629,11 @@ async def test_the_stories_that_belong_to_pro(world):
     # It opens the flowers and the other story, and they open it.
     await buy(world, 8, {**GREETING, "bouquet": "aa"})
     for user in 7, 8:
-        for greeting in paris, {**paris, "bouquet": "aa"}, {**GREETING, "kind": "space"}, {**GREETING, "kind": "seasons", "roses": "ac"}:
+        for greeting in paris, {**paris, "bouquet": "aa"}, {**GREETING, "kind": "space"}, {**GREETING, "kind": "seasons", "roses": "ac"}, {**GREETING, "kind": "sands"}, {**GREETING, "kind": "knight"}, {**GREETING, "kind": "yours"}, {**GREETING, "kind": "thread"}:
             assert (await world.api("POST", "orders", user, json=greeting))["status"] == "done"
+    for user, kind, said in (11, "sands", "⏳ Oltin qumlar hikoyasi bilan"), (12, "knight", "⚔️ Ritsar va ayriliq hikoyasi bilan"), (13, "yours", "💞 Seniki bo‘lay hikoyasi bilan"), (14, "thread", "🧵 Qizil ip hikoyasi bilan"):
+        order = await buy(world, user, {**GREETING, "kind": kind})
+        assert order["price"] == 25000 and said in world.sent(ADMIN, "sendPhoto")[-1]["caption"]
     space = {**GREETING, "kind": "space"}
     order = await buy(world, 9, space)
     assert order["price"] == 25000 and "🪐 Koinot hikoyasi bilan" in world.sent(ADMIN, "sendPhoto")[-1]["caption"]

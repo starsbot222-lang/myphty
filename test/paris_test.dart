@@ -164,8 +164,8 @@ void main() {
       await run(t, 700);
     }
 
-    expect([find.text('Parijdagi “Ha”'), find.text('Koinotdagi yagonam'), find.text('To‘rt fasl sen bilan')], everyElement(findsOneWidget));
-    expect(find.text('PRO'), findsNWidgets(3));
+    expect([find.text('Parijdagi “Ha”'), find.text('Koinotdagi yagonam'), find.text('To‘rt fasl sen bilan'), find.text('Oltin qumlar'), find.text('Ritsar va ayriliq')], everyElement(findsOneWidget));
+    expect(find.text('PRO'), findsNWidgets(7));
     expect(find.textContaining('25\u00A0000'), findsNothing);
     await tap(find.byKey(const ValueKey('story paris')));
     expect(find.text('Havola yaratish · 25\u00A0000\u00A0so‘m'), findsOneWidget);
@@ -183,6 +183,7 @@ void main() {
     await run(t, 300);
     expect(find.text('Parijdagi “Ha”'), findsNothing);
     expect(find.text('Koinotdagi yagonam'), findsNothing);
+    expect([find.text('Oltin qumlar'), find.text('Ritsar va ayriliq')], everyElement(findsNothing));
     expect(find.text('Yurak maktubi'), findsOneWidget);
     Server.account.value = null;
     expect(t.takeException(), isNull);

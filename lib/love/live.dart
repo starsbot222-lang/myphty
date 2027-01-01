@@ -10,6 +10,11 @@ typedef LivePlace = ({List<double> parts, double over});
 const livePlaces = <String, LivePlace>{
   'paris': (parts: [0.0, 5.4, 8.7, 11.8, 19.2], over: 30.0),
   'seasons': (parts: [0.0, 3.8, 10.3, 16.8, 23.3], over: 30.0),
+  // After these comes one more part, which only begins with the answer.
+  'sands': (parts: [0.0, 3.5, 7.4, 11.8, 18.0], over: 30.0),
+  'knight': (parts: [0.0, 2.9, 6.1, 9.5, 11.8, 18.0], over: 30.0),
+  'yours': (parts: [0.0, 6.0, 11.8, 22.0], over: 30.0),
+  'thread': (parts: [0.0, 3.4, 7.4, 11.8, 18.0], over: 30.0),
 };
 
 /// What happens in Paris, in order. The first is on the way there, from the

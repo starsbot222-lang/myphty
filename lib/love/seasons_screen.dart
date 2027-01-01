@@ -9,19 +9,21 @@ import 'phrases.dart';
 import 'story_parts.dart';
 import 'story_screen.dart';
 import 'strings.dart';
+import 'sung.dart';
 import 'ui.dart';
 import 'web_bridge.dart';
 import 'word_field.dart';
 
 /// The declaration of love in [g], told in the way that was chosen for it.
 Widget storyOf(Greeting g, {bool preview = false, VoidCallback? onYes}) =>
-    g.seasons ? SeasonsScreen(greeting: g, preview: preview, onYes: onYes) : StoryScreen(greeting: g, preview: preview, onYes: onYes);
+    g.seasons || g.tale.isNotEmpty ? SeasonsScreen(greeting: g, preview: preview, onYes: onYes) : StoryScreen(greeting: g, preview: preview, onYes: onYes);
 
 enum _Step { cover, year, days, letter, question, finale, closed }
 
 /// A record out of which a land grows. Two sit there under a tree while the four
 /// seasons go by, and all that is written comes in front of it: this story has
-/// no other pictures.
+/// no other pictures. The stories of [tales] are told in the same way, each with
+/// a scene and words of its own.
 class SeasonsScreen extends StatefulWidget {
   const SeasonsScreen({super.key, required this.greeting, this.preview = false, this.onYes});
   final Greeting greeting;
@@ -36,6 +38,14 @@ class SeasonsScreen extends StatefulWidget {
 class _SeasonsScreenState extends State<SeasonsScreen> with SingleTickerProviderStateMixin {
   Greeting get g => widget.greeting;
   late final s = S(g.lang == 'ru');
+  late final _place = g.seasons ? 'seasons' : g.tale;
+  late final _parts = livePlaces[_place]!.parts;
+
+  /// A story of parting rather than of love.
+  late final _apart = _place == 'knight';
+
+  /// Whether the answer was "yes".
+  var _yes = false;
   final _guide = LiveGuide();
   final _captions = Captions();
   late final FontNews _fonts;
@@ -65,7 +75,7 @@ class _SeasonsScreenState extends State<SeasonsScreen> with SingleTickerProvider
   @override
   void initState() {
     super.initState();
-    loadSong('seasons');
+    loadSong(_place == 'thread' ? null : _place); // it has the one that all stories share
     _fonts = FontNews(() => setState(_captions.refresh));
     _progress = AnimationController(vsync: this)
       ..addStatusListener((st) {
@@ -86,6 +96,7 @@ class _SeasonsScreenState extends State<SeasonsScreen> with SingleTickerProvider
     setState(() {
       _step = step;
       _part = 0;
+      if (step == _Step.cover) _yes = false;
     });
     _progress.stop();
     switch (step) {
@@ -99,8 +110,12 @@ class _SeasonsScreenState extends State<SeasonsScreen> with SingleTickerProvider
         _guide.look(dim: .50, text: '${daysBetween(g.since!, DateTime.now())}');
       case _Step.letter:
         _guide.look(dim: .26);
-      case _Step.question || _Step.finale:
+      case _Step.question:
         _guide.look(raise: .10);
+      case _Step.finale:
+        _guide.look(raise: .10);
+        // What comes of the answer. Those who parted only meet again with a "yes".
+        if (!g.seasons && (_yes || !_apart)) _guide.go(_parts.length);
       case _Step.closed:
         _guide.look(show: false);
     }
@@ -114,7 +129,7 @@ class _SeasonsScreenState extends State<SeasonsScreen> with SingleTickerProvider
 
   /// Like any story: a tap on the left goes back, anywhere else on.
   void _skip(double x) {
-    final back = x < .3, last = livePlaces['seasons']!.parts.length - 1;
+    final back = x < .3, last = _parts.length - 1;
     if (_step != _Step.year) {
       final to = max(0, _steps.indexOf(_step) + (back ? -1 : 1));
       _go(_steps[to]);
@@ -156,6 +171,43 @@ class _SeasonsScreenState extends State<SeasonsScreen> with SingleTickerProvider
 
   Widget _caption(int i) => _captions.of(context, phrases[_tour[i]], 36, g.palette.pale);
 
+  Widget _line(String text, double from, double to) =>
+      Passing(key: ValueKey(text), FittedBox(fit: BoxFit.scaleDown, child: Text(text, style: _serif(34))), from: from, to: to);
+
+  /// What is written while the scene goes by; the name is told by the scene itself.
+  Widget _told() => AnimatedSwitcher(
+        duration: const Duration(milliseconds: 300),
+        child: switch ((_place, _part)) {
+          ('sands', 1) => _line(s.soughtLong, .6, 3.8),
+          ('sands', 2) => _line(s.everyRoad, .6, 4.2),
+          ('sands', 4) => _line(s.foundAtLast, 2, 9),
+          ('thread', 0) => _line(s.everyHeart, .5, 3.4),
+          ('thread', 1) => _line(s.itTangles, .4, 3.9),
+          ('thread', 2) => _line(s.neverBreaks, .4, 4.2),
+          ('thread', 4) => _line(s.ledToYou, 2.4, 11),
+          ('knight', 1) => _line(s.sheLeft, .4, 3.1),
+          ('knight', 2) => _line(s.twoTears, .6, 3.3),
+          ('knight', 5) => Stack(key: const ValueKey('later'), alignment: Alignment.bottomCenter, children: [_line(s.youLeft, 1.6, 6.6), _line(s.beHappy, 6.6, 11.8)]),
+          _ => const SizedBox(),
+        },
+      );
+
+  /// The name below, and in the middle of the heart what is being sung.
+  Widget _sung() => Stack(fit: StackFit.expand, children: [
+        Align(
+          alignment: const Alignment(0, -.10),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 36),
+            child: Sung(sungLines(s), from: _part == 0 ? 0 : _parts[_part], shadows: _dark),
+          ),
+        ),
+        _bottom([_name]),
+      ]);
+  Widget get _name => FittedBox(fit: BoxFit.scaleDown, child: Text(g.name, style: _serif(50)));
+
+  /// Darker still, for what stands among the words of the heart.
+  static const _dark = [Shadow(color: Color(0xFF140003), blurRadius: 5), Shadow(color: Color(0xFF140003), blurRadius: 12), Shadow(color: Color(0xFF140003), blurRadius: 26), Shadow(color: Color(0xFF140003), blurRadius: 26)];
+
   /// "I love you" in two languages for every season from the chorus on.
   Widget _said() => AnimatedSwitcher(
         duration: const Duration(milliseconds: 500),
@@ -196,17 +248,21 @@ class _SeasonsScreenState extends State<SeasonsScreen> with SingleTickerProvider
               behavior: HitTestBehavior.opaque,
               onTap: () {
                 if (_sound) startSong(); // inside a tap, so browsers allow audio
-                _go(_Step.year);
+                _go(_missing ? _steps[1] : _Step.year);
               },
               child: Stack(fit: StackFit.expand, children: [
                 // Drawn once, all but invisibly, as the first time takes long.
-                InTurn(count: _tour.length, builder: (i) => ExcludeSemantics(child: Opacity(opacity: .004, child: _bottom([_caption(i)])))),
-                _bottom([Text(s.recordHint, textAlign: TextAlign.center, style: TextStyle(color: p.pale.withValues(alpha: .85), fontSize: 16))]),
+                if (g.seasons) InTurn(count: _tour.length, builder: (i) => ExcludeSemantics(child: Opacity(opacity: .004, child: _bottom([_caption(i)])))),
+                _bottom([
+                  if (_apart) ...[Text(_missing ? g.name : s.aKnight, textAlign: TextAlign.center, style: _serif(34)), const SizedBox(height: 14)],
+                  if (_place == 'yours') ...[_name, const SizedBox(height: 14)],
+                  Text(switch (_place) { 'sands' => s.hourglassHint, 'knight' => s.knightHint, 'yours' => s.heartHint, 'thread' => s.threadHint, _ => s.recordHint }, textAlign: TextAlign.center, style: TextStyle(color: g.seasons ? p.pale.withValues(alpha: .85) : Colors.white, fontSize: 16, shadows: g.seasons ? null : _halo)),
+                ]),
               ]),
             ),
           ),
-        _Step.year => _tap(_bottom([_said()])),
-        _Step.days => _tap(_bottom([Together(g.since!, s: s, palette: p)])),
+        _Step.year => _tap(_place == 'yours' ? _sung() : _bottom([g.seasons ? _said() : _told()])),
+        _Step.days => _tap(_bottom([Together(g.since!, s: s, palette: p, apart: _apart)])),
         _Step.letter => _tap(Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
@@ -219,16 +275,17 @@ class _SeasonsScreenState extends State<SeasonsScreen> with SingleTickerProvider
               ),
             ),
           )),
-        _Step.question => Question(g.question, s: s, palette: p, onYes: () {
+        _Step.question => Question(g.question, s: s, palette: p, onNo: _apart ? _next : null, onYes: () {
             widget.onYes?.call();
+            _yes = true;
             _next();
           }),
         _Step.finale => Stack(fit: StackFit.expand, children: [
             Align(
-              alignment: const Alignment(0, .52),
+              alignment: Alignment(0, g.seasons ? .52 : .62),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: FittedBox(fit: BoxFit.scaleDown, child: Text(s.finale, style: _serif(46))),
+                child: FittedBox(fit: BoxFit.scaleDown, child: Text(switch (_place) { 'sands' => s.ourTime, 'knight' => _yes ? s.waited : s.farewell, 'yours' => s.oneHeart, 'thread' => s.tiedForever, _ => s.finale }, style: _serif(46))),
               ),
             ),
             After(const Duration(seconds: 3), child: Ending(s: s, palette: p, preview: widget.preview, onAgain: () => _go(_Step.cover), onClose: _close)),
@@ -247,7 +304,8 @@ class _SeasonsScreenState extends State<SeasonsScreen> with SingleTickerProvider
 
   @override
   Widget build(BuildContext context) {
-    if (_missing) return StoryScreen(greeting: g, preview: widget.preview, onYes: widget.onYes);
+    // That one says "I love you" throughout, which would not do here.
+    if (_missing && !_apart) return StoryScreen(greeting: g, preview: widget.preview, onYes: widget.onYes);
     final p = g.palette;
     return Scaffold(
       backgroundColor: p.dark,
@@ -255,8 +313,8 @@ class _SeasonsScreenState extends State<SeasonsScreen> with SingleTickerProvider
         palette: p,
         calm: true,
         child: Stack(fit: StackFit.expand, children: [
-          LiveScene(
-            'seasons',
+          if (!_missing) LiveScene(
+            _place,
             greeting: g,
             guide: _guide,
             news: LiveNews(

@@ -48,6 +48,12 @@ class _ComposeScreenState extends State<ComposeScreen> {
     super.dispose();
   }
 
+  /// The story of parting, for which the form speaks otherwise.
+  bool get _apart => !widget.birthday && _story == 'knight';
+
+  /// One of those that come without any gifts.
+  bool get _tale => !widget.birthday && tales.contains(_story);
+
   /// The story of the four seasons has room for the roses only, in a vase beside it.
   bool get _onRecord => !widget.birthday && _story == 'seasons';
 
@@ -61,13 +67,14 @@ class _ComposeScreenState extends State<ComposeScreen> {
       space: _story == 'space',
       paris: _story == 'paris',
       seasons: _onRecord,
+      tale: _tale ? _story : '',
       whom: _whom,
       theme: _palette.id,
       lang: widget.lang,
       since: _since,
-      bouquet: _onRecord ? const [] : _bouquet,
-      roses: _roses,
-      portrait: _onRecord ? '' : _sitting?.tones ?? '',
+      bouquet: _onRecord || _tale ? const [] : _bouquet,
+      roses: _tale ? '' : _roses,
+      portrait: _onRecord || _tale ? '' : _sitting?.tones ?? '',
     );
   }
 
@@ -214,7 +221,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
                         LoveChip(s.ru ? ru : uz, palette: p, on: _whom == id, onTap: () => setState(() => _whom = _whom == id ? '' : id)),
                     ]),
                   ],
-                  _label(widget.birthday ? t.born : s.since, s.optional),
+                  _label(widget.birthday ? t.born : _apart ? s.sinceApart : s.since, s.optional),
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: _pickDate,
@@ -234,21 +241,21 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   if (widget.birthday) Padding(padding: const EdgeInsets.only(top: 10), child: Text(t.skyNote, style: TextStyle(color: p.pale, fontSize: 14, height: 1.35))),
                   _label(widget.birthday ? t.letter : s.letter, s.letterLimit),
                   TextField(
-                      controller: _letter, maxLength: maxLetter, minLines: 5, maxLines: 10, cursorColor: Colors.white, style: text, decoration: loveInput(p, widget.birthday ? t.letterHint : s.letterHint)),
+                      controller: _letter, maxLength: maxLetter, minLines: 5, maxLines: 10, cursorColor: Colors.white, style: text, decoration: loveInput(p, widget.birthday ? t.letterHint : _apart ? s.apartHint : s.letterHint)),
                   const SizedBox(height: 12),
                   Wrap(spacing: 10, runSpacing: 10, children: [
-                    for (final (label, body) in widget.birthday ? t.letters : s.letters) LoveChip(label, palette: p, onTap: () => _letter.text = body),
+                    for (final (label, body) in widget.birthday ? t.letters : _apart ? s.lettersApart : s.letters) LoveChip(label, palette: p, onTap: () => _letter.text = body),
                   ]),
                   if (!widget.birthday) ...[
                     _label(s.question, s.optional),
                     TextField(controller: _question, maxLength: maxQuestion, cursorColor: Colors.white, style: text, decoration: loveInput(p, s.questionHint)),
                     const SizedBox(height: 12),
                     Wrap(spacing: 10, runSpacing: 10, children: [
-                      for (final q in s.questions) LoveChip(q, palette: p, onTap: () => _question.text = q),
+                      for (final q in _apart ? s.questionsApart : s.questions) LoveChip(q, palette: p, onTap: () => _question.text = q),
                     ]),
                   ],
                   const SizedBox(height: 12),
-                  Text(widget.birthday ? t.thanksNote : s.runaway, style: TextStyle(color: p.pale, fontSize: 14)),
+                  Text(widget.birthday ? t.thanksNote : _apart ? s.noIsNo : s.runaway, style: TextStyle(color: p.pale, fontSize: 14)),
                   _label(s.theme),
                   LayoutBuilder(builder: (context, box) {
                     final columns = box.maxWidth < 440 ? 5 : 7;
@@ -260,7 +267,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
                     valueListenable: Server.account,
                     builder: (_, account, _) {
                       final price = account == null ? 0 : account.extras;
-                      return price == null ? const SizedBox() : _giftBox(price, account?.customers); // not sold for now
+                      return price == null || _tale ? const SizedBox() : _giftBox(price, account?.customers); // not sold for now
                     },
                   ),
                   const SizedBox(height: 28),
@@ -285,12 +292,12 @@ class _ComposeScreenState extends State<ComposeScreen> {
     );
   }
 
-  static const _proStories = {'space', 'paris', 'seasons'};
+  static const _proStories = {'space', 'paris', 'seasons', ...tales};
 
   /// All the stories, two in a row; those of Pro only while it is [sold].
   Widget _stories({required bool sold}) {
     final tiles = [
-      for (final (title, story) in [(s.letterStory, 'letter'), (s.spaceStory, 'space'), (s.parisStory, 'paris'), (s.seasonsStory, 'seasons')])
+      for (final (title, story) in [(s.letterStory, 'letter'), (s.spaceStory, 'space'), (s.parisStory, 'paris'), (s.seasonsStory, 'seasons'), (s.sandsStory, 'sands'), (s.knightStory, 'knight'), (s.yoursStory, 'yours'), (s.threadStory, 'thread')])
         if (sold || !_proStories.contains(story)) _tile(title, story, pro: _proStories.contains(story)),
     ];
     return Column(children: [

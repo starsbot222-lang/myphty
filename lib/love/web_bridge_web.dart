@@ -9,6 +9,8 @@ external void _load(String? name);
 external void _start();
 @JS('loveSongPlay')
 external void _play(bool on);
+@JS('loveSongTime')
+external double _songTime();
 @JS('loveShare')
 external void _share(String url, String text);
 @JS('loveInTelegram')
@@ -38,6 +40,9 @@ void loadSong([String? name]) => _load(name);
 /// Plays from the beginning, in step with the envelope opening.
 void startSong() => _start();
 void playSong(bool on) => _play(on);
+
+/// How many seconds of the song have been played, or -1 while it cannot be heard.
+double songTime() => _songTime();
 void shareTelegram(String url, String text) => _share(url, text);
 
 /// Whether Telegram vouches for the user; the server serves only those.
