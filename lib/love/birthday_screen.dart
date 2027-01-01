@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import 'fonts.dart';
 import 'greeting.dart';
 import 'party_bridge.dart';
 import 'party_strings.dart';
@@ -61,11 +62,13 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
   var _lit = false;
   Timer? _lighting;
 
+  late final FontNews _fonts;
+
   @override
   void initState() {
     super.initState();
     loadParty();
-    PaintingBinding.instance.systemFonts.addListener(_layLines);
+    _fonts = FontNews(_layLines);
     _progress = AnimationController(vsync: this)
       ..addStatusListener((st) {
         if (st == AnimationStatus.completed) _next();
@@ -74,7 +77,7 @@ class _BirthdayScreenState extends State<BirthdayScreen> with TickerProviderStat
 
   @override
   void dispose() {
-    PaintingBinding.instance.systemFonts.removeListener(_layLines);
+    _fonts.dispose();
     _lighting?.cancel();
     _deafen();
     _hearing.dispose();

@@ -34,11 +34,14 @@ const maxName = 20, maxLetter = 400, maxQuestion = 80;
 
 /// Everything a greeting contains. The server keeps it and hands out links.
 class Greeting {
-  const Greeting({required this.name, this.letter = '', this.question = '', this.theme = 'malina', this.lang = 'uz', this.since, this.birthday = false, this.whom = '', this.bouquet = const [], this.roses = '', this.portrait = ''});
+  const Greeting({required this.name, this.letter = '', this.question = '', this.theme = 'malina', this.lang = 'uz', this.since, this.birthday = false, this.space = false, this.whom = '', this.bouquet = const [], this.roses = '', this.portrait = ''});
   final String name, letter, question, theme, lang;
 
   /// For a birthday rather than a declaration of love.
   final bool birthday;
+
+  /// A declaration of love that flies through space rather than out of an envelope.
+  final bool space;
 
   /// Who the birthday is of: an id from `relations`, or nothing.
   final String whom;
@@ -59,7 +62,7 @@ class Greeting {
 
   Map<String, String> toJson() => {
         'name': name, 'letter': letter, 'question': question, 'theme': theme, 'lang': lang, //
-        'since': since == null ? '' : isoDay(since!), 'kind': birthday ? 'birthday' : '', 'whom': whom, 'bouquet': writeBouquet(bouquet),
+        'since': since == null ? '' : isoDay(since!), 'kind': birthday ? 'birthday' : space ? 'space' : '', 'whom': whom, 'bouquet': writeBouquet(bouquet),
         'roses': roses, 'portrait': portrait,
       };
 
@@ -72,6 +75,7 @@ class Greeting {
         since: _day(json['since'] as String),
         // Greetings made before there were birthdays and bouquets have none of these.
         birthday: json['kind'] == 'birthday',
+        space: json['kind'] == 'space',
         whom: json['whom'] as String? ?? '',
         bouquet: readBouquet(json['bouquet'] as String? ?? ''),
         roses: readRoses(json['roses'] as String? ?? ''),

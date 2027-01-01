@@ -31,6 +31,9 @@ double _soft(double from, double to, double v) {
   return k * k * (3 - 2 * k);
 }
 
+int _byte(double v) => v <= 0 ? 0 : v >= 1 ? 255 : (v * 255 + .5).toInt();
+int _argb(double a, double r, double g, double b) => _byte(a) << 24 | _byte(r) << 16 | _byte(g) << 8 | _byte(b);
+
 _Rgb _rgb(int c) => ((c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255);
 _Rgb _mix(_Rgb a, _Rgb b, double k) => (a.$1 + (b.$1 - a.$1) * k, a.$2 + (b.$2 - a.$2) * k, a.$3 + (b.$3 - a.$3) * k);
 
@@ -53,6 +56,111 @@ double _noise(double x, double y, double z) {
 double _clouds(double x, double y, double z) =>
     (_noise(x, y, z) + _noise(x * 2 + 9, y * 2, z * 2) * .5 + _noise(x * 4, y * 4 + 7, z * 4) * .25 + _noise(x * 8, y * 8, z * 8 + 3) * .125) / 1.875;
 
+/// Rows of words that every world is wrapped in, white, to be coloured as they
+/// are drawn.
+class Cloth {
+  /// Each phrase is found in [atlas] at its place in [rects], written [font]
+  /// high; those in [slim] are set.
+  Cloth(this.atlas, this.rects, this.font, List<int> slim) : _slim = slim {
+    final rec = ui.PictureRecorder(), canvas = Canvas(rec);
+    for (var i = 0; i < _rows; i++) {
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(0, i * _rowHigh * 1.0, _wide * 1.0, _rowHigh * 1.0));
+      _row(canvas, _wide * 1.0, (i + .5) * _rowHigh, _rowHigh * .98, .1);
+      canvas.restore();
+    }
+    _band = _picture(rec, _rows * _rowHigh);
+    _bandShader = _shader(_band);
+  }
+
+  final ui.Image atlas;
+  final List<Rect> rects;
+  final double font;
+  final List<int> _slim;
+  var _rnd = Random(11);
+  late final ui.Image _band;
+  late final ui.ImageShader _bandShader;
+
+  /// The skin of the planets in strips, from north to south. Each takes a phone
+  /// a moment, and all at once would be a pause that one sees.
+  final _skins = <ui.Image>[], _skinShaders = <ui.ImageShader>[];
+
+  static const _wide = 2048, _high = 1008, _strips = 6, _stripHigh = _high ~/ _strips, _over = 8;
+
+  // For the rings of Saturn and Uranus, and the disc round a black hole.
+  static const _rows = 12, _rowHigh = 36;
+
+  void dispose() {
+    for (final skin in [..._skins, _band]) {
+      skin.dispose();
+    }
+  }
+
+  /// A row of words all round, [long] in all, that closes without a seam.
+  void _row(Canvas canvas, double long, double y, double high, double loose) {
+    final line = <(int, double, double)>[];
+    var total = 0.0;
+    while (total < long) {
+      final p = _slim[_rnd.nextInt(_slim.length)], size = high * (.82 + .42 * _rnd.nextDouble()), wide = (rects[p].width / font - .12) * size;
+      if (line.isNotEmpty && total + wide > long * 1.02) break;
+      line.add((p, size, wide));
+      total += wide;
+    }
+    final fit = long / total;
+    final tr = <ui.RSTransform>[], rc = <Rect>[], cl = <Color>[];
+    var x = _rnd.nextDouble() * long;
+    for (final (p, size, wide) in line) {
+      final w = wide * fit, r = rects[p], tone = .66 + .34 * _rnd.nextDouble(), lift = (_rnd.nextDouble() - .5) * high * loose, lean = (_rnd.nextDouble() - .5) * .16 * loose;
+      for (final at in [x + w / 2, x + w / 2 - long]) {
+        if (at + w < 0 || at - w > long) continue;
+        tr.add(ui.RSTransform.fromComponents(
+            rotation: lean, scale: size / font, translateX: at, translateY: y + lift, anchorX: r.width / 2, anchorY: r.height / 2));
+        rc.add(r);
+        cl.add(Color.fromRGBO(255, 255, 255, tone));
+      }
+      x += w;
+      if (x > long) x -= long;
+    }
+    canvas.drawAtlas(atlas, tr, rc, cl, ui.BlendMode.modulate, null, Paint()..filterQuality = ui.FilterQuality.medium);
+  }
+
+  static ui.Image _picture(ui.PictureRecorder rec, int high) {
+    final pic = rec.endRecording(), image = pic.toImageSync(_wide, high);
+    pic.dispose();
+    return image;
+  }
+
+  static ui.ImageShader _shader(ui.Image image, [double top = 0]) => ui.ImageShader(image, ui.TileMode.repeated, ui.TileMode.clamp,
+      Float64List.fromList([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, top, 0, 1]), filterQuality: ui.FilterQuality.medium);
+
+  bool get woven => _skins.length == _strips;
+
+  /// Makes the skin of the planets, step by step, as it takes a while.
+  Iterable<void> weave() sync* {
+    // Large words, and small ones in between, so that one can make out the land.
+    const pitch = 8.6, most = 30.0;
+    for (var strip = _skins.length; strip < _strips; strip++) {
+      // A little of the next ones too, or there would be seams.
+      final top = strip * _stripHigh - _over * 1.0, rec = ui.PictureRecorder(), canvas = Canvas(rec)..translate(0, -top);
+      for (var j = max(1, ((top - most) / pitch).ceil()); j * pitch < min(top + _stripHigh + 2 * _over + most, _high - .2 * pitch); j++) {
+        final y = j * pitch, high = const [25.0, 13.0, 19.0, 13.0][j % 4];
+        // Words near the poles are written wider, as they are drawn in there.
+        final narrow = max(.06, sin(pi * y / _high));
+        canvas.save();
+        canvas.scale(1 / narrow, 1);
+        _rnd = Random(j); // the same row again where two strips meet
+        _row(canvas, _wide * narrow, y, high, 1);
+        canvas.restore();
+        yield null;
+      }
+      final skin = _picture(rec, _stripHigh + 2 * _over);
+      _skins.add(skin);
+      _skinShaders.add(_shader(skin, top));
+      yield null;
+    }
+  }
+}
+
 /// A planet or a star of its kind whose skin is made of words, or a black hole
 /// with words falling in.
 class Globe {
@@ -62,14 +170,13 @@ class Globe {
   /// In pixels; of a black hole, that of its shadow.
   final double radius;
 
-  static const _wide = 2048, _high = 1024;
-  ui.Image? _skin, _band;
-  late ui.ImageShader _skinShader, _bandShader;
+  // How finely the ball is cut, round and from pole to pole.
+  static const _m = 144, _n = 72;
+  static const _wide = Cloth._wide, _high = Cloth._high, _rows = Cloth._rows, _rowHigh = Cloth._rowHigh;
 
-  void dispose() {
-    _skin?.dispose();
-    _band?.dispose();
-  }
+  /// The colour of each of its points.
+  Float32List? _tint;
+  bool get coloured => world == World.hole || _tint != null;
 
   /// How it stands: leaning to the side, turned towards the viewer, and the
   /// length that faces the viewer at first, in degrees.
@@ -87,102 +194,31 @@ class Globe {
 
   double get _speed => switch (world) { World.jupiter || World.saturn => .16, World.venus || World.mercury => .06, World.sun => .07, _ => .11 };
 
-  /// Makes the skin. Each phrase is found in [atlas] at its place in [rects],
-  /// written [font] high; those in [slim] are set.
-  void dress(ui.Image atlas, List<Rect> rects, double font, List<int> slim) {
-    dispose();
-    final rnd = Random(11 + world.index), words = Paint()..filterQuality = ui.FilterQuality.medium;
-
-    /// A row of words all round, [long] in all, that closes without a seam.
-    void row(Canvas canvas, double long, double y, double high, double loose) {
-      final line = <(int, double, double)>[];
-      var total = 0.0;
-      while (total < long) {
-        final p = slim[rnd.nextInt(slim.length)], size = high * (.82 + .42 * rnd.nextDouble()), wide = (rects[p].width / font - .12) * size;
-        if (line.isNotEmpty && total + wide > long * 1.02) break;
-        line.add((p, size, wide));
-        total += wide;
+  /// Works out its colours, step by step, as they take a while.
+  Iterable<void> colour() sync* {
+    if (coloured) return;
+    final tint = Float32List((_m + 1) * (_n + 1) * 3), land = world == World.earth ? base64Decode(landData) : null;
+    var c = 0;
+    for (var j = 0; j <= _n; j++) {
+      final lat = pi * (.5 - j / _n), cl = cos(lat), sl = sin(lat);
+      for (var i = 0; i <= _m; i++) {
+        final lon = 2 * pi * (i % _m / _m - .5);
+        final (r, g, b) = _surface(lat * 180 / pi, lon * 180 / pi, cl * sin(lon), sl, cl * cos(lon), land);
+        tint[c++] = r;
+        tint[c++] = g;
+        tint[c++] = b;
       }
-      final fit = long / total, from = rnd.nextDouble() * long;
-      final tr = <ui.RSTransform>[], rc = <Rect>[], cl = <Color>[];
-      var x = from;
-      for (final (p, size, wide) in line) {
-        final w = wide * fit, r = rects[p], tone = .66 + .34 * rnd.nextDouble(), lift = (rnd.nextDouble() - .5) * high * loose, lean = (rnd.nextDouble() - .5) * .16 * loose;
-        for (final at in [x + w / 2, x + w / 2 - long]) {
-          if (at + w < 0 || at - w > long) continue;
-          tr.add(ui.RSTransform.fromComponents(
-              rotation: lean, scale: size / font, translateX: at, translateY: y + lift, anchorX: r.width / 2, anchorY: r.height / 2));
-          rc.add(r);
-          cl.add(Color.fromRGBO(255, 255, 255, tone));
-        }
-        x += w;
-        if (x > long) x -= long;
-      }
-      canvas.drawAtlas(atlas, tr, rc, cl, ui.BlendMode.modulate, null, words);
+      yield null;
     }
-
-    ui.Image picture(int w, int h, void Function(Canvas) draw) {
-      final rec = ui.PictureRecorder();
-      draw(Canvas(rec));
-      final pic = rec.endRecording(), image = pic.toImageSync(w, h);
-      pic.dispose();
-      return image;
-    }
-
-    ui.ImageShader shader(ui.Image image) => ui.ImageShader(image, ui.TileMode.repeated, ui.TileMode.clamp, Float64List.fromList([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), filterQuality: ui.FilterQuality.medium);
-
-    if (world != World.hole) {
-      _skin = picture(_wide, _high, (canvas) {
-        // Large words, and small ones in between, so that one can make out the land.
-        const pitch = 8.6;
-        for (var j = 1; (j + .2) * pitch < _high; j++) {
-          final y = j * pitch, high = const [25.0, 13.0, 19.0, 13.0][j % 4];
-          // Words near the poles are written wider, as they are drawn in there.
-          final narrow = max(.06, sin(pi * y / _high));
-          canvas.save();
-          canvas.scale(1 / narrow, 1);
-          row(canvas, _wide * narrow, y, high, 1);
-          canvas.restore();
-        }
-        _colour(canvas);
-      });
-      _skinShader = shader(_skin!);
-    }
-    if (world == World.saturn || world == World.uranus || world == World.hole) {
-      _band = picture(_wide, _rows * _rowHigh, (canvas) {
-        for (var i = 0; i < _rows; i++) {
-          canvas.save();
-          canvas.clipRect(Rect.fromLTWH(0, i * _rowHigh * 1.0, _wide * 1.0, _rowHigh * 1.0));
-          row(canvas, _wide * 1.0, (i + .5) * _rowHigh, _rowHigh * .98, .1);
-          canvas.restore();
-        }
-      });
-      _bandShader = shader(_band!);
-    }
+    _tint = tint;
   }
 
-  /// Lays the colours of the surface over the white words.
-  void _colour(Canvas canvas) {
-    const m = 224, n = 112;
-    final xy = Float32List((m + 1) * (n + 1) * 2), cl = Int32List((m + 1) * (n + 1)), ix = Uint16List(m * n * 6);
-    final land = world == World.earth ? base64Decode(landData) : null;
-    var v = 0, c = 0;
-    for (var j = 0; j <= n; j++) {
-      final lat = pi * (.5 - j / n), cl0 = cos(lat), sl = sin(lat);
-      for (var i = 0; i <= m; i++, v++) {
-        final lon = 2 * pi * (i % m / m - .5);
-        xy[v * 2] = i / m * _wide;
-        xy[v * 2 + 1] = j / n * _high;
-        final (r, g, b) = _surface(lat * 180 / pi, lon * 180 / pi, cl0 * sin(lon), sl, cl0 * cos(lon), land);
-        cl[v] = 0xFF000000 | (_unit(r) * 255).round() << 16 | (_unit(g) * 255).round() << 8 | (_unit(b) * 255).round();
-        if (i == m || j == n) continue;
-        ix.setAll(c, [v, v + 1, v + m + 1, v + 1, v + m + 2, v + m + 1]);
-        c += 6;
-      }
-    }
-    canvas.drawVertices(ui.Vertices.raw(ui.VertexMode.triangles, xy, colors: cl, indices: ix), ui.BlendMode.modulate, Paint()
-      ..color = const Color(0xFFFFFFFF)
-      ..blendMode = ui.BlendMode.srcIn);
+  /// Where a place on it is seen after [t] seconds, in radii from its middle.
+  Offset spot(double lat, double lon, double t) {
+    final (roll, tilt, facing) = _stance;
+    final a = lat * pi / 180, b = (lon - facing) * pi / 180 + t * _speed;
+    final y1 = -sin(a) * cos(tilt) + cos(a) * cos(b) * sin(tilt), x0 = cos(a) * sin(b);
+    return Offset(x0 * cos(roll) - y1 * sin(roll), x0 * sin(roll) + y1 * cos(roll));
   }
 
   static _Rgb _bands(List<(double, int)> bands, double lat) {
@@ -204,7 +240,7 @@ class Globe {
         c = _mix(c, _rgb(0xFFFFF8EA), _unit((curl - .56) * 3));
         c = _mix(c, _rgb(0xFF7E3B20), _unit((.42 - curl) * 2.2));
         // The great red spot, with a light collar.
-        final dx = lon / 15, dy = (lat + 22) / 8.5, d = sqrt(dx * dx + dy * dy);
+        final dx = lon / 18, dy = (lat + 22) / 11, d = sqrt(dx * dx + dy * dy);
         c = _mix(c, _rgb(0xFFFFF0DA), .9 * _soft(1.5, 1.15, d));
         return _mix(c, _mix(_rgb(0xFFFF7A4C), _rgb(0xFFC23A20), .5 + .5 * sin(d * 9 + atan2(dy, dx))), _soft(1.08, .92, d));
       case World.saturn:
@@ -267,19 +303,20 @@ class Globe {
   // Where the light comes from: the upper left, before it.
   static const _lx = -.47, _ly = -.38, _lz = .797;
 
-  static const _most = 5200;
-  final _xy = Float32List(_most * 2), _st = Float32List(_most * 2), _cl = Int32List(_most), _ix = Uint16List(_most * 6);
-  int _points = 0, _corners = 0;
+  // What is being drawn, one thing at a time.
+  static const _most = (_m + 1) * (_n + 1);
+  static final _xy = Float32List(_most * 2), _st = Float32List(_most * 2), _cl = Int32List(_most), _ix = Uint16List(_most * 6);
+  static int _points = 0, _corners = 0;
 
-  void _point(double x, double y, double u, double v, double alpha, _Rgb c) {
+  static void _point(double x, double y, double u, double v, double alpha, _Rgb c) {
     _xy[_points * 2] = x;
     _xy[_points * 2 + 1] = y;
     _st[_points * 2] = u;
     _st[_points * 2 + 1] = v;
-    _cl[_points++] = (_unit(alpha) * 255).round() << 24 | (_unit(c.$1) * 255).round() << 16 | (_unit(c.$2) * 255).round() << 8 | (_unit(c.$3) * 255).round();
+    _cl[_points++] = _argb(alpha, c.$1, c.$2, c.$3);
   }
 
-  void _quad(int a, int b, int c, int d) {
+  static void _quad(int a, int b, int c, int d) {
     _ix[_corners++] = a;
     _ix[_corners++] = b;
     _ix[_corners++] = c;
@@ -288,10 +325,11 @@ class Globe {
     _ix[_corners++] = c;
   }
 
-  void _flush(Canvas canvas, ui.ImageShader? shader, int times, [ui.BlendMode mode = ui.BlendMode.srcOver]) {
+  /// Draws the corners there are between some of the points.
+  static void _draw(Canvas canvas, ui.ImageShader? shader, int times, ui.BlendMode mode, int from, int to) {
     if (_corners > 0) {
-      final v = ui.Vertices.raw(ui.VertexMode.triangles, Float32List.sublistView(_xy, 0, _points * 2),
-          textureCoordinates: Float32List.sublistView(_st, 0, _points * 2), colors: Int32List.sublistView(_cl, 0, _points), indices: Uint16List.sublistView(_ix, 0, _corners));
+      final v = ui.Vertices.raw(ui.VertexMode.triangles, Float32List.sublistView(_xy, from * 2, to * 2),
+          textureCoordinates: Float32List.sublistView(_st, from * 2, to * 2), colors: Int32List.sublistView(_cl, from, to), indices: Uint16List.sublistView(_ix, 0, _corners));
       final paint = Paint()
         ..color = const Color(0xFFFFFFFF)
         ..shader = shader
@@ -301,7 +339,12 @@ class Globe {
       }
       v.dispose();
     }
-    _points = _corners = 0;
+    _corners = 0;
+  }
+
+  static void _flush(Canvas canvas, ui.ImageShader? shader, int times, [ui.BlendMode mode = ui.BlendMode.srcOver]) {
+    _draw(canvas, shader, times, mode, 0, _points);
+    _points = 0;
   }
 
   static void _glow(Canvas canvas, Offset at, double r, Color color, List<(double, double)> steps, [ui.BlendMode mode = ui.BlendMode.plus]) => canvas.drawCircle(
@@ -309,12 +352,13 @@ class Globe {
         ..blendMode = mode
         ..shader = ui.Gradient.radial(at, r, [for (final (_, a) in steps) color.withValues(alpha: _unit(a))], [for (final (k, _) in steps) k]));
 
-  /// Draws it with its middle [at] some place, [t] seconds on. [zoom] makes it
-  /// larger, [shown] is how much of it there is.
-  void paint(Canvas canvas, Offset at, ui.Image atlas, List<Rect> rects, double font, double t, {double zoom = 1, double shown = 1}) {
+  /// Draws it in its [cloth] with its middle [at] some place, [t] seconds on.
+  /// [zoom] makes it larger, [shown] is how much of it there is.
+  void paint(Canvas canvas, Offset at, Cloth cloth, double t, {double zoom = 1, double shown = 1}) {
     if (shown <= 0) return;
-    final r = radius * zoom;
-    if (world == World.hole) return _paintHole(canvas, at, r, t, shown);
+    final r = radius * zoom, tint = _tint;
+    if (world == World.hole) return _paintHole(canvas, at, r, cloth, t, shown);
+    if (tint == null || !cloth.woven) return;
     final air = switch (world) {
       World.earth => const Color(0xFF6FB6FF),
       World.venus => const Color(0xFFFFDFA0),
@@ -328,97 +372,119 @@ class Globe {
     final bright = world == World.sun;
     if (bright) {
       _glow(canvas, at, r * 2.3, air, [(0, .75 * shown), (.43, .6 * shown), (.6, .2 * shown), (1, 0)]);
-      _flames(canvas, at, r, atlas, rects, font, t, shown);
+      _flames(canvas, at, r, cloth, t, shown);
     } else {
       // The air glows where the light falls.
       final sun = at + Offset(_lx, _ly) * r * .12;
       _glow(canvas, sun, r * 1.5, air, [(0, 0), (.58, 0), (.66, .34 * shown), (.78, .09 * shown), (1, 0)]);
     }
-    if (_band != null) _paintRing(canvas, at, r, t, shown, front: false);
+    final ringed = world == World.saturn || world == World.uranus;
+    if (ringed) _paintRing(canvas, at, r, cloth, t, shown, front: false);
     // Hides what is behind it.
     canvas.drawCircle(at, r * .985, Paint()..color = (bright ? const Color(0xFF5A1C02) : const Color(0xFF07030C)).withValues(alpha: .82 * shown));
 
     final (roll, tilt, facing) = _stance;
-    final spin = -facing * pi / 180 + t * _speed, ct = cos(tilt), st = sin(tilt), cr = cos(roll), sr = sin(roll);
-    const m = 72, n = 36;
-    for (var j = 0; j <= n; j++) {
-      final lat = pi * (.5 - j / n), cl = cos(lat), sl = sin(lat);
-      for (var i = 0; i <= m; i++) {
-        final lon = 2 * pi * (i / m - .5) + spin, x0 = cl * sin(lon), z0 = cl * cos(lon);
+    final spin = -facing * pi / 180 + t * _speed, ct = cos(tilt), st = sin(tilt), cr = cos(roll), sr = sin(roll), saturn = world == World.saturn;
+    // More coarsely while it is far off.
+    final step = r < 60 ? 3 : 1, across = _m ~/ step + 1;
+    for (var i = 0; i <= _m; i += step) {
+      final lon = 2 * pi * (i / _m - .5) + spin;
+      _sin[i] = sin(lon);
+      _cos[i] = cos(lon);
+    }
+    final light0 = _own(_lx, _ly, _lz, ct, st, cr, sr), ar = air.r, ag = air.g, ab = air.b;
+    for (var j = 0; j <= _n; j += step) {
+      final lat = pi * (.5 - j / _n), cl = cos(lat), sl = sin(lat);
+      for (var i = 0; i <= _m; i += step) {
+        final x0 = cl * _sin[i], z0 = cl * _cos[i], z = z0 * ct + sl * st;
         // Turned towards the viewer, then to the side.
-        final y1 = -sl * ct + z0 * st, z = z0 * ct + sl * st, x = x0 * cr - y1 * sr, y = x0 * sr + y1 * cr;
+        final y1 = -sl * ct + z0 * st, x = x0 * cr - y1 * sr, y = x0 * sr + y1 * cr;
+        final n = _points++;
+        _xy[n * 2] = at.dx + x * r;
+        _xy[n * 2 + 1] = at.dy + y * r;
+        _st[n * 2] = i / _m * _wide;
+        _st[n * 2 + 1] = j / _n * _high;
+        if (z < -.01) {
+          _cl[n] = 0;
+          continue;
+        }
         final d = x * _lx + y * _ly + z * _lz;
-        final double light = bright ? .72 + .28 * z : .06 + 1.12 * _soft(-.22, .74, d);
-        final shade = world == World.saturn ? _ringShade(x, y, z, ct, st, cr, sr) : 1.0, k = light * shade;
-        final alpha = shown * _soft(-.01, .2, z) * min(1, .2 + light * 2.4);
+        final light = bright ? .72 + .28 * z : .06 + 1.12 * _soft(-.22, .74, d), k = saturn ? light * _ringShade(x, y, z, light0, ct, st, cr, sr) : light;
+        final dim = .2 + light * 2.4, alpha = shown * _soft(-.01, .2, z) * (dim < 1 ? dim : 1), e = 1 - z;
         // Where it turns away the air shines through.
-        final rim = bright ? 0.0 : .5 * pow(1 - max(0, z), 3) * _unit(d + .25);
-        _point(at.dx + x * r, at.dy + y * r, i / m * _wide, j / n * _high, alpha, (k + rim * air.r, k + rim * air.g, k + rim * air.b));
+        final rim = bright ? 0.0 : .5 * e * e * e * _unit(d + .25), c = (j * (_m + 1) + i) * 3;
+        _cl[n] = _argb(alpha, k * tint[c] + rim * ar, k * tint[c + 1] + rim * ag, k * tint[c + 2] + rim * ab);
       }
     }
-    for (var j = 0; j < n; j++) {
-      for (var i = 0; i < m; i++) {
-        final a = j * (m + 1) + i;
-        if (_cl[a] >>> 24 == 0 && _cl[a + 1] >>> 24 == 0 && _cl[a + m + 1] >>> 24 == 0 && _cl[a + m + 2] >>> 24 == 0) continue;
-        _quad(a, a + 1, a + m + 1, a + m + 2);
+    const rows = _n ~/ Cloth._strips;
+    for (var strip = 0; strip < Cloth._strips; strip++) {
+      final from = strip * rows ~/ step * across, to = (strip + 1) * rows ~/ step * across;
+      for (var a = from; a < to; a++) {
+        if ((a + 1) % across == 0 || _cl[a] == 0 && _cl[a + 1] == 0 && _cl[a + across] == 0 && _cl[a + across + 1] == 0) continue;
+        _quad(a - from, a + 1 - from, a + across - from, a + across + 1 - from);
       }
+      _draw(canvas, cloth._skinShaders[strip], 2, ui.BlendMode.srcOver, from, to + across);
     }
-    _flush(canvas, _skinShader, 2);
-    if (_band != null) _paintRing(canvas, at, r, t, shown, front: true);
+    _points = 0;
+    if (ringed) _paintRing(canvas, at, r, cloth, t, shown, front: true);
   }
 
-  // The rings of Saturn and Uranus, and the disc round a black hole.
-  static const _rows = 12, _rowHigh = 36;
+  static final _sin = Float64List(_m + 1), _cos = Float64List(_m + 1);
+
+  /// A direction as the planet itself has it, whose rings lie flat.
+  static (double, double, double) _own(double x, double y, double z, double ct, double st, double cr, double sr) {
+    final a = x * cr + y * sr, b = y * cr - x * sr;
+    return (a, b * ct - z * st, b * st + z * ct);
+  }
 
   /// The shadow the rings cast on the planet.
-  double _ringShade(double x, double y, double z, double ct, double st, double cr, double sr) {
-    // In the planet's own directions, where the rings lie flat.
-    (double, double, double) own(double x, double y, double z) {
-      final a = x * cr + y * sr, b = y * cr - x * sr;
-      return (a, b * ct - z * st, b * st + z * ct);
-    }
-
-    final (px, py, pz) = own(x, y, z);
-    final (lx, ly, lz) = own(_lx, _ly, _lz);
+  static double _ringShade(double x, double y, double z, (double, double, double) light, double ct, double st, double cr, double sr) {
+    final px = x * cr + y * sr, b = y * cr - x * sr, py = b * ct - z * st, pz = b * st + z * ct; // as [_own] has it
+    final (lx, ly, lz) = light;
     final k = -py / ly;
     if (k <= 0) return 1;
-    final far = sqrt(pow(px + lx * k, 2) + pow(pz + lz * k, 2));
+    final u = px + lx * k, v = pz + lz * k, far = sqrt(u * u + v * v);
     return 1 - .6 * _soft(1.22, 1.34, far) * _soft(2.3, 2.2, far) * (1 - _soft(1.92, 1.95, far) * _soft(2.05, 2.02, far));
   }
 
-  void _paintRing(Canvas canvas, Offset at, double r, double t, double shown, {required bool front}) {
+  void _paintRing(Canvas canvas, Offset at, double r, Cloth cloth, double t, double shown, {required bool front}) {
     final (roll, tilt, _) = _stance;
     final ct = cos(tilt), st = sin(tilt), cr = cos(roll), sr = sin(roll), saturn = world == World.saturn;
     final rows = saturn ? _rows : 2, from = saturn ? 1.24 : 1.72, to = saturn ? 2.3 : 1.86;
-    const m = 90;
+    const m = 120;
     for (var j = 0; j < rows; j++) {
       final near = from + (to - from) * j / rows, far = from + (to - from) * (j + 1) / rows, mid = (near + far) / 2;
       // The gap between the two great rings.
       final strength = !saturn ? .75 : mid > 1.93 && mid < 2.03 ? .05 : mid < 1.5 ? .5 + .5 * (mid - 1.24) / .26 : 1.0;
       final ink = saturn ? _mix(_rgb(0xFFB99B6B), _rgb(0xFFFFF0CF), _soft(1.3, 1.75, mid) * (1 - .35 * _soft(2.03, 2.3, mid))) : _rgb(0xFFD8FBFF);
-      final round = max(1, (2 * pi * mid / (far - near) * _rowHigh / _wide).round()), flow = t * .22 * pow(mid, -1.5) / (2 * pi) * round;
+      final round = max(1, (2 * pi * mid / (far - near) * _rowHigh / _wide).round()), flow = t * .22 * pow(mid, -1.5) / (2 * pi) * round % round;
+      final start = _points;
       for (var i = 0; i <= m; i++) {
-        final a = 2 * pi * i / m;
-        for (final (e, v) in [(near, j * _rowHigh + .5), (far, (j + 1) * _rowHigh - .5)]) {
-          final x0 = e * sin(a), z0 = e * cos(a), y1 = z0 * st, z = z0 * ct, x = x0 * cr - y1 * sr, y = x0 * sr + y1 * cr;
+        final sa = _round[i * 2], ca = _round[i * 2 + 1];
+        if (front ? ca < -.06 : ca > .06) {
+          _points += 2; // the other half
+          continue;
+        }
+        for (var e = 0; e < 2; e++) {
+          final wide = e == 0 ? near : far, x0 = wide * sa, z0 = wide * ca, y1 = z0 * st, z = z0 * ct, x = x0 * cr - y1 * sr, y = x0 * sr + y1 * cr;
           // In the shadow of the planet.
-          final along = x * _lx + y * _ly + z * _lz, side = sqrt(max(0, x * x + y * y + z * z - along * along));
-          final dark = along < 0 ? .12 + .88 * _soft(.94, 1.04, side) : 1.0;
-          _point(at.dx + x * r, at.dy + y * r, (i / m * round - flow % round) * _wide, v, shown * strength, (ink.$1 * dark, ink.$2 * dark, ink.$3 * dark));
+          final along = x * _lx + y * _ly + z * _lz;
+          final dark = along < 0 ? .12 + .88 * _soft(.94, 1.04, sqrt(max(0, wide * wide - along * along))) : 1.0;
+          _point(at.dx + x * r, at.dy + y * r, (i / m * round - flow) * _wide, e == 0 ? j * _rowHigh + .5 : (j + 1) * _rowHigh - .5, shown * strength, (ink.$1 * dark, ink.$2 * dark, ink.$3 * dark));
         }
       }
       for (var i = 0; i < m; i++) {
-        final z = cos(2 * pi * (i + .5) / m);
-        if ((z > 0) != front) continue;
-        final b = j * (m + 1) * 2 + i * 2;
+        if ((_round[i * 2 + 1] + _round[i * 2 + 3] > 0) != front) continue;
+        final b = start + i * 2;
         _quad(b, b + 1, b + 2, b + 3);
       }
     }
-    _flush(canvas, _bandShader, 2);
+    _flush(canvas, cloth._bandShader, 2);
   }
 
   /// Words that shoot up all round the sun.
-  void _flames(Canvas canvas, Offset at, double r, ui.Image atlas, List<Rect> rects, double font, double t, double shown) {
+  void _flames(Canvas canvas, Offset at, double r, Cloth cloth, double t, double shown) {
+    final Cloth(:atlas, :rects, :font) = cloth;
     final tr = <ui.RSTransform>[], rc = <Rect>[], cl = <Color>[];
     for (var i = 0; i < 230; i++) {
       final a = i * 2.39996, some = _noise(i * 1.7, 3, 5), age = (t * (.16 + .16 * some) + some * 9 + i / 230) % 1;
@@ -438,44 +504,74 @@ class Globe {
 
   /// How far out the disc reaches, in radii of the hole proper; its shadow is 2.6.
   static const _inner = 3.0, _outer = 10.5, _shadow = 2.6;
+  static final _edges = [for (var j = 0; j <= _rows; j++) _inner + (_outer - _inner) * pow(j / _rows, 1.35)];
+  /// Sine and cosine all round, for these and the rings of planets.
+  static final _round = Float64List.fromList([for (var i = 0; i <= 120; i++) ...[sin(2 * pi * i / 120), cos(2 * pi * i / 120)]]);
+  static final _seen = Float64List(121 * (_rows + 1) * 2);
 
   /// A disc of words round a hole whose pull bends the light: what is behind it is
   /// seen over and under it.
-  void _paintHole(Canvas canvas, Offset at, double r, double t, double shown) {
+  void _paintHole(Canvas canvas, Offset at, double r, Cloth cloth, double t, double shown) {
     final k = r / _shadow, lift = (15 + 2.5 * sin(t * .23)) * pi / 180, roll = -.2 + .03 * sin(t * .17), cr = cos(roll), sr = sin(roll), up = sin(lift), ahead = cos(lift);
-    const m = 120;
+    const m = 120, n = (m + 1) * 2;
     _glow(canvas, at, r * 4.1, const Color(0xFFFF8A3C), [(0, .42 * shown), (.25, .34 * shown), (.5, .11 * shown), (1, 0)]);
+
+    // Where the edges of the rows are seen.
+    for (var j = 0; j <= _rows; j++) {
+      final e = _edges[j], fall = 1 - 1 / e, wide = e / sqrt(fall);
+      for (var i = 0; i <= m; i++) {
+        final sa = _round[i * 2], ca = _round[i * 2 + 1];
+        // How its light is bent on the way to the viewer (Beloborodov 2002).
+        final leaves = 1 - (1 - ca * ahead) * fall, b = wide * sqrt(max(0, 1 - leaves * leaves));
+        // Across the line of sight.
+        final y0 = ca * up, long = b / max(1e-6, sqrt(sa * sa + y0 * y0)) * k, x1 = sa * long, y1 = y0 * long, p = (j * (m + 1) + i) * 2;
+        _seen[p] = at.dx + x1 * cr - y1 * sr;
+        _seen[p + 1] = at.dy + x1 * sr + y1 * cr;
+      }
+    }
 
     void disc({required bool front, bool haze = false}) {
       for (var j = 0; j < _rows; j++) {
-        double edge(int j) => _inner + (_outer - _inner) * pow(j / _rows, 1.35);
-        final near = edge(j), far = edge(j + 1), mid = (near + far) / 2, out = (mid - _inner) / (_outer - _inner);
+        final near = _edges[j], far = _edges[j + 1], mid = (near + far) / 2, out = (mid - _inner) / (_outer - _inner);
         final ink = out < .3 ? _mix(_rgb(0xFFFFF8E6), _rgb(0xFFFFC766), out / .3) : _mix(_rgb(0xFFFFC766), _rgb(0xFFD8431A), (out - .3) / .7);
         final round = max(1, (2 * pi * mid / (far - near) * _rowHigh / _wide).round());
         // The nearer, the faster.
-        final flow = t * 1.9 * pow(mid, -1.5) / (2 * pi) * round * 3, wind = .46 * sqrt(_inner / mid);
+        final flow = t * 1.9 * pow(mid, -1.5) / (2 * pi) * round * 3 % round, wind = .46 * sqrt(_inner / mid) * ahead;
+        final there = shown * _soft(1.02, .6, out) * (haze ? .34 : 1), from = _points;
         for (var i = 0; i <= m; i++) {
-          final a = 2 * pi * i / m, sa = sin(a), ca = cos(a);
-          // How its light is bent on the way to the viewer (Beloborodov 2002).
-          final towards = ca * ahead;
+          final c = _round[i * 2 + 1];
+          // Only the half that is wanted, and what joins on to it.
+          if (front ? c < -.06 : c > .06) {
+            _points += 2;
+            continue;
+          }
+          // The side that comes towards us is brighter: to the power of 2.6.
+          final d = 1 / (1 + wind * _round[i * 2]), boost = d * d * sqrt(d) * (.9 + .1 * d), glow = min(1.7, .8 * boost);
+          final int color;
+          if (haze) {
+            color = _argb(there * min(1, glow * 1.25), ink.$1, ink.$2 * .55, ink.$3 * .24);
+          } else {
+            final white = _unit(glow - 1) * .8, red = ink.$1 * min(1, glow * 1.3), green = ink.$2 * min(1, glow * 1.2), blue = ink.$3 * min(1, glow * 1.1);
+            color = _argb(there * min(1, glow * 1.25), red + (1 - red) * white, green + (1 - green) * white, blue + (1 - blue) * white);
+          }
           // Written so that it stands upright where it arches over the hole.
-          for (final (e, v) in [(near, (j + 1) * _rowHigh - .5), (far, j * _rowHigh + .5)]) {
-            final leaves = 1 - (1 - towards) * (1 - 1 / e), b = e * sqrt(max(0, 1 - leaves * leaves)) / sqrt(1 - 1 / e);
-            // Across the line of sight.
-            final x0 = sa, y0 = ca * up, long = max(1e-6, sqrt(x0 * x0 + y0 * y0)), x1 = x0 / long * b, y1 = y0 / long * b;
-            // The side that comes towards us is brighter.
-            final boost = pow(1 / (1 + wind * sa * ahead), 2.6).toDouble(), glow = min(1.7, .8 * boost);
-            _point(at.dx + (x1 * cr - y1 * sr) * k, at.dy + (x1 * sr + y1 * cr) * k, (flow % round - i / m * round) * _wide, v,
-                shown * min(1, glow * 1.25) * _soft(1.02, .6, out) * (haze ? .34 : 1), haze ? (ink.$1, ink.$2 * .55, ink.$3 * .24) : _mix((ink.$1 * min(1, glow * 1.3), ink.$2 * min(1, glow * 1.2), ink.$3 * min(1, glow * 1.1)), (1, 1, 1), _unit(glow - 1) * .8));
+          for (var e = 0; e < 2; e++) {
+            final p = ((j + e) * (m + 1) + i) * 2, q = _points * 2;
+            _xy[q] = _seen[p];
+            _xy[q + 1] = _seen[p + 1];
+            _st[q] = (flow - i / m * round) * _wide;
+            _st[q + 1] = e == 0 ? (j + 1) * _rowHigh - .5 : j * _rowHigh + .5;
+            _cl[_points++] = color;
           }
         }
         for (var i = 0; i < m; i++) {
-          if ((cos(2 * pi * (i + .5) / m) > 0) != front) continue;
-          final b = j * (m + 1) * 2 + i * 2;
+          if ((_round[i * 2 + 1] + _round[i * 2 + 3] > 0) != front) continue;
+          final b = from + i * 2;
           _quad(b, b + 1, b + 2, b + 3);
         }
+        assert(_points == from + n);
       }
-      _flush(canvas, haze ? null : _bandShader, haze ? 1 : 2, haze ? ui.BlendMode.plus : ui.BlendMode.srcOver);
+      _flush(canvas, haze ? null : cloth._bandShader, haze ? 1 : 2, haze ? ui.BlendMode.plus : ui.BlendMode.srcOver);
     }
 
     disc(front: false, haze: true);
@@ -500,7 +596,7 @@ class Globe {
     for (var i = 0; i < m; i++) {
       _quad(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 3);
     }
-    _flush(canvas, _bandShader, 2);
+    _flush(canvas, cloth._bandShader, 2);
     disc(front: true, haze: true);
     disc(front: true);
   }

@@ -32,6 +32,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
   late var _palette = widget.birthday ? birthdayPalette : palettes.first;
   DateTime? _since;
   var _whom = '';
+  var _space = false;
   var _bouquet = const <Stem>[];
   var _roses = '';
   Sitting? _sitting;
@@ -53,6 +54,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
       letter: _letter.text.trim(),
       question: _question.text.trim(),
       birthday: widget.birthday,
+      space: _space,
       whom: _whom,
       theme: _palette.id,
       lang: widget.lang,
@@ -191,6 +193,14 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   ),
                   _label(s.forWhom),
                   TextField(controller: _name, maxLength: maxName, cursorColor: Colors.white, style: serifStyle(24), decoration: loveInput(p, s.nameHint)),
+                  if (!widget.birthday) ...[
+                    _label(s.whichStory),
+                    Row(children: [
+                      _story(s.letterStory, 'letter', false),
+                      const SizedBox(width: 12),
+                      _story(s.spaceStory, 'space', true),
+                    ]),
+                  ],
                   if (widget.birthday) ...[
                     _label(t.relation, s.optional),
                     Wrap(spacing: 10, runSpacing: 10, children: [
@@ -262,6 +272,39 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   ),
                 ]),
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// One of the two ways to declare one's love.
+  Widget _story(String title, String picture, bool space) {
+    final on = _space == space;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: on,
+        child: Material(
+          color: _palette.pale.withValues(alpha: on ? .2 : .07),
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20), side: BorderSide(color: on ? Colors.white : _palette.pale.withValues(alpha: .16), width: on ? 3 : 1)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: ValueKey('story $picture'),
+            onTap: () => setState(() => _space = space),
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(13),
+                  child: AspectRatio(aspectRatio: 4 / 3, child: ColoredBox(color: _palette.dark, child: Picture('assets/stories/$picture.webp'))),
+                ),
+                const SizedBox(height: 9),
+                Text(title, textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: on ? FontWeight.w600 : FontWeight.w400)),
+                const SizedBox(height: 3),
+              ]),
             ),
           ),
         ),

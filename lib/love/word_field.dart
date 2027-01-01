@@ -9,18 +9,21 @@ import 'book.dart';
 import 'cake.dart';
 import 'emblems.dart';
 import 'flowers.dart';
+import 'fonts.dart';
 import 'greeting.dart';
 import 'phrases.dart';
 import 'portrait.dart';
 import 'roses.dart';
 import 'sky.dart';
+import 'space.dart';
 import 'typesetter.dart';
+import 'voyage.dart';
 
 /// From [revealTime] until the heart has gathered and first beats. The song is
 /// cut to this too.
 const gatherTime = Duration(milliseconds: 1350);
 
-enum FieldShape { heart, text, flight, envelope, emblem, gift, cake, bouquet, portrait, roses, sky }
+enum FieldShape { heart, text, flight, envelope, emblem, gift, cake, bouquet, portrait, roses, sky, space }
 
 /// Strength of a heartbeat [t] seconds after it began: two quick thumps.
 double lubDub(double t) {
@@ -72,6 +75,7 @@ class WordField extends StatefulWidget {
     this.roses = '',
     this.ahead = 0,
     this.night,
+    this.tour,
   });
   final LovePalette palette;
   final FieldShape shape;
@@ -101,7 +105,7 @@ class WordField extends StatefulWidget {
   /// A tap that hit no word, as a fraction of the width.
   final ValueChanged<double>? onMiss;
 
-  /// For [FieldShape.envelope]: the spoken name of its seal, and callbacks for
+  /// For [FieldShape.envelope] and the black hole: the spoken name of its seal, and callbacks for
   /// pressing it and, [revealTime] later, for being inside the burning heart.
   final String sealLabel;
   final VoidCallback? onSeal, onOpened;
@@ -142,11 +146,18 @@ class WordField extends StatefulWidget {
   /// For [FieldShape.sky]: the day whose night it shows.
   final DateTime? night;
 
+  /// For [FieldShape.space]: how much of the flight past the planets is over,
+  /// 0..1. Without it, there is a black hole that waits to be pressed, like the
+  /// envelope.
+  final Animation<double>? tour;
+
   @override
   State<WordField> createState() => _WordFieldState();
 }
 
 class _Word {
+  _Word(this.nr);
+  final int nr;
   int phrase = 0, own = 0; // shown now, and by default
   bool extra = false; // only needed where many words are
   Slot? inEnvelope, inText, inEmblem, inGift;
@@ -304,6 +315,14 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
   Sky? _sky;
   double _skyGone = 1, _nightAmt = 0;
 
+  /// The flight through space, where it was last, and how far it is gone again.
+  Voyage? _voyage;
+  Cloth? _cloth;
+  double _toured = 0, _spaceGone = 1;
+
+  /// Whether the black hole has not been passed yet.
+  bool get _gate => widget.shape == FieldShape.space && widget.tour == null;
+
   static const _turn = 24.0; // seconds per full rotation
   static const _beatEvery = 1.5;
   double _yaw = 0, _beat = 0, _beatAt = 0, _r = 0;
@@ -317,13 +336,15 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
   late final List<_Word> _order = List.of(_words);
   Offset? _center;
 
+  late final FontNews _fonts;
+
   @override
   void initState() {
     super.initState();
-    _words = List.generate(_count, (_) => _spawn());
+    _words = List.generate(_count, _spawn);
     _assignPhrases();
     _buildAtlases();
-    PaintingBinding.instance.systemFonts.addListener(_buildAtlases);
+    _fonts = FontNews(_useFonts);
     _ticker = createTicker(_tick)..start();
   }
 
@@ -350,10 +371,15 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
       _sinceShape = 0;
       _focus = null;
       _dressed = false;
+      if (_late) _useFonts();
       if (widget.shape == FieldShape.envelope) {
         _pressed = null;
         _opened = false;
         _layoutEnvelope();
+      }
+      if (widget.shape == FieldShape.space) {
+        _pressed = null;
+        _opened = false;
       }
       if (widget.shape == FieldShape.gift) {
         _pressed = null;
@@ -377,7 +403,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
 
   @override
   void dispose() {
-    PaintingBinding.instance.systemFonts.removeListener(_buildAtlases);
+    _fonts.dispose();
     _ticker.dispose();
     _frame.dispose();
     _small?.image.dispose();
@@ -385,14 +411,15 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
     _heroText?.dispose();
     _book?.dispose();
     _sky?.dispose();
+    _cloth?.dispose();
     super.dispose();
   }
 
   static bool _inHeart(double x, double y, double z) =>
       pow(x * x + y * y + 2.25 * z * z - 1, 3) - (x * x + .1125 * z * z) * y * y * y <= 0;
 
-  _Word _spawn() {
-    final w = _Word();
+  _Word _spawn(int nr) {
+    final w = _Word(nr);
     double r(double a, double b) => a + _rnd.nextDouble() * (b - a);
     // A solid heart, so that it looks right from every side. Words crowd near
     // the surface to keep the outline crisp.
@@ -532,6 +559,21 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
     if (widget.shape == FieldShape.sky) _dress();
   }
 
+  void _layoutSpace() {
+    if (_size.isEmpty || _big == null) return;
+    _cloth ??= Cloth(_big!.image, _big!.rects, _big!.font, [
+      ..._typesetter().widths.keys,
+      if (widget.name.isNotEmpty) ...[widget.words.length, widget.words.length], // it is for them, after all
+    ]);
+    _voyage = Voyage(_size, _cloth!);
+  }
+
+  void _leaveSpace() {
+    _cloth?.dispose();
+    _cloth = null;
+    _voyage = null;
+  }
+
   void _relight() {
     _burning.fillRange(0, Cake.candles, 1);
     _out.fillRange(0, Cake.candles, 0);
@@ -663,6 +705,15 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
     widget.onSeal?.call();
   }
 
+  /// Draws the words again, as some font has arrived. Not in the middle of the
+  /// flight through space, as the worlds would have to be made anew.
+  void _useFonts() {
+    _late = widget.shape == FieldShape.space && (_pressed != null || widget.tour != null);
+    if (!_late) _buildAtlases();
+  }
+
+  bool _late = false;
+
   // Words are rasterised once in white and tinted at draw time: laying out
   // hundreds of paragraphs every frame would be far too slow.
   void _buildAtlases() {
@@ -674,6 +725,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
     oldBig?.dispose();
     _book?.dispose();
     _book = null;
+    _leaveSpace();
     if (widget.shape == FieldShape.emblem) {
       _layoutEmblem();
       _dress();
@@ -841,6 +893,13 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
     if (widget.bouquet.isNotEmpty && (shape == FieldShape.bouquet || shape == FieldShape.text || shape == FieldShape.flight)) _layOn(shape);
     if (_roses == null && widget.roses.isNotEmpty && (shape == FieldShape.roses || shape == FieldShape.text || shape == FieldShape.flight)) _layoutRoses();
     if (_sky == null && widget.night != null && (shape == FieldShape.sky || shape == FieldShape.text || shape == FieldShape.portrait)) _layoutSky();
+    if (shape == FieldShape.space) {
+      if (_voyage == null) _layoutSpace();
+      // Little by little, and only once the page has settled.
+      if (_sinceShape > .5) _voyage?.work(_gate && _pressed == null ? 6000 : 3500);
+    } else if (_voyage != null && _spaceGone >= 1 && shape != FieldShape.text) {
+      _leaveSpace();
+    }
     // The first name typed on the landing page takes a moment to typeset.
     if (shape == FieldShape.text && !_textReady) shape = _emblem ? FieldShape.emblem : FieldShape.heart;
     final radius = _r = _r == 0 ? _radius : _r + (_radius - _r) * (1 - exp(-dt * 4));
@@ -848,7 +907,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
     final heart = shape == FieldShape.heart;
     _beatAt += dt;
     if (_beatAt >= _beatEvery) _beatAt %= _beatEvery;
-    _beat = heart || shape == FieldShape.envelope || shape == FieldShape.emblem || shape == FieldShape.gift ? lubDub(_beatAt) : 0;
+    _beat = heart || shape == FieldShape.envelope || shape == FieldShape.emblem || shape == FieldShape.gift || shape == FieldShape.space ? lubDub(_beatAt) : 0;
 
     // Turns forever; only while looking at a word does it nearly hold still.
     final near = _near.v.clamp(0.0, 1.0);
@@ -880,6 +939,12 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
     _faceGone = shape == FieldShape.portrait ? 0 : min(1, _faceGone + dt / 1.1);
     _rosesGone = shape == FieldShape.roses ? 0 : min(1, _rosesGone + dt / .9);
     _skyGone = shape == FieldShape.sky ? 0 : min(1, _skyGone + dt / .9);
+    _spaceGone = shape == FieldShape.space ? 0 : min(1, _spaceGone + dt / .6);
+    final before = _toured;
+    final tour = widget.tour?.value;
+    // At 0 it may be the next scene that has begun already.
+    if (shape == FieldShape.space && tour != 0) _toured = (tour ?? 0) * voyageTime.inMicroseconds / 1e6;
+    final ahead = Voyage.flown(_toured) - Voyage.flown(before);
     _nightAmt += ((shape == FieldShape.sky ? 1 : 0) - _nightAmt) * (1 - exp(-dt * 3));
     _choice += ((widget.chosen == null ? 0 : 1) - _choice) * (1 - exp(-dt * 7));
     final bouquet = shape == FieldShape.bouquet ? (_bouquet?..pose(_sinceShape)) : null;
@@ -914,6 +979,18 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
         return;
       }
     }
+    if (_gate && shape == FieldShape.space && _pressed != null) {
+      _flash = Voyage.flash(opening);
+      if (!_opened && opening >= revealTime.inMicroseconds / 1e6) {
+        _opened = true;
+        _beatAt = _beatEvery - gatherTime.inMilliseconds / 1000;
+        for (final w in _words) {
+          w.alpha = w.turn = 0;
+        }
+        widget.onOpened?.call();
+        return;
+      }
+    }
     if (shape == FieldShape.gift && !_opened && opening >= Gift.openTime.inMicroseconds / 1e6) {
       _opened = true;
       widget.onOpened?.call();
@@ -940,6 +1017,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
       if (w.alpha < .004) {
         final idle = switch (shape) {
           FieldShape.heart || FieldShape.flight => w.extra,
+          FieldShape.space => w.nr >= (widget.tour == null && opening < Voyage.tunnel ? Voyage.falling : Voyage.flying),
           FieldShape.emblem => w.extra || w.inEmblem == null,
           FieldShape.text => _burst == 0 && w.inText == null,
           FieldShape.envelope => w.inEnvelope == null ? _fireSize < 1 : falling >= 1,
@@ -1150,6 +1228,27 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
             ta = slot.seen * (slot.drawn ? .8 + .2 * w.shade : .08 + .3 * slot.tone * w.shade);
             w.depth = slot.drawn ? 1 : 0;
           }
+        case FieldShape.space:
+          final Seat(:x, :y, size: high, turn: way, :alpha) = widget.tour != null
+              ? Voyage.star(w.fx, w.fy, w.fz = .1 + (w.fz - ahead - .1) % 1.5, w.nr, _size)
+              : opening < Voyage.tunnel
+                  ? Voyage.orbit(w.nr, small == null ? 6 : small.rects[w.phrase].width / small.font, _time, opening, _size)
+                  : Voyage.wall(w.nr, small == null ? 6 : small.rects[w.phrase].width / small.font, opening, _size);
+          tx = x;
+          ty = y;
+          ts = high;
+          // There is something written at the foot of the screen.
+          ta = alpha * (.5 + .5 * w.shade) * (1 - .85 * _unit((y / _size.height - .25) / .08));
+          w.depth = high;
+          // Come round again, or the other way up.
+          if ((tx - w.x).abs() + (ty - w.y).abs() > 90 && alpha < .2 || (way - w.turn).abs() > 2) {
+            w.x = tx;
+            w.y = ty;
+            w.size = ts;
+            w.turn = way;
+          }
+          turn = way;
+          rate = 60;
         case FieldShape.portrait:
           // They make way for the particles.
           tx = w.x * 1.25 + w.fx * 50;
@@ -1205,7 +1304,7 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
           w.depth = pz;
           rate = w.rate + (_flash > 0 ? 2.5 : 0) + 80 * lock * lock;
       }
-      if (w.extra && (heart || shape == FieldShape.flight || shape == FieldShape.emblem)) ta = 0;
+      if (w.extra && (heart || shape == FieldShape.flight || shape == FieldShape.space || shape == FieldShape.emblem)) ta = 0;
       if (widget.away != 0) {
         // One after another, whirling.
         tx = w.x + widget.away * _size.width * (.28 + .6 * w.tint);
@@ -1303,16 +1402,17 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
           _roses = null;
           _sky?.dispose();
           _sky = null;
+          _voyage = null;
           _dress();
         }
         final paint = CustomPaint(
             size: Size.infinite, painter: _FieldPainter(this, widget.palette, MediaQuery.devicePixelRatioOf(context)));
-        if (widget.shape == FieldShape.envelope) {
-          final r = _envelope.sealRadius * 1.35;
+        if (widget.shape == FieldShape.envelope || _gate) {
+          final (r, y) = _gate ? (min(_size.width / 390, _size.height / 780) * 120, 0.0) : (_envelope.sealRadius * 1.35, _envelope.sealY);
           return Stack(children: [
             Positioned.fill(child: RepaintBoundary(child: paint)),
             Positioned.fromRect(
-              rect: Rect.fromCircle(center: widget.center.alongSize(_size) + Offset(0, _envelope.sealY), radius: r),
+              rect: Rect.fromCircle(center: widget.center.alongSize(_size) + Offset(0, y), radius: r),
               child: Semantics(
                 button: true,
                 label: widget.sealLabel,
@@ -1402,7 +1502,9 @@ class _FieldPainter extends CustomPainter {
           ..blendMode = BlendMode.plus
           ..shader = ui.Gradient.radial(at, r, [roses.light.withValues(alpha: k), roses.light.withValues(alpha: k * .45), roses.light.withValues(alpha: 0)], const [0, .5, 1]));
       }
+      if (s._gate) s._voyage?.paintHole(canvas, c, s._time, s._opening, _unit(s._sinceShape / 1.2));
       _drawWords(canvas, size, c);
+      if (!s._gate && s._spaceGone < 1) s._voyage?.paint(canvas, c, s._toured, s._spaceGone, s._beat);
       if (s._sky case final sky? when s._skyGone < 1) {
         sky.paint(canvas, c, small.image, small.rects, small.dot, small.font, s.widget.shape == FieldShape.sky ? s._sinceShape : 99, s._skyGone);
       }
@@ -1416,7 +1518,7 @@ class _FieldPainter extends CustomPainter {
       if (s.widget.shape == FieldShape.gift) _drawLight(canvas, c);
     }
     // Leaves as quickly as it came.
-    final flash = s.widget.shape == FieldShape.envelope ? s._flash : s._flash * s._flash * s._flash;
+    final flash = s.widget.shape == FieldShape.envelope || s._gate ? s._flash : s._flash * s._flash * s._flash;
     if (flash > 0) _drawFlash(canvas, size, c, flash);
     final hero = s._hero, text = s._heroText;
     if (hero != null && text != null) {
@@ -1443,9 +1545,10 @@ class _FieldPainter extends CustomPainter {
   void _drawFlash(Canvas canvas, Size size, Offset c, double flash) => canvas.drawRect(
       Offset.zero & size, Paint()
         ..shader = ui.Gradient.radial(c, size.longestSide * .8, [
-          Color.lerp(palette.glow, const Color(0xFFFFD9A0), .55)!.withValues(alpha: flash),
-          palette.glow.withValues(alpha: .95 * flash),
-          palette.mid.withValues(alpha: .8 * flash),
+          for (final (color, k) in s.widget.shape == FieldShape.space
+              ? const [(Color(0xFFFFF4DC), 1.0), (Color(0xFFFFCE7C), .97), (Color(0xFFE8862E), .9)] // that of the sun
+              : [(Color.lerp(palette.glow, const Color(0xFFFFD9A0), .55)!, 1.0), (palette.glow, .95), (palette.mid, .8)])
+            color.withValues(alpha: k * flash),
         ], const [0, .45, 1]));
 
   /// Draws all that is to come once, while the envelope waits, too faintly to be
@@ -1862,13 +1965,16 @@ class _FieldPainter extends CustomPainter {
 
 /// Glowing backdrop shared by every screen.
 class LoveBackground extends StatelessWidget {
-  const LoveBackground({super.key, required this.palette, required this.child, this.center = Alignment.center, this.calm = false});
+  const LoveBackground({super.key, required this.palette, required this.child, this.center = Alignment.center, this.calm = false, this.space = false});
   final LovePalette palette;
   final Widget child;
   final Alignment center;
 
   /// Dimmer variant for screens with a lot of text.
   final bool calm;
+
+  /// As dark as it is between the stars.
+  final bool space;
 
   @override
   Widget build(BuildContext context) => AnimatedContainer(
@@ -1878,7 +1984,9 @@ class LoveBackground extends StatelessWidget {
           gradient: RadialGradient(
             center: center,
             radius: 1.15,
-            colors: calm
+            colors: space
+                ? [for (final (c, k) in [(palette.mid, .72), (palette.dark, .3), (palette.dark, .75)]) Color.lerp(c, Colors.black, k)!]
+                : calm
                 ? [Color.lerp(palette.mid, palette.dark, .35)!, Color.lerp(palette.mid, palette.dark, .7)!, palette.dark]
                 : [palette.glow, palette.mid, palette.dark],
             stops: const [0, .42, 1],

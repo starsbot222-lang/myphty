@@ -3,16 +3,18 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import 'fonts.dart';
 import 'greeting.dart';
 import 'phrases.dart';
 import 'rose.dart';
 import 'story_parts.dart';
 import 'strings.dart';
 import 'ui.dart';
+import 'voyage.dart';
 import 'web_bridge.dart';
 import 'word_field.dart';
 
-enum _Step { cover, heart, name, portrait, days, letter, flowers, roses, question, rose, finale, closing, closed }
+enum _Step { cover, heart, voyage, name, portrait, days, letter, flowers, roses, question, rose, finale, closing, closed }
 
 /// What the recipient sees: a story that plays itself, scene by scene.
 class StoryScreen extends StatefulWidget {
@@ -30,13 +32,13 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
   Greeting get g => widget.greeting;
   late final s = S(g.lang == 'ru');
 
-  /// Phrases named under the heart. Russian comes first: the song sings it
+  /// Phrases named under the heart, or one with every planet. Russian comes first: the song sings it
   /// just as the heart appears.
   static const _heartTour = [1, 0, 9, 7, 36, 11, 29, 4];
 
   /// Scenes that play one after another, in order.
   late final _scenes = [
-    _Step.heart,
+    g.space ? _Step.voyage : _Step.heart,
     _Step.name,
     if (g.portrait.isNotEmpty) _Step.portrait,
     if (g.since != null) _Step.days,
@@ -48,6 +50,9 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
   late final AnimationController _progress;
   var _step = _Step.cover;
   int? _picked;
+
+  /// The planet that one skips to.
+  int? _hop;
   var _sound = true;
 
   /// Listened to rather than set, as rebuilding all of the screen would hold up
@@ -60,21 +65,29 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
   var _dark = false;
   Timer? _darken;
 
+  late final FontNews _fonts;
+
   @override
   void initState() {
     super.initState();
     loadSong();
-    PaintingBinding.instance.systemFonts.addListener(_layLines);
+    _fonts = FontNews(_layLines);
     _progress = AnimationController(vsync: this)
       ..addStatusListener((st) {
-        // Only the question waits for an answer.
-        if (st == AnimationStatus.completed && _step != _Step.question) _next();
+        if (st != AnimationStatus.completed) return;
+        _hop = null;
+        // Only at the next planet.
+        if (_progress.value < 1) {
+          _progress.forward();
+        } else if (_step != _Step.question) {
+          _next(); // the question waits for an answer
+        }
       });
   }
 
   @override
   void dispose() {
-    PaintingBinding.instance.systemFonts.removeListener(_layLines);
+    _fonts.dispose();
     _captions.dispose();
     _unsealed.dispose();
     _progress.dispose();
@@ -91,7 +104,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
     if (step == _Step.cover) _unsealed.value = false;
     setState(() {
       _step = step;
-      _picked = null;
+      _picked = _hop = null;
       _dark = const {_Step.finale, _Step.closing, _Step.closed}.contains(step);
     });
     _progress.stop();
@@ -104,6 +117,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
     if (!_scenes.contains(step)) return;
     _progress.duration = switch (step) {
       _Step.heart => heartTime,
+      _Step.voyage => voyageTime,
       _Step.letter => letterTime(_letterText),
       _Step.question => const Duration(milliseconds: 600), // it waits for an answer
       _ => sceneTime,
@@ -131,12 +145,34 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
 
   void _skipFrom(double x) => x < .3 ? _previous() : _next();
 
-  void _previous() => _go(_scenes[max(0, _scenes.indexOf(_step) - 1)]);
+  void _previous() {
+    _go(_scenes[max(0, _scenes.indexOf(_step) - 1)]);
+    if (_step == _Step.voyage) _progress.forward(from: _flown(voyageWorlds.length - 1)); // not all the way again
+  }
+
+  /// How much of the flight is over when a planet has been reached.
+  static double _flown(int planet) => (reachedAt(planet) + .6) * 1000 / voyageTime.inMilliseconds;
+  double get _seconds => _progress.value * voyageTime.inMilliseconds / 1000;
+
+  /// On to the next planet, or back to the one before.
+  void _skipPlanet(double x) {
+    final to = (_hop ?? worldAt(_seconds + .6)) + (x < .3 ? -1 : 1);
+    if (to >= voyageWorlds.length) return _next();
+    _progress.animateTo(_flown(_hop = max(0, to)), duration: const Duration(milliseconds: 750), curve: Curves.easeInOut);
+  }
+
+  /// Which planet to say something at, or -1 in between.
+  int _atPlanet() {
+    final t = _seconds, i = worldAt(t), u = t - reachedAt(i);
+    final home = i == voyageWorlds.length - 1;
+    return u < (i == 0 ? 1.2 : .1) || u > (home ? 4.7 : 2.25) ? -1 : i;
+  }
 
   String get _letterText => '${g.name},\n${g.letter}';
 
   FieldShape get _shape => switch (_step) {
-        _Step.cover => FieldShape.envelope,
+        _Step.cover => g.space ? FieldShape.space : FieldShape.envelope,
+        _Step.voyage => FieldShape.space,
         _Step.letter || _Step.rose || _Step.finale || _Step.closing || _Step.closed => FieldShape.flight,
         _Step.name || _Step.days => FieldShape.text,
         _Step.portrait => FieldShape.portrait,
@@ -155,6 +191,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
       backgroundColor: p.dark,
       body: LoveBackground(
         palette: p,
+        space: g.space && (_step == _Step.cover || _step == _Step.voyage),
         // Dark behind words that have to be made out by themselves.
         calm: const {_Step.cover, _Step.name, _Step.portrait, _Step.days, _Step.flowers, _Step.roses}.contains(_step),
         child: Stack(fit: StackFit.expand, children: [
@@ -170,18 +207,19 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
                 bouquet: g.bouquet,
                 roses: g.roses,
                 portrait: g.portrait,
+                tour: _step == _Step.voyage ? _progress : null,
                 petals: _step == _Step.flowers || _step == _Step.question,
                 dim: _step == _Step.letter ? .14 : 1,
                 center: Alignment(0, tight ? -.3 : _step == _Step.question ? -.38 : -.16),
                 scale: tight ? .75 : 1.05,
                 onFocus: _step == _Step.heart ? _look : null,
                 onMiss: _step == _Step.heart ? _skipFrom : null,
-                sealLabel: s.open,
+                sealLabel: g.space ? s.holeHint : s.open,
                 onSeal: () {
                   if (_sound) startSong(); // inside a tap, so browsers allow audio
                   _unsealed.value = true;
                 },
-                onOpened: () => _go(_Step.heart),
+                onOpened: () => _go(_scenes.first),
               ),
             ),
           ),
@@ -241,14 +279,17 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
       );
 
   /// Cycles through [tour] over the length of the scene.
-  Widget _phraseTour(List<int> tour, double size) => Changes(
+  Widget _phraseTour(List<int> tour, double size) => _changing(() {
+        // Nothing until the heart has gathered.
+        final length = _progress.duration!.inMilliseconds, wait = gatherTime.inMilliseconds - 150;
+        final at = (_progress.value * length - wait) / (length - wait);
+        return at < 0 ? -1 : tour[min((at * tour.length).floor(), tour.length - 1)];
+      }, (i) => _caption(i, size));
+
+  /// Shows one thing after another as the scene goes on, and nothing at -1.
+  Widget _changing(int Function() read, Widget Function(int) show) => Changes(
         animation: _progress,
-        read: () {
-          // Nothing until the heart has gathered.
-          final length = _progress.duration!.inMilliseconds, wait = gatherTime.inMilliseconds - 150;
-          final at = (_progress.value * length - wait) / (length - wait);
-          return at < 0 ? -1 : tour[min((at * tour.length).floor(), tour.length - 1)];
-        },
+        read: read,
         builder: (i) => AnimatedSwitcher(
           duration: const Duration(milliseconds: 500),
           // One fades out before the next fades in, or they would blur together.
@@ -256,7 +297,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
           switchOutCurve: const Interval(.5, 1),
           transitionBuilder: (child, a) =>
               FadeTransition(opacity: a, child: ScaleTransition(scale: Tween(begin: .85, end: 1.0).animate(a), child: child)),
-          child: i < 0 ? null : KeyedSubtree(key: ValueKey(i), child: _caption(i, size)),
+          child: i < 0 ? null : KeyedSubtree(key: ValueKey(i), child: show(i)),
         ),
       );
 
@@ -327,11 +368,38 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
               AnimatedOpacity(
                 duration: const Duration(milliseconds: 300),
                 opacity: unsealed ? 0 : 1,
-                child: Text(s.sealHint,
+                child: Text(g.space ? s.holeHint : s.sealHint,
                     textAlign: TextAlign.center, style: TextStyle(color: p.pale.withValues(alpha: .75), fontSize: 15)),
               ),
             ]),
+            if (unsealed && g.space)
+              _bottom([
+                Passing(Text(s.searched, textAlign: TextAlign.center, style: serifStyle(38, weight: 600).copyWith(shadows: _halo)), from: 1, to: 8),
+                const SizedBox(height: 60),
+              ]),
           ])),
+        );
+      case _Step.voyage:
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: (d) => _skipPlanet(d.localPosition.dx / MediaQuery.sizeOf(context).width),
+          child: Stack(fit: StackFit.expand, children: [
+            Align(
+              alignment: Alignment.topCenter,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(56, 26, 56, 0),
+                child: _changing(_atPlanet, (i) => Text(s.ru ? voyageWorlds[i].ru : voyageWorlds[i].uz, style: serifStyle(30, color: p.pale, weight: 600).copyWith(shadows: _halo))),
+              ),
+            ),
+            _bottom([
+              _changing(
+                  _atPlanet,
+                  (i) => i < _heartTour.length
+                      ? _caption(_heartTour[i], 38)
+                      : Text(s.found, textAlign: TextAlign.center, style: serifStyle(40, weight: 600).copyWith(shadows: _halo))),
+              const SizedBox(height: 36),
+            ]),
+          ]),
         );
       case _Step.heart:
         // Lets taps through to the words behind it.

@@ -2,10 +2,14 @@
 sheet with all kinds of flowers. Needs Flutter and Pillow:
 
     python tool/pictures.py
+
+With "stories" after it, it makes assets/stories/ instead: a picture of each of
+the two love stories.
 """
 import os
 import pathlib
 import subprocess
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -53,6 +57,20 @@ def main():
     save(sheet, "kinds", 62)
 
 
+def stories():
+    subprocess.run(["flutter", "test", "--no-pub", "tool/stories_test.dart"], cwd=ROOT, shell=os.name == "nt", check=True)
+    to = ROOT / "assets/stories"
+    to.mkdir(parents=True, exist_ok=True)
+    for name, top, back in ("letter", 198, "#2c0018"), ("space", 182, "#0b0309"):
+        image = Image.open(FROM / f"story-{name}.png").convert("RGBA").crop([round(v * SCALE) for v in (0, top, 390, top + 292.5)])
+        whole = Image.new("RGBA", image.size, back)
+        whole.alpha_composite(image)
+        whole.convert("RGB").resize((520, 390), Image.LANCZOS).save(to / f"{name}.webp", quality=72, method=6)
+
+
 if __name__ == "__main__":
-    draw()
-    main()
+    if "stories" in sys.argv:
+        stories()
+    else:
+        draw()
+        main()

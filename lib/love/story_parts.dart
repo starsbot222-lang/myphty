@@ -150,6 +150,21 @@ class Later extends StatelessWidget {
       );
 }
 
+/// Comes into sight [from] some seconds on and is gone again [to] some later.
+class Passing extends StatelessWidget {
+  const Passing(this.child, {super.key, required this.from, required this.to});
+  final Widget child;
+  final double from, to;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder(
+        tween: Tween(begin: 0.0, end: to),
+        duration: Duration(milliseconds: (to * 1000).round()),
+        builder: (_, t, child) => Opacity(opacity: ((t - from) / .9).clamp(0, 1) * ((to - t) / .9).clamp(0, 1).toDouble(), child: child),
+        child: child,
+      );
+}
+
 /// Not there at all until [wait] is over, then fades in.
 class After extends StatefulWidget {
   const After(this.wait, {super.key, required this.child});

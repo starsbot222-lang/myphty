@@ -244,6 +244,19 @@ async def test_birthday_and_the_thanks(world):
     assert "aytmoqchiman" in (await world.api("GET", f"orders/{love['id']}", ADMIN))["invitation"]
 
 
+async def test_the_story_in_space(world):
+    await world.open_shop()
+    space = {**GREETING, "kind": "space"}
+    order = await world.api("POST", "orders", ADMIN, json=space)
+    assert "aytmoqchiman" in order["invitation"]
+    token = order["link"].split("=")[1]
+    assert await world.api("GET", "greetings/" + token) == space
+    before = len(world.sent(ADMIN))
+    await world.api("POST", f"greetings/{token}/yes")
+    told = world.sent(ADMIN)[before:]
+    assert len(told) == 1 and "rahmat" not in told[0]["text"]
+
+
 async def test_receipt_in_the_chat_and_rejection(world):
     await world.open_shop()
     photo = {"photo": [{"file_id": "small"}, {"file_id": "large"}]}

@@ -124,6 +124,14 @@ class S {
   String get telegram => _('Telegramda yuborish', 'Отправить в Telegram');
   String get open => _('Ochish', 'Открыть');
   String get sealHint => _('Ochish uchun yurakchani bosing', 'Нажмите на сердечко, чтобы открыть');
+  String get holeHint => _('Kirish uchun qora tuynukni bosing', 'Нажмите на чёрную дыру, чтобы войти');
+
+  /// Said on the way through space; in Russian without giving away who says it.
+  String get searched => _('Seni butun koinotdan izladim', 'К тебе через всю Вселенную');
+  String get found => _('Va Yerda topdim', 'И вот ты, на Земле');
+  String get whichStory => _('Hikoyani tanlang', 'Выберите историю');
+  String get letterStory => _('Maktub va yurak', 'Письмо и сердце');
+  String get spaceStory => _('Koinot bo‘ylab', 'Сквозь космос');
   String get tapBack => _('Qaytish uchun yana bosing', 'Нажмите ещё раз, чтобы вернуться');
   String get yes => _('Ha', 'Да');
   String get no => _('Yo‘q', 'Нет');
