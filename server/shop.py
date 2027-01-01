@@ -18,6 +18,7 @@ REMEMBER = 60  # seconds for which settings are not asked of the database again
 MAX_ANSWERS = 5  # so that nobody can flood a sender through an open link
 MAX_IN_REVIEW = 3  # nor the admin with receipts
 UNREACHED = "(mijozga xabar bormadi, u botni bloklagan bo‘lishi mumkin)"
+PAID = "status = 'done' AND price > 0 AND id NOT IN (SELECT order_id FROM ended)"  # orders that give their customer something for good
 BOUQUET = re.compile("|".join(f"([a-zA-D][a-h]){{{n}}}" for n in (1, 3, 5, 7)))  # kind and colour of each flower
 
 
@@ -95,8 +96,34 @@ class Shop:
 
     async def bought(self, user_id):
         """Whether they have paid for links, and for flowers. One pays for each once: after that all links and all bouquets are free."""
-        rows = await self.db.run("SELECT greeting FROM orders WHERE user_id = $1 AND status = 'done' AND price > 0", user_id)
+        rows = await self.db.run(f"SELECT greeting FROM orders WHERE user_id = $1 AND {PAID}", user_id)
         return bool(rows), any(json.loads(r["greeting"]).get("bouquet") for r in rows)
+
+    async def buyers(self):
+        """Those who have bought something that still holds, and for how much, the latest first."""
+        rows = await self.db.run(f"SELECT user_id, sum(price) AS paid FROM orders WHERE {PAID} GROUP BY user_id ORDER BY max(id) DESC")
+        return [(r["user_id"], int(r["paid"])) for r in rows]
+
+    async def open_links(self, user_id):
+        """How many links of theirs still work, or wait to be opened."""
+        return len(await self.db.run(
+            "SELECT id FROM orders WHERE user_id = $1 AND status = 'done' AND (expires IS NULL OR expires > $2)", user_id, int(time.time())))
+
+    async def expel(self, user_id, links):
+        """Ends all that this customer has for free, whether bought or given, and on request the links made so far.
+
+        They may buy again, but it is for the admin to approve. None if there is nothing to end, else whether they could be told."""
+        ended = await self.db.run(f"INSERT INTO ended (order_id) SELECT id FROM orders WHERE user_id = $1 AND {PAID} RETURNING order_id", user_id)
+        ended += await self.db.run("DELETE FROM free_users WHERE user_id = $1 RETURNING user_id", user_id)
+        if links:  # whoever was sent one sees that its time is over
+            ended += await self.db.run(
+                "UPDATE orders SET expires = $1 WHERE user_id = $2 AND status = 'done' AND (expires IS NULL OR expires > $1) RETURNING id", int(time.time()), user_id)
+        if not ended:
+            return None
+        await self._doubt(user_id, True)
+        last = await self.db.run("SELECT greeting FROM orders WHERE user_id = $1 ORDER BY id DESC LIMIT 1", user_id)
+        t = texts(json.loads(last[0]["greeting"])["lang"] if last else "uz")
+        return await self.tell(user_id, t["expelled"] + (" " + t["links_ended"] if links else ""))
 
     async def free_users(self):
         return await self.db.run("SELECT user_id, name FROM free_users ORDER BY added DESC, user_id")
@@ -287,7 +314,7 @@ class Shop:
         """What speaks against a receipt from before. Remembers it, so that it is never approved unseen a second time."""
         doubts, before = [], None
         if await self.db.run("SELECT 1 AS yes FROM doubted_users WHERE user_id = $1", order["user_id"]):
-            doubts.append("bu mijozning oldingi cheki rad etilgan")
+            doubts.append("bu mijozning oldingi cheki rad etilgan yoki o‘zi chiqarilgan")
         for mark in marks:
             if not await self.db.run("INSERT INTO receipts (mark, order_id) VALUES ($1, $2) ON CONFLICT (mark) DO NOTHING RETURNING mark", mark, order["id"]):
                 [before] = await self.db.run("SELECT order_id FROM receipts WHERE mark = $1", mark)
@@ -334,6 +361,7 @@ class Shop:
         rows = await self.db.run("UPDATE orders SET status = 'rejected', token = NULL WHERE id = $1 AND status = 'done' AND price > 0 RETURNING *", order_id)
         if not rows:
             return None
+        await self.db.run("DELETE FROM ended WHERE order_id = $1", order_id)  # as it may yet be paid for
         await self._doubt(rows[0]["user_id"], True)
         g = json.loads(rows[0]["greeting"])
         return {**rows[0], "reached": await self.tell(rows[0]["user_id"], texts(g["lang"])["revoked"].format(name=escape(g["name"])))}

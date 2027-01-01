@@ -129,7 +129,7 @@ async def world(request, tmp_path, monkeypatch):
         url = request.getfixturevalue("postgres")
         import asyncpg
         c = await asyncpg.connect(url)
-        await c.execute("DROP TABLE IF EXISTS settings, free_users, orders, receipts, doubted_users")
+        await c.execute("DROP TABLE IF EXISTS settings, free_users, orders, receipts, doubted_users, ended")
         await c.close()
         url += ("&" if "?" in url else "?") + "channel_binding=prefer"  # as in the strings Neon hands out
     fake = web.Application(client_max_size=30_000_000)
@@ -372,6 +372,104 @@ async def test_an_old_bill_is_forgotten_once_links_are_free(world):
     await db.run("UPDATE orders SET expires = 1")
     await db.run("INSERT INTO orders (user_id, greeting, price, status, created) VALUES (7, $1, 5000, 'unpaid', 1)", json.dumps(GREETING))
     assert (await world.api("GET", "me", 7))["order"] is None
+
+
+def buttons(message):
+    return {b["callback_data"]: b["text"] for row in message["reply_markup"]["inline_keyboard"] for b in row}
+
+
+async def test_the_admin_may_expel_a_buyer(world):
+    await world.open_shop("5000")
+    await world.press(ADMIN, "ask:bouquet")
+    await world.write(ADMIN, "10000")
+    flowers = {**GREETING, "bouquet": "aa"}
+    bought = await buy(world, 700001, flowers)
+    await buy(world, 700002, {**GREETING, "lang": "ru"})
+    later = await world.api("POST", "orders", 700001, json=flowers)
+    await world.write(ADMIN, "/admin")
+    assert "Sotib olganlar: <b>2</b>" in world.sent(ADMIN)[-1]["text"] and "buyers:0" in buttons(world.sent(ADMIN)[-1])
+    await world.press(ADMIN, "buyers:0")
+    assert [*buttons(world.sent(ADMIN)[-1]).items()][:2] == [("buyer:700002", "Vali · 5 000 so‘m"), ("buyer:700001", "Vali · 15 000 so‘m")]
+    await world.press(ADMIN, "buyer:700001")
+    card = world.sent(ADMIN)[-1]
+    assert "15 000 so‘m</b> (gullar ham ochiq)" in card["text"] and "havolalari: <b>2</b>" in card["text"]
+    assert {"out:700001", "outall:700001"} < set(buttons(card))
+
+    # Nobody else can do it. Links that were made stay, and everything costs again.
+    await world.press(700002, "out:700001")
+    assert (await world.api("GET", "me", 700001))["free"]
+    await world.press(ADMIN, "out:700001")
+    assert "bekor qilindi" in world.sent(700001)[-1]["text"] and "ishlayveradi" in world.sent(ADMIN)[-1]["text"]
+    me = await world.api("GET", "me", 700001)
+    assert (me["free"], me["bouquet"]) == (False, 10000)
+    for order in bought, later:
+        await world.api("GET", "greetings/" + order["link"].split("=")[1])
+    assert (await world.api("GET", "me", 700002))["free"]
+    told = len(world.sent(700001))
+    await world.press(ADMIN, "out:700001")
+    assert len(world.sent(700001)) == told and world.calls[-1][1]["text"] == "Bu odam allaqachon chiqarilgan"
+    await world.press(ADMIN, "buyers:0")
+    assert "buyer:700001" not in buttons(world.sent(ADMIN)[-1])
+
+    # They may buy again, but even a faultless receipt waits for the admin.
+    order = await order_with(world, 700001, good_receipt(world, price="5 000"))
+    assert (order["status"], order["price"]) == ("review", 5000) and "chiqarilgan" in world.sent(ADMIN, "editMessageCaption")[-1]["caption"]
+    await world.press(ADMIN, f"ok:{order['id']}")
+    assert (await world.api("GET", "me", 700001))["free"]
+
+    # With their links, and in their language.
+    await world.press(ADMIN, "outall:700002")
+    assert "отменено" in world.sent(700002)[-1]["text"] and "не открываются" in world.sent(700002)[-1]["text"]
+    assert (await world.api("GET", "me", 700002)) == {"free": False, "price": 5000, "bouquet": 10000, "order": None}
+    await world.press(ADMIN, "buyer:700002")
+    assert "Amaldagi to‘lovi yo‘q" in world.sent(ADMIN)[-1]["text"] and set(buttons(world.sent(ADMIN)[-1])) == {"buyers:0"}
+
+
+async def test_expelled_with_all_links(world):
+    await world.open_shop("5000")
+    first = await buy(world, 700001)
+    second = await world.api("POST", "orders", 700001, json=GREETING)
+    await world.api("GET", "greetings/" + first["link"].split("=")[1])  # one has been opened, one waits
+    # Found by the number under a receipt; a wrong one changes nothing.
+    await world.press(ADMIN, "ask:buyer")
+    await world.write(ADMIN, "Ali")
+    assert "faqat raqam" in world.sent(ADMIN)[-1]["text"]
+    await world.write(ADMIN, "700001")
+    assert "outall:700001" in buttons(world.sent(ADMIN)[-1])
+    await world.press(ADMIN, "outall:700001")
+    for order in first, second:
+        assert (await world.api("GET", "greetings/" + order["link"].split("=")[1], status=410))["error"] == "expired"
+
+    # Somebody given links for free is expelled the same way.
+    await world.press(ADMIN, "ask:free")
+    await world.write(ADMIN, "700003")
+    await world.press(ADMIN, "buyer:700003")
+    assert "Bepul ro‘yxatida" in world.sent(ADMIN)[-1]["text"]
+    await world.press(ADMIN, "out:700003")
+    assert not (await world.api("GET", "me", 700003))["free"]
+
+
+async def test_a_payment_ended_and_taken_back_may_be_made_after_all(world):
+    await world.open_shop("5000")
+    order = await order_with(world, 700001, good_receipt(world, price="5 000"))
+    await world.press(ADMIN, "out:700001")
+    await world.press(ADMIN, f"undo:{order['id']}")
+    again = await buy(world, 700001)
+    assert again["id"] == order["id"] and (await world.api("GET", "me", 700001))["free"]
+
+
+async def test_many_buyers_are_shown_in_pages(world):
+    db = world.client.app[main.SHOP].db
+    for user in range(700001, 700013):
+        await db.run("INSERT INTO orders (user_id, greeting, price, status, created) VALUES ($1, $2, 5000, 'done', 1)", user, json.dumps(GREETING))
+    world.failing = {("getChat", 700012)}
+    await world.press(ADMIN, "buyers:0")
+    page = buttons(world.sent(ADMIN)[-1])
+    assert page["buyer:700012"] == "700012 · 5 000 so‘m" and "buyer:700003" in page and "buyer:700002" not in page
+    assert "buyers:10" in page and "buyers:-10" not in page
+    await world.press(ADMIN, "buyers:10")
+    page = buttons(world.sent(ADMIN)[-1])
+    assert [b for b in page if b.startswith("buyer")] == ["buyer:700002", "buyer:700001", "buyers:0"]
 
 
 async def test_a_bouquet_costs_extra(world):

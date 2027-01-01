@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS orders (
 );
 CREATE INDEX IF NOT EXISTS orders_by_user ON orders (user_id, id);
 CREATE TABLE IF NOT EXISTS receipts (mark TEXT PRIMARY KEY, order_id BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS ended (order_id BIGINT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS doubted_users (user_id BIGINT PRIMARY KEY);
 """
 

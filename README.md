@@ -17,6 +17,8 @@ Receipts are read on the server itself with [Tesseract](https://github.com/tesse
 
 The admin sets everything with `/admin` in the bot: price (0 makes it free for all), what the flowers add to it (customers are offered none until this is set), card, and who gets links for free for life, by Telegram ID. Customers find their ID with `/id`.
 
+**👥 Sotib olganlar** lists those who have paid. The admin may expel any of them, or anybody by Telegram ID: from then on links and flowers cost them money again, and only the admin can approve their receipts. Their links keep working unless the admin chooses to end those as well.
+
 ## Deploy on Render
 
 New → **Web Service**, connect this repo.

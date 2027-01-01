@@ -22,6 +22,8 @@ UZ = {
     "yes": "💌 <b>{name}</b> javob berdi!\n\n«{question}»\n— <b>Ha</b> ❤️",
     "thanks": "🎂 <b>{name}</b> shamlarni pufladi va sizga <b>rahmat</b> aytdi ❤️",
     "free": "🎁 Sizga havolalar butun umrga bepul qilindi!",
+    "expelled": "ℹ️ Sizda bepul havola yaratish huquqi bekor qilindi. Yangi havola uchun qaytadan to‘lov kerak bo‘ladi.",
+    "links_ended": "Oldingi havolalaringiz ham endi ochilmaydi.",
     "failed": "Xatolik yuz berdi. Birozdan keyin qayta urinib ko‘ring.",
     "sum": "so‘m",
 }
@@ -48,6 +50,8 @@ RU = {
     "yes": "💌 <b>{name}</b> отвечает!\n\n«{question}»\n— <b>Да</b> ❤️",
     "thanks": "🎂 <b>{name}</b> — свечи задуты, и вам говорят <b>спасибо</b> ❤️",
     "free": "🎁 Теперь ссылки для вас бесплатны навсегда!",
+    "expelled": "ℹ️ Право бесплатно создавать ссылки для вас отменено. За новую ссылку нужно будет заплатить снова.",
+    "links_ended": "Ваши прежние ссылки тоже больше не открываются.",
     "failed": "Произошла ошибка. Попробуйте чуть позже.",
     "sum": "сум",
 }
