@@ -9,21 +9,7 @@ import 'land_data.dart';
 typedef _Rgb = (double, double, double);
 
 /// What there is to fly to.
-enum World {
-  hole('Qora tuynuk', 'Чёрная дыра'),
-  sun('Quyosh', 'Солнце'),
-  mercury('Merkuriy', 'Меркурий'),
-  venus('Venera', 'Венера'),
-  earth('Yer', 'Земля'),
-  mars('Mars', 'Марс'),
-  jupiter('Yupiter', 'Юпитер'),
-  saturn('Saturn', 'Сатурн'),
-  uranus('Uran', 'Уран'),
-  neptune('Neptun', 'Нептун');
-
-  const World(this.uz, this.ru);
-  final String uz, ru;
-}
+enum World { hole, sun, mercury, venus, earth, mars, jupiter, saturn, uranus, neptune }
 
 double _unit(double v) => v < 0 ? 0 : v > 1 ? 1 : v;
 double _soft(double from, double to, double v) {

@@ -383,22 +383,13 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: (d) => _skipPlanet(d.localPosition.dx / MediaQuery.sizeOf(context).width),
-          child: Stack(fit: StackFit.expand, children: [
-            Align(
-              alignment: Alignment.topCenter,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(56, 26, 56, 0),
-                child: _changing(_atPlanet, (i) => Text(s.ru ? voyageWorlds[i].ru : voyageWorlds[i].uz, style: serifStyle(30, color: p.pale, weight: 600).copyWith(shadows: _halo))),
-              ),
-            ),
-            _bottom([
-              _changing(
-                  _atPlanet,
-                  (i) => i < _heartTour.length
-                      ? _caption(_heartTour[i], 38)
-                      : Text(s.found, textAlign: TextAlign.center, style: serifStyle(40, weight: 600).copyWith(shadows: _halo))),
-              const SizedBox(height: 36),
-            ]),
+          child: _bottom([
+            _changing(
+                _atPlanet,
+                (i) => i < _heartTour.length
+                    ? _caption(_heartTour[i], 38)
+                    : Text(s.found, textAlign: TextAlign.center, style: serifStyle(40, weight: 600).copyWith(shadows: _halo))),
+            const SizedBox(height: 36),
           ]),
         );
       case _Step.heart:

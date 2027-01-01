@@ -108,12 +108,12 @@ void main() {
     expect(find.byKey(const ValueKey('seal')), findsNothing);
     expect(said('Я тебя люблю'), findsNothing);
     await run(t, 1400); // as the chorus starts
-    expect([said('Я тебя люблю'), find.text('Quyosh')], everyElement(findsOneWidget));
+    expect(said('Я тебя люблю'), findsOneWidget);
     await run(t, 2700);
-    expect([said('Men seni sevaman'), find.text('Merkuriy')], everyElement(findsOneWidget));
-    expect([said('Я тебя люблю'), find.text('Quyosh')], everyElement(findsNothing));
+    expect(said('Men seni sevaman'), findsOneWidget);
+    expect(said('Я тебя люблю'), findsNothing);
     await run(t, 19700);
-    expect([find.text('Va Yerda topdim'), find.text('Yer')], everyElement(findsOneWidget));
+    expect(find.text('Va Yerda topdim'), findsOneWidget);
     await run(t, 4700);
     expect(find.text('mening sevgim'), findsOneWidget);
     expect(find.text('Va Yerda topdim'), findsNothing);
@@ -127,28 +127,29 @@ void main() {
     await run(t, 500);
     await t.tap(find.byKey(const ValueKey('seal')));
     await run(t, inside + 1500);
-    for (final name in ['Меркурий', 'Венера', 'Марс', 'Юпитер']) {
+    // Mercury, Venus, Mars and Jupiter, each with a language of its own.
+    for (final phrase in ['Men seni sevaman', 'I love you', 'Seni seviyorum', '사랑해']) {
       await t.tapAt(const Offset(300, 400));
       await run(t, 1500);
-      expect(find.text(name), findsOneWidget, reason: name);
+      expect(said(phrase), findsOneWidget, reason: phrase);
     }
     await t.tapAt(const Offset(40, 400));
     await run(t, 1500);
-    expect(find.text('Марс'), findsOneWidget);
+    expect(said('Seni seviyorum'), findsOneWidget);
     // Quick ones count too.
     for (var i = 0; i < 5; i++) {
       await t.tapAt(const Offset(300, 400));
       await run(t, 150);
     }
     await run(t, 1400);
-    expect([find.text('Земля'), find.text('И вот ты, на Земле')], everyElement(findsOneWidget));
+    expect(find.text('И вот ты, на Земле'), findsOneWidget);
     await t.tapAt(const Offset(300, 400));
     await run(t, 1200);
     expect(find.text('моя любовь'), findsOneWidget);
     // Back from there one is on the Earth still.
     await t.tapAt(const Offset(40, 400));
     await run(t, 1500);
-    expect(find.text('Земля'), findsOneWidget);
+    expect(find.text('И вот ты, на Земле'), findsOneWidget);
     await t.tapAt(const Offset(300, 400));
     await run(t, 1000);
     await t.tapAt(const Offset(300, 400));
@@ -165,7 +166,7 @@ void main() {
     expect(find.text('Нажмите на чёрную дыру, чтобы войти'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('seal')));
     await run(t, inside + 1500);
-    expect(find.text('Солнце'), findsOneWidget);
+    expect(said('Я тебя люблю'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
