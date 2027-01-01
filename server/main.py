@@ -173,6 +173,7 @@ async def create_app(token, admin, url, database="", api="https://api.telegram.o
     app[BOT] = Bot(app[SHOP])
 
     async def close(_):
+        await app[SHOP].stop()
         await telegram.close()
         await store.close()
 

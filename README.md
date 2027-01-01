@@ -8,10 +8,12 @@ The arrow at the bottom of the first page turns it to birthdays: a present to op
 
 1. The app shows the price and the card number; the bot sends the same to the chat.
 2. The customer transfers the money and sends the receipt (picture or PDF), in the app or in the chat.
-3. The admin gets the receipt with **✅ Ha / ❌ Yo'q**.
-4. After "Ha" the link appears in the app and in the chat. It waits to be sent for as long as one likes, and works for one day from when the recipient first opens it. The sender's own look through the bot's button does not count.
+3. The admin gets the receipt with **✅ Ha / ❌ Yo'q**. Meanwhile the server reads it. If the sum, the card (or the holder's name) and the date are right and the receipt has not been used before, the bot approves it by itself and the admin gets **❌ Pul tushmagan** instead, which takes the link back. Otherwise it says what is in doubt and leaves the verdict to the admin.
+4. After the approval the link appears in the app and in the chat. It waits to be sent for as long as one likes, and works for one day from when the recipient first opens it. The sender's own look through the bot's button does not count.
 
 A customer pays for a link once. After the first approved payment every later link is free for that Telegram account; only a bouquet still costs its own price. While the first receipt is being checked no second link can be ordered, so nobody pays twice.
+
+Receipts are read on the server itself with [Tesseract](https://github.com/tesseract-ocr/tesseract): no account, no cost, and nothing is sent to anybody. It reads what a receipt says, not whether the money has arrived, so a well-made forgery passes; the admin should still compare receipts with the card now and then. After a receipt was refused or taken back, that customer's next ones wait for the admin. To see how the bot reads a receipt, the admin sends one to the bot. `/admin` has a button that turns all this off.
 
 The admin sets everything with `/admin` in the bot: price (0 makes it free for all), what a bouquet adds to it (customers are offered none until this is set), card, and who gets links for free for life, by Telegram ID. Customers find their ID with `/id`.
 
@@ -36,6 +38,7 @@ Without `DATABASE_URL` everything is kept in a file that Render's free plan dele
 ## Code
 
 - `server/`: website, API and bot in one Python process (aiohttp)
+- `server/ocr.py` reads receipts, in a process of its own; `server/receipt.py` compares them with the order; `server/tessdata/` holds Tesseract's [language files](https://github.com/tesseract-ocr/tessdata_fast) (Apache 2.0)
 - `lib/love/`: the app
 - `public/`: the built app, which the server serves
 

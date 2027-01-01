@@ -14,7 +14,7 @@ class TelegramError(Exception):
 
 class Telegram:
     def __init__(self, token, api="https://api.telegram.org"):
-        self._base = f"{api}/bot{token}/"
+        self._base, self._files = f"{api}/bot{token}/", f"{api}/file/bot{token}/"
         self._http = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60))
 
     async def call(self, method, file=None, **params):
@@ -38,6 +38,17 @@ class Telegram:
         if not answer.get("ok"):
             raise TelegramError(f"{method}: {answer.get('description')}")
         return answer["result"]
+
+    async def download(self, file_id):
+        """The bytes of a file that was sent to the bot."""
+        path = (await self.call("getFile", file_id=file_id))["file_path"]
+        try:
+            async with self._http.get(self._files + path) as r:
+                if r.status != 200:
+                    raise TelegramError(f"download: {r.status}")
+                return await r.read()
+        except (aiohttp.ClientError, TimeoutError) as e:
+            raise TelegramError(f"download: {type(e).__name__}") from None
 
     async def close(self):
         await self._http.close()

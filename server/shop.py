@@ -8,6 +8,8 @@ from datetime import date
 from html import escape
 from urllib.parse import quote
 
+from ocr import read_text
+from receipt import doubts_and_marks
 from telegram import TelegramError
 from texts import card_text, money, texts
 
@@ -15,6 +17,7 @@ LINK_LIFE = 24 * 3600  # seconds, counted from when the recipient first opens th
 REMEMBER = 60  # seconds for which settings are not asked of the database again
 MAX_ANSWERS = 5  # so that nobody can flood a sender through an open link
 MAX_IN_REVIEW = 3  # nor the admin with receipts
+UNREACHED = "(mijozga xabar bormadi, u botni bloklagan bo‘lishi mumkin)"
 BOUQUET = re.compile("([a-j][a-h]){1}|([a-j][a-h]){3}|([a-j][a-h]){5}|([a-j][a-h]){7}")  # kind and colour of each flower
 
 
@@ -46,6 +49,9 @@ class Shop:
     def __init__(self, db, telegram, admin, url):
         self.db, self.telegram, self.admin, self.url = db, telegram, admin, url
         self._settings = {}  # key: (value, when it was read)
+        self._tasks = set()  # what goes on after the answer has been given
+        self._checks = {}  # order id: the task that reads its receipt, until there is a verdict
+        self._reading = asyncio.Lock()  # one at a time, as memory is scarce
 
     # Settings
 
@@ -74,6 +80,10 @@ class Shop:
         """Number and holder, or two empty strings."""
         number, _, holder = (await self.setting("card")).partition(" ")
         return number, holder
+
+    async def checks_receipts(self):
+        """Whether receipts without fault are approved without the admin."""
+        return await self.setting("auto") != "off"
 
     # Who gets links for free
 
@@ -214,16 +224,18 @@ class Shop:
         common = {"chat_id": self.admin, "caption": caption, "parse_mode": "HTML", "reply_markup": buttons}
         try:
             if file:
-                await self._send_file(file, common)
+                message = await self._send_file(file, common)
             elif photo:
-                await self.telegram.call("sendPhoto", photo=photo, **common)
+                message = await self.telegram.call("sendPhoto", photo=photo, **common)
             else:
-                await self.telegram.call("sendDocument", document=document, **common)
+                message = await self.telegram.call("sendDocument", document=document, **common)
         except TelegramError as e:
             await self.db.run("UPDATE orders SET status = 'unpaid' WHERE id = $1 AND status = 'review'", order["id"])
             print("receipt not delivered:", e, flush=True)
             raise Refused("send_failed") from None
         order["status"] = "review"
+        if await self.checks_receipts():
+            self._checks[order["id"]] = self.later(self._check(order, file or photo or document, message["message_id"], common))
         return order
 
     async def _send_file(self, data, common):
@@ -234,10 +246,74 @@ class Shop:
             except TelegramError:
                 pass  # too long or too wide for a photo, say
         mime = "application/pdf" if kind == "pdf" else f"image/{kind}"
-        await self.telegram.call("sendDocument", ("document", f"chek.{kind}", data, mime), **common)
+        return await self.telegram.call("sendDocument", ("document", f"chek.{kind}", data, mime), **common)
+
+    async def read(self, receipt, price):
+        """What a receipt says, and what doubts and marks that leaves. It is given as bytes, or as Telegram's id of a file."""
+        data = receipt if isinstance(receipt, bytes) else await self.telegram.download(receipt)
+        async with self._reading:
+            text = await read_text(data) if file_kind(data) else ""
+        return text, *doubts_and_marks(text, price, *await self.card())
+
+    async def _check(self, order, receipt, message_id, sent):
+        """Approves a receipt in the admin's place if nothing about it is in doubt. Otherwise says what is.
+
+        Reads it to the end even if the admin is faster, to know it again."""
+        try:
+            _, doubts, marks = await self.read(receipt, order["price"])
+            doubts += await self._history(order, marks)
+        except Exception as e:  # whatever it is, the admin has the receipt
+            print("receipt not checked:", type(e).__name__, e, flush=True)
+            doubts = ["chekni o‘qib bo‘lmadi"]
+        if self._checks.get(order["id"]) is not asyncio.current_task():
+            return  # the admin was faster
+        if doubts:
+            del self._checks[order["id"]]
+            note, buttons = "🤖 Bot o‘zi tasdiqlamadi: " + escape("; ".join(doubts)) + ".\nPul tushgan bo‘lsa, tasdiqlang.", sent["reply_markup"]
+        else:
+            done = await self.decide(order["id"], True)
+            if not done:
+                return
+            note = "🤖 Bot o‘zi tasdiqladi: summa, karta va sana mos." + ("" if done["reached"] else " " + UNREACHED) + "\nPul tushmagan bo‘lsa, tugmani bosing, havola o‘chadi."
+            buttons = {"inline_keyboard": [[{"text": "❌ Pul tushmagan", "callback_data": f"undo:{order['id']}"}]]}
+        try:
+            await self.telegram.call("editMessageCaption", chat_id=self.admin, message_id=message_id, parse_mode="HTML",
+                                     caption=sent["caption"].rpartition("\n\n")[0] + "\n\n" + note, reply_markup=buttons)
+        except TelegramError as e:
+            print("caption not changed:", e, flush=True)
+
+    async def _history(self, order, marks):
+        """What speaks against a receipt from before. Remembers it, so that it is never approved unseen a second time."""
+        doubts, before = [], None
+        if await self.db.run("SELECT 1 AS yes FROM doubted_users WHERE user_id = $1", order["user_id"]):
+            doubts.append("bu mijozning oldingi cheki rad etilgan")
+        for mark in marks:
+            if not await self.db.run("INSERT INTO receipts (mark, order_id) VALUES ($1, $2) ON CONFLICT (mark) DO NOTHING RETURNING mark", mark, order["id"]):
+                [before] = await self.db.run("SELECT order_id FROM receipts WHERE mark = $1", mark)
+        if before:
+            doubts.append(f"shu chek oldin ham yuborilgan (buyurtma #{before['order_id']})")
+        return doubts
+
+    async def _doubt(self, user_id, doubted):
+        """Whether receipts of this customer are for the admin alone to judge."""
+        await self.db.run("INSERT INTO doubted_users (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING" if doubted
+                          else "DELETE FROM doubted_users WHERE user_id = $1", user_id)
+
+    def later(self, work):
+        """Does something without anybody waiting for it."""
+        task = asyncio.create_task(work)
+        self._tasks.add(task)  # or it might vanish halfway
+        task.add_done_callback(self._tasks.discard)
+        return task
+
+    async def stop(self):
+        for task in self._tasks:
+            task.cancel()
+        await asyncio.gather(*self._tasks, return_exceptions=True)
 
     async def decide(self, order_id, paid):
-        """The admin's verdict. None if it had been given before."""
+        """The verdict on a receipt. None if it had been given before."""
+        self._checks.pop(order_id, None)
         rows = await self.db.run(
             "UPDATE orders SET status = $1, token = $2 WHERE id = $3 AND status = 'review' RETURNING *",
             *(("done", secrets.token_urlsafe(9)) if paid else ("rejected", None)), order_id)
@@ -249,7 +325,17 @@ class Shop:
         else:
             g = json.loads(order["greeting"])
             reached = await self.tell(order["user_id"], texts(g["lang"])["rejected"].format(name=escape(g["name"])))
+        await self._doubt(order["user_id"], not paid)
         return {**order, "reached": reached}
+
+    async def revoke(self, order_id):
+        """Takes back a link whose money never came. None if there is none to take back."""
+        rows = await self.db.run("UPDATE orders SET status = 'rejected', token = NULL WHERE id = $1 AND status = 'done' AND price > 0 RETURNING *", order_id)
+        if not rows:
+            return None
+        await self._doubt(rows[0]["user_id"], True)
+        g = json.loads(rows[0]["greeting"])
+        return {**rows[0], "reached": await self.tell(rows[0]["user_id"], texts(g["lang"])["revoked"].format(name=escape(g["name"])))}
 
     # For whoever opens a link
 

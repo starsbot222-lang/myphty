@@ -3,7 +3,7 @@ import asyncio
 import re
 from html import escape
 
-from shop import Refused
+from shop import UNREACHED, Refused
 from telegram import TelegramError
 from texts import card_text, money, texts
 
@@ -41,45 +41,70 @@ class Bot:
         elif admin and not command and text and (asked := await self.shop.setting("asked")):
             await self._answered(asked, text)
         elif message.get("photo") or message.get("document"):
-            await self._receipt(message, t, say)
+            if admin:
+                self.shop.later(self._try_out(message, say))  # Telegram waits for an answer, but not for long
+            else:
+                await self._receipt(message, t, say)
         else:
             await say(t["start"], [[{"text": t["open_app"], "web_app": {"url": self.shop.url + "/"}}]])
             if admin:
                 await self._panel()
 
     async def _receipt(self, message, t, say):
-        file = {"photo": message["photo"][-1]["file_id"]} if message.get("photo") else {"document": message["document"]["file_id"]}
         try:
-            await self.shop.submit_receipt(message["from"], **file)
+            await self.shop.submit_receipt(message["from"], **sent_file(message))
             await say(t["review"])
         except Refused as e:
             await say(t[str(e)])
 
     # The admin
 
+    async def _try_out(self, message, say):
+        """Shows the admin, who pays for nothing, how a receipt would be read."""
+        price = await self.shop.price()
+        if not price or not (await self.shop.card())[0]:
+            return await say("Avval narx va kartani kiriting. /admin")
+        [file_id] = sent_file(message).values()
+        await say("⏳ O‘qiyapman…")
+        try:
+            text, doubts, _ = await self.shop.read(file_id, price)
+        except TelegramError as e:
+            print("receipt not read:", e, flush=True)
+            return await say(texts("uz")["failed"])
+        await say("🤖 <b>Sinov.</b> Mijoz shu chekni yuborsa, "
+                  + ("bot o‘zi tasdiqlamaydi va sizga qoldiradi:\n• " + escape("\n• ".join(doubts)) if doubts else "bot o‘zi tasdiqlaydi ✅")
+                  + (f"\n\nO‘qigani:\n<pre>{escape(text[:2500])}</pre>" if text.strip() else ""))
+
     async def _panel(self):
         shop = self.shop
-        price, bouquet, (card, holder), free = await asyncio.gather(shop.price(), shop.bouquet_price(), shop.card(), shop.free_users())
+        price, bouquet, (card, holder), free, auto = await asyncio.gather(
+            shop.price(), shop.bouquet_price(), shop.card(), shop.free_users(), shop.checks_receipts())
         lines = [
             "⚙️ <b>Admin</b>\n",
             "💰 Narx: " + ("<b>kiritilmagan</b>" if price is None else "<b>hammaga bepul</b>" if price == 0 else f"<b>{money(price)}</b>"),
             "💐 Guldasta: " + ("<b>kiritilmagan</b>, mijozlarga ko‘rinmaydi" if bouquet is None else "<b>bepul</b>" if bouquet == 0 else f"<b>+{money(bouquet)}</b>"),
             "💳 Karta: " + (f"<code>{card_text(card)}</code> {escape(holder)}" if card else "<b>kiritilmagan</b>"),
             f"🎁 Bepul foydalanuvchilar: <b>{len(free)}</b>",
+            "🤖 Cheklar: " + ("mos kelganini <b>bot o‘zi tasdiqlaydi</b>, qolganini siz" if auto else "hammasini <b>siz tasdiqlaysiz</b>"),
+            "\nBot chekni qanday o‘qishini ko‘rish uchun shu yerga chek yuboring.",
         ]
         if not shop.db.lasting:
             lines.append("\n⚠️ DATABASE_URL yo‘q: server qayta yonganda narx, karta, bepul ro‘yxat va havolalar o‘chib ketadi.")
         await shop.tell(shop.admin, "\n".join(lines), [
             [{"text": "💰 Narx", "callback_data": "ask:price"}, {"text": "💐 Guldasta narxi", "callback_data": "ask:bouquet"}],
             [{"text": "💳 Karta", "callback_data": "ask:card"}],
+            [{"text": "🤖 Avto-tasdiqni " + ("o‘chirish" if auto else "yoqish"), "callback_data": "auto:" + ("off" if auto else "on")}],
             [{"text": "🎁 Bepul berish", "callback_data": "ask:free"}, {"text": "📋 Bepullar", "callback_data": "list"}],
         ])
 
     async def _pressed(self, query):
         shop, (action, _, value) = self.shop, query["data"].partition(":")
         note = None
-        if action in ("ok", "no"):
-            note = await self._verdict(query, int(value), action == "ok")
+        if action in ("ok", "no", "undo"):
+            note = await self._verdict(query, int(value), action)
+        elif action == "auto":
+            await shop.set("auto", value)
+            await self._panel()
         elif action == "ask" and value in ASK:
             await shop.set("asked", value)
             await shop.tell(shop.admin, ASK[value])
@@ -94,13 +119,13 @@ class Bot:
         except TelegramError:
             pass  # pressed too long ago, while the server slept
 
-    async def _verdict(self, query, order_id, paid):
-        order = await self.shop.decide(order_id, paid)
+    async def _verdict(self, query, order_id, action):
+        order = await (self.shop.revoke(order_id) if action == "undo" else self.shop.decide(order_id, action == "ok"))
         if not order:
             return "Bu chek bo‘yicha javob berilgan"
-        note = "✅ Tasdiqlandi" if paid else "❌ Rad etildi"
+        note = {"ok": "✅ Tasdiqlandi", "no": "❌ Rad etildi", "undo": "❌ Pul tushmagan, havola o‘chirildi"}[action]
         if not order["reached"]:
-            note += " (mijozga xabar bormadi, u botni bloklagan bo‘lishi mumkin)"
+            note += " " + UNREACHED
         if message := query.get("message"):
             try:
                 await self.telegram.call("editMessageCaption", chat_id=message["chat"]["id"], message_id=message["message_id"],
@@ -149,3 +174,8 @@ class Bot:
             return await self.shop.tell(self.shop.admin, "Hozircha hech kimga bepul berilmagan.")
         await self.shop.tell(self.shop.admin, f"🎁 Bepul foydalanuvchilar: {len(users)}\nRo‘yxatdan olish uchun ustiga bosing.",
                              [[{"text": f"❌ {u['user_id']} {u['name']}".strip(), "callback_data": f"drop:{u['user_id']}"}] for u in users[:90]])
+
+
+def sent_file(message):
+    """The picture or document in a message, as a named id. Of a picture there are several sizes, the largest last."""
+    return {"photo": message["photo"][-1]["file_id"]} if message.get("photo") else {"document": message["document"]["file_id"]}

@@ -1,0 +1,131 @@
+"""Compares what is written on a receipt with what had to be paid.
+
+No receipt proves that money has arrived: a good forgery passes. What is checked
+is whether it speaks of this payment, and [marks] tell one receipt from another,
+so that none counts twice. Whatever is in doubt is left to the admin.
+"""
+import re
+from datetime import date, datetime, timedelta, timezone
+
+from texts import card_text, money
+
+TASHKENT = timezone(timedelta(hours=5))
+
+MONTHS = ("yan|jan|янв", "fev|feb|фев", "mar|мар", "apr|апр", "may|май|мая", "iyun|jun|июн",
+          "iyul|jul|июл", "avg|aug|авг", "sen|sep|сен", "okt|oct|окт", "noy|nov|ноя", "dek|dec|дек")
+MONTH = "(" + "|".join(MONTHS) + r")[^\W\d]*"
+DATES = [re.compile(p, re.I) for p in (
+    r"(?<!\d)(?P<y>\d{4})[-./](?P<m>\d{1,2})[-./](?P<d>\d{1,2})(?!\d)",
+    r"(?<!\d)(?P<d>\d{1,2})[-./](?P<m>\d{1,2})[-./](?P<y>\d{4}|\d{2})(?!\d)",
+    rf"(?<!\d)(?P<d>\d{{1,2}})[- ]?(?P<m>{MONTH})[.,]? ?(?P<y>\d{{4}}(?!\d))?",
+    rf"\b(?P<m>{MONTH})\.? (?P<d>\d{{1,2}})(?!\d)(?:,? (?P<y>\d{{4}}(?!\d)))?",
+)]
+TIME = re.compile(r"(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?(?![\d:])")
+
+# Whole numbers only: neither the end of 15 000 nor the beginning of 5 000 000 is 5 000.
+AMOUNT = re.compile(r"(?<![\d.,])(?<!\d )(\d{1,3}(?:[ .,'’]\d{3})+|\d+)(?:[.,]\d{1,2})?(?!\d)(?![ .,'’]\d{3}(?!\d))")
+CURRENCY = re.compile(r" ?(so.{0,2}m|sum|uzs|с[уў]м)\b", re.I)
+NOT_THE_SUM = re.compile("komis|комис|commis|fee|balans|баланс|balance|qoldi|остат|limit|лимит|ke[sš]h?bek|cashback|к[еэ]шб|bonus|бонус", re.I)
+
+NOT_DONE = re.compile(
+    r"muvaffaqiyatsiz|bekor|rad et|xato|kutilmoqda|jarayonda|qaytaril|неусп|не выполн|отмен|отклон|ошибк|ожида|обработк|возврат"
+    r"|fail|declin|cancel|pending|refund|reject|error", re.I)
+
+NUMBERED = re.compile(
+    r"tran[zs]|транз|chek|чек|check|receipt|rrn|operat|операц|amaliyot|to.{0,2}lov|плат[её]ж|payment|kvitan|квитан|\bid\b|№|номер|raqam", re.I)
+OTHER_NUMBER = re.compile(r"[ck]ard|kart|карт|\binn\b|\bинн\b|stir|стир|terminal|терминал|merchant|мерчант|telefon|телефон|phone|hisob|сч[её]т|mfo|мфо", re.I)
+NUMBER = re.compile(r"(?<![\w*•])(?=(?:[a-z-]*\d){6})[\da-z-]{6,40}(?![\w*•])", re.I)
+
+ALIKE = str.maketrans("АВЕКМНОРСТУХІ", "ABEKMHOPCTYXI")  # Cyrillic letters that Latin ones are taken for
+
+
+def today():
+    return datetime.now(TASHKENT).date()
+
+
+def doubts_and_marks(text, price, card, holder):
+    """(what is not as it should be, for the admin to read; what tells this receipt from others)."""
+    lines = [re.sub(r"\s+", " ", line).strip() for line in text.replace("\u00a0", " ").splitlines()]
+    lines = [line for line in lines if line]
+    if sum(c.isalnum() for c in text) < 20:
+        return ["chekni o‘qib bo‘lmadi"], []
+    days, marks, doubts, rest = [], [], [], []
+    for i, line in enumerate(lines):
+        for day, found in dates(line):
+            days.append(day)
+            line = line.replace(found, " ")
+            if time := TIME.search(line) or TIME.fullmatch((lines[i + 1:] or [""])[0]):
+                marks.append(f"{day} {int(time[1]):02}:{time[2]}")
+        rest.append(re.sub(r"\s+", " ", TIME.sub(" ", line)).strip())
+    marks += [f"#{n}" for n in numbers(rest)]
+
+    if NOT_DONE.search(text):
+        doubts.append("to‘lov tugallanmagan yoki bekor qilingan bo‘lishi mumkin")
+    paid = amounts(rest)
+    if price not in [n for n, _ in paid]:
+        named = sorted({n for n, is_money in paid if is_money and n})
+        doubts.append(f"{money(price)} topilmadi" + (f", chekda {', '.join(money(n) for n in named[:3])} bor" if named else ""))
+    if not (has_card(rest, card, price) or has_name(text, holder)):
+        doubts.append(f"karta ({card_text(card)[-4:]}) ham, {holder} ismi ham topilmadi")
+    if not days:
+        doubts.append("sanasi topilmadi")
+    elif not any(abs((today() - day).days) <= 1 for day in days):  # a day either way, as some pay from far away
+        doubts.append(f"sanasi eski yoki noto‘g‘ri: {max(days):%d.%m.%Y}")
+    if not marks:
+        doubts.append("tranzaksiya raqami ham, vaqti ham topilmadi")
+    return doubts, list(dict.fromkeys(marks))
+
+
+def dates(line):
+    """Pairs of a date and the way it is written."""
+    for pattern in DATES:
+        for match in pattern.finditer(line):
+            month = match["m"]
+            if not month.isdigit():
+                month = next(i for i, names in enumerate(MONTHS, 1) if re.match(names, month, re.I))
+            year = int(match["y"] or today().year)
+            try:
+                day = date(year + 2000 if year < 100 else year, int(month), int(match["d"]))
+            except ValueError:
+                continue
+            if not match["y"] and day > today() + timedelta(days=1):
+                day = day.replace(year=day.year - 1) if (day.month, day.day) != (2, 29) else day
+            yield day, match[0]
+            line = line.replace(match[0], " " * len(match[0]))
+
+
+def value_lines(lines, label):
+    """Indexes of the lines so labelled, or if only the label is there, of the lines below them."""
+    for i, line in enumerate(lines):
+        if label.search(line):
+            yield i if re.search(r"\d", line) else i + 1
+
+
+def amounts(lines):
+    """Pairs of a number and whether it is said to be money."""
+    others = set(value_lines(lines, NOT_THE_SUM))
+    return [(int(re.sub(r"\D", "", m[1])), bool(CURRENCY.match(line, m.end())))
+            for i, line in enumerate(lines) if i not in others for m in AMOUNT.finditer(line)]
+
+
+def numbers(lines):
+    """The numbers that payments are known by."""
+    others = set(value_lines(lines, OTHER_NUMBER))
+    for i in value_lines(lines, NUMBERED):
+        if i not in others and i < len(lines):
+            for match in NUMBER.finditer(lines[i]):
+                number = match[0].replace("-", "").upper()
+                if not re.fullmatch(r"998\d{9}|\d{16}", number):  # a telephone or a card
+                    yield number
+
+
+def has_card(lines, card, price):
+    end = card[-4:]
+    return end != str(price) and any(re.search(rf"(?<!\d){end}(?!\d)", line) for line in lines)
+
+
+def has_name(text, holder):
+    """Whether two of the holder's names are there; one alone is too common."""
+    def words(s):
+        return set(re.findall(r"[^\W\d_]{3,}", re.sub("['’‘`ʻʼ]", "", s).upper().translate(ALIKE)))
+    return len(words(holder) & words(text)) >= 2
