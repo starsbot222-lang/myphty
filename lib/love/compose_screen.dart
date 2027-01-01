@@ -77,21 +77,49 @@ class _ComposeScreenState extends State<ComposeScreen> {
     if (made != null && mounted) setState(() => _bouquet = made);
   }
 
-  /// Leads to where a bouquet is made. [price] is what it costs.
-  Widget _flowers(int price) => GestureDetector(
+  /// Leads to where a bouquet is made. [price] is what it costs. It stands near
+  /// the top and is brighter than the fields, or nobody would find it.
+  Widget _flowers(int price) {
+    final p = _palette, none = _bouquet.isEmpty;
+    return Semantics(
+      button: true,
+      child: GestureDetector(
         key: const ValueKey('flowers'),
         behavior: HitTestBehavior.opaque,
         onTap: () => _arrange(price),
-        child: InputDecorator(
-          decoration: loveInput(_palette, '').copyWith(
-            prefixIcon: Icon(Icons.local_florist_rounded, color: _palette.pale, size: 24),
-            suffixIcon: _bouquet.isEmpty
-                ? Icon(Icons.arrow_forward_rounded, color: _palette.pale, size: 22)
-                : IconButton(tooltip: s.clear, color: _palette.pale, icon: const Icon(Icons.close), onPressed: () => setState(() => _bouquet = const [])),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 250),
+          padding: const EdgeInsets.fromLTRB(14, 14, 8, 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: p.pale.withValues(alpha: .55), width: 1.5),
+            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [p.glow.withValues(alpha: .85), p.mid.withValues(alpha: .85)]),
+            boxShadow: [BoxShadow(color: p.glow.withValues(alpha: .35), blurRadius: 24)],
           ),
-          child: Text(_bouquet.isEmpty ? s.makeBouquet : describeBouquet(_bouquet, s), style: const TextStyle(color: Colors.white, fontSize: 17, height: 1.3)),
+          child: Row(children: [
+            Container(
+              width: 50,
+              height: 50,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: .16)),
+              child: const Icon(Icons.local_florist_rounded, color: Colors.white, size: 28),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(none ? s.makeBouquet : describeBouquet(_bouquet, s), style: const TextStyle(color: Colors.white, fontSize: 18, height: 1.25, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 3),
+                Text([if (none) s.someFlowers, if (price > 0) '+${s.money(price)}', if (!none && price == 0) s.bouquet].join(' · '),
+                    style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.3)),
+              ]),
+            ),
+            none
+                ? const SizedBox(width: 44, height: 44, child: Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 24))
+                : IconButton(tooltip: s.clear, color: Colors.white, icon: const Icon(Icons.close), onPressed: () => setState(() => _bouquet = const [])),
+          ]),
         ),
-      );
+      ),
+    );
+  }
 
   void _preview() {
     FocusScope.of(context).unfocus();
@@ -137,6 +165,14 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   ),
                   _label(s.forWhom),
                   TextField(controller: _name, maxLength: maxName, cursorColor: Colors.white, style: serifStyle(24), decoration: loveInput(p, s.nameHint)),
+                  ValueListenableBuilder(
+                    valueListenable: Server.account,
+                    builder: (_, account, _) {
+                      final price = account == null ? 0 : account.bouquet;
+                      if (price == null) return const SizedBox(); // not sold for now
+                      return Padding(padding: const EdgeInsets.only(top: 18), child: _flowers(price));
+                    },
+                  ),
                   if (widget.birthday) ...[
                     _label(t.relation, s.optional),
                     Wrap(spacing: 10, runSpacing: 10, children: [
@@ -178,17 +214,6 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   ],
                   const SizedBox(height: 12),
                   Text(widget.birthday ? t.thanksNote : s.runaway, style: TextStyle(color: p.pale, fontSize: 14)),
-                  ValueListenableBuilder(
-                    valueListenable: Server.account,
-                    builder: (_, account, _) {
-                      final price = account == null ? 0 : account.bouquet;
-                      if (price == null) return const SizedBox(); // not sold for now
-                      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        _label(s.bouquet, price == 0 ? s.optional : '+${s.money(price)}'),
-                        _flowers(price),
-                      ]);
-                    },
-                  ),
                   _label(s.theme),
                   LayoutBuilder(builder: (context, box) {
                     final columns = box.maxWidth < 440 ? 5 : 7;
