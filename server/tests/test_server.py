@@ -420,7 +420,7 @@ async def test_the_admin_may_expel_a_buyer(world):
     # With their links, and in their language.
     await world.press(ADMIN, "outall:700002")
     assert "отменено" in world.sent(700002)[-1]["text"] and "не открываются" in world.sent(700002)[-1]["text"]
-    assert (await world.api("GET", "me", 700002)) == {"free": False, "price": 5000, "bouquet": 10000, "order": None}
+    assert (await world.api("GET", "me", 700002)) == {"free": False, "price": 5000, "bouquet": 10000, "roses": None, "portrait": None, "order": None}
     await world.press(ADMIN, "buyer:700002")
     assert "Amaldagi to‘lovi yo‘q" in world.sent(ADMIN)[-1]["text"] and set(buttons(world.sent(ADMIN)[-1])) == {"buyers:0"}
 
