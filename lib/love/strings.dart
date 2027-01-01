@@ -40,9 +40,11 @@ class S {
       'Кнопка «Нет» будет убегать. Ответ «Да» придёт вам в чат бота.');
   String get bouquet => _('Guldasta', 'Букет');
   String get bouquetHint => _('Tanlang yoki yasang', 'Выберите или соберите');
-  /// What is paid for flowers; they are never sold one by one.
-  String allFlowers(int price) => _('barcha gullar +${money(price)}', 'все цветы +${money(price)}');
-  String flowersOnce(int price) => _('Bir marta ${money(price)}: hamma gullar doim ochiq', 'Один раз ${money(price)}: все цветы открыты навсегда');
+
+  /// What is paid for flowers, the roses and the portrait; they are never sold
+  /// one by one.
+  String extrasOnce(int price) => _('Bir marta ${money(price)}: guldastalar, 101 ta atirgul va portret doim ochiq',
+      'Один раз ${money(price)}: букеты, 101 роза и портрет открыты навсегда');
   String get pickBouquet => _('Guldasta tanlang', 'Выберите букет');
   String get makeBouquet => _('O‘zim yasayman', 'Собрать самому');
   String get takeBouquet => _('Shuni olaman', 'Беру этот');
@@ -60,8 +62,6 @@ class S {
   String flowersFor(int n, {bool formal = false}) => n == 1
       ? _(formal ? 'Bu gul sizga' : 'Bu gul senga', formal ? 'Этот цветок для вас' : 'Этот цветок для тебя')
       : _(formal ? 'Bu gullar sizga' : 'Bu gullar senga', formal ? 'Эти цветы для вас' : 'Эти цветы для тебя');
-  /// The price of something that is paid for once and then free.
-  String once(int price) => _('+${money(price)}, bir marta', '+${money(price)}, один раз');
   String get roses => _('101 ta atirgul', '101 роза');
   String get rosesHint => _('Birma-bir ochiladi', 'Раскрываются одна за другой');
   String get roseTone => _('Atirgullar rangi', 'Цвет роз');
@@ -133,9 +133,7 @@ class S {
   /// What went wrong, by the code the server gives.
   String problem(String code) => switch (code) {
         'not_ready' => _('Hozircha havola olib bo‘lmaydi. Birozdan keyin urinib ko‘ring.', 'Сейчас получить ссылку нельзя. Попробуйте чуть позже.'),
-        'no_bouquet' => _('Hozircha guldasta qo‘shib bo‘lmaydi. Uni olib tashlab, qayta urinib ko‘ring.', 'Букет сейчас добавить нельзя. Уберите его и попробуйте снова.'),
-        'no_roses' => _('Hozircha 101 ta atirgul qo‘shib bo‘lmaydi. Uni olib tashlab, qayta urinib ko‘ring.', '101 розу сейчас добавить нельзя. Уберите её и попробуйте снова.'),
-        'no_portrait' => _('Hozircha portret qo‘shib bo‘lmaydi. Uni olib tashlab, qayta urinib ko‘ring.', 'Портрет сейчас добавить нельзя. Уберите его и попробуйте снова.'),
+        'no_bouquet' => _('Hozircha gullar va portret qo‘shib bo‘lmaydi. Ularni olib tashlab, qayta urinib ko‘ring.', 'Цветы и портрет сейчас добавить нельзя. Уберите их и попробуйте снова.'),
         'in_review' => _('Oldingi cheklaringiz tekshirilmoqda. Biroz kuting.', 'Ваши предыдущие чеки проверяются. Подождите немного.'),
         'bad_file' => _('Chek rasm yoki PDF bo‘lishi kerak.', 'Чек должен быть изображением или PDF.'),
         'too_large' => _('Fayl juda katta. 20 MB dan kichigini tanlang.', 'Файл слишком большой. Выберите файл меньше 20 МБ.'),

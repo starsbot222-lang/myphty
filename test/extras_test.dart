@@ -50,10 +50,10 @@ void main() {
     await run(t, 700);
   }
 
-  Future<List<String>> compose(WidgetTester t, {int? roses = 20000, int? portrait = 30000}) async {
+  Future<List<String>> compose(WidgetTester t, {int? price = 10000}) async {
     phone(t);
     final asked = serve({
-      'GET api/me': {'free': false, 'price': 15000, 'bouquet': 10000, 'roses': roses, 'portrait': portrait, 'order': null},
+      'GET api/me': {'free': false, 'price': 15000, 'bouquet': price, 'order': null},
       'POST api/orders': bill,
     });
     await Server.loadAccount();
@@ -121,25 +121,25 @@ void main() {
 
   testWidgets('roses are chosen, take the place of a bouquet and are paid for', (t) async {
     final asked = await compose(t);
-    await tap(t, field('101 ta atirgul'));
+    await tap(t, field('roses'));
     expect(last(t).roses, 'ac');
     await tap(t, field('rose2')); // white ones, in which a white heart would not be seen
     expect(last(t).roses, 'c');
     await tap(t, field('rose0'));
     await tap(t, field('heart3'));
-    await tap(t, find.textContaining('Tayyor · +20'));
+    await tap(t, find.text('Tayyor'));
     expect(find.text('Qizil, yurakchasi sariq'), findsOneWidget);
-    expect(find.text(create(35000)), findsOneWidget);
+    expect(find.text(create(25000)), findsOneWidget);
     // One or the other.
     await tap(t, field('flowers'));
     await tap(t, find.text('Birgina atirgul'));
     await tap(t, find.text('Shuni olaman'));
     expect(find.text('Qizil, yurakchasi sariq'), findsNothing);
     expect(find.text(create(25000)), findsOneWidget);
-    await tap(t, field('101 ta atirgul'));
+    await tap(t, field('roses'));
     await tap(t, field('noHeart'));
-    await tap(t, find.textContaining('Tayyor · +20'));
-    await tap(t, find.text(create(35000)));
+    await tap(t, find.text('Tayyor'));
+    await tap(t, find.text(create(25000)));
     final sent = jsonDecode(asked.last.substring('POST api/orders '.length)) as Map;
     expect((sent['roses'], sent['bouquet'], sent['portrait']), ('a', '', ''));
     expect(t.takeException(), isNull);
@@ -147,7 +147,7 @@ void main() {
 
   testWidgets('a photo is chosen, moved and sent as a portrait', (t) async {
     final asked = await compose(t);
-    await tap(t, field('Rasmdan portret'));
+    await tap(t, field('portrait'));
     expect(last(t).portrait, sampleFace);
     expect(find.byType(Slider), findsNothing);
     await t.tap(find.text('Rasm tanlash'));
@@ -179,28 +179,35 @@ void main() {
     expect(last(t).shape, FieldShape.portrait);
     final near = last(t).portrait;
     expect(near, isNot(light));
-    await tap(t, find.textContaining('Tayyor · +30'));
+    await tap(t, find.text('Tayyor'));
     expect(find.text('Portret tayyor'), findsOneWidget);
+    expect(find.text(create(25000)), findsOneWidget);
+    // Roses with it cost nothing more.
+    await tap(t, field('roses'));
+    await tap(t, find.text('Tayyor'));
+    expect(find.text(create(25000)), findsOneWidget);
+    await tap(t, clear('roses'));
     // One may go on with it.
-    await tap(t, field('Rasmdan portret'));
+    await tap(t, field('portrait'));
     expect(last(t).portrait, near);
     expect(find.byType(Slider), findsOneWidget);
     await tap(t, find.byTooltip('Orqaga').last);
-    await tap(t, find.text(create(45000)));
+    await tap(t, find.text(create(25000)));
     expect((jsonDecode(asked.last.substring('POST api/orders '.length)) as Map)['portrait'], near);
     Navigator.pop(t.element(find.text('To‘lov')));
     await run(t, 600);
-    await tap(t, clear('Rasmdan portret'));
+    await tap(t, clear('portrait'));
     expect(find.text(create(15000)), findsOneWidget);
     expect(find.byType(PortraitScreen), findsNothing);
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('neither is offered before it has a price', (t) async {
-    await compose(t, roses: null, portrait: null);
-    expect(field('101 ta atirgul'), findsNothing);
-    expect(field('Rasmdan portret'), findsNothing);
-    expect(field('flowers'), findsOneWidget);
+  testWidgets('none of them is offered before they have a price', (t) async {
+    await compose(t, price: null);
+    expect(field('roses'), findsNothing);
+    expect(field('portrait'), findsNothing);
+    expect(field('flowers'), findsNothing);
+    expect(find.textContaining('Bir marta'), findsNothing);
   });
 
   testWidgets('the story shows the portrait after the name and counts the roses', (t) async {

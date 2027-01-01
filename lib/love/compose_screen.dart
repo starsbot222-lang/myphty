@@ -88,23 +88,6 @@ class _ComposeScreenState extends State<ComposeScreen> {
     });
   }
 
-  /// Leads to where a bouquet is chosen or made, and looks like the field for
-  /// the date. [price] is what it costs.
-  Widget _flowers(int price) => GestureDetector(
-        key: const ValueKey('flowers'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _arrange(price),
-        child: InputDecorator(
-          isEmpty: _bouquet.isEmpty,
-          decoration: loveInput(_palette, s.bouquetHint).copyWith(
-            suffixIcon: _bouquet.isEmpty
-                ? Icon(Icons.local_florist_outlined, color: _palette.pale, size: 22)
-                : IconButton(tooltip: s.clear, color: _palette.pale, icon: const Icon(Icons.close), onPressed: () => setState(() => _bouquet = const [])),
-          ),
-          child: _bouquet.isEmpty ? null : Text(describeBouquet(_bouquet, s), style: const TextStyle(color: Colors.white, fontSize: 17, height: 1.4)),
-        ),
-      );
-
   Future<void> _chooseRoses(int price) async {
     FocusScope.of(context).unfocus();
     final made = await Navigator.push<String>(context, MaterialPageRoute(
@@ -123,41 +106,43 @@ class _ComposeScreenState extends State<ComposeScreen> {
     if (made != null && mounted) setState(() => _sitting = made);
   }
 
-  /// Leads to where something for an extra [price] is made, and looks like the
-  /// field for the date. Not there while it is not sold. [made] says what there is.
-  Widget _extra(int? Function(Account) price, String label, String hint, IconData icon, String? made, void Function(int price) onTap, VoidCallback onClear) =>
-      ValueListenableBuilder(
-        valueListenable: Server.account,
-        builder: (_, account, _) {
-          final cost = account == null ? 0 : price(account);
-          if (cost == null) return const SizedBox();
-          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            _label(label, cost == 0 ? s.optional : s.once(cost)),
-            GestureDetector(
-              key: ValueKey(label),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onTap(cost),
-              child: InputDecorator(
-                isEmpty: made == null,
-                decoration: loveInput(_palette, hint).copyWith(
-                  suffixIcon: made == null
-                      ? Icon(icon, color: _palette.pale, size: 22)
-                      : IconButton(tooltip: s.clear, color: _palette.pale, icon: const Icon(Icons.close), onPressed: () => setState(onClear)),
-                ),
-                child: made == null ? null : Text(made, style: const TextStyle(color: Colors.white, fontSize: 17, height: 1.4)),
-              ),
+  /// Leads to where something more for the greeting is chosen, and looks like the
+  /// field for the date. [made] says what there is.
+  Widget _extra(String key, String label, String hint, IconData icon, String? made, VoidCallback onTap, VoidCallback onClear) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _label(label, s.optional),
+        GestureDetector(
+          key: ValueKey(key),
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: InputDecorator(
+            isEmpty: made == null,
+            decoration: loveInput(_palette, hint).copyWith(
+              suffixIcon: made == null
+                  ? Icon(icon, color: _palette.pale, size: 22)
+                  : IconButton(tooltip: s.clear, color: _palette.pale, icon: const Icon(Icons.close), onPressed: () => setState(onClear)),
             ),
-          ]);
-        },
-      );
+            child: made == null ? null : Text(made, style: const TextStyle(color: Colors.white, fontSize: 17, height: 1.4)),
+          ),
+        ),
+      ]);
+
+  /// Flowers and the portrait. One payment of [price] opens all of them.
+  Widget _extras(int price) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (price > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 22),
+            child: Text(s.extrasOnce(price), style: TextStyle(color: _palette.pale, fontSize: 14, height: 1.35)),
+          ),
+        _extra('flowers', s.bouquet, s.bouquetHint, Icons.local_florist_outlined, _bouquet.isEmpty ? null : describeBouquet(_bouquet, s),
+            () => _arrange(price), () => _bouquet = const []),
+        _extra('roses', s.roses, s.rosesHint, Icons.spa_outlined, _roses.isEmpty ? null : s.describeRoses(tonesOfRoses(_roses).$1, tonesOfRoses(_roses).$2),
+            () => _chooseRoses(price), () => _roses = ''),
+        _extra('portrait', s.portrait, s.portraitHint, Icons.face_outlined, _sitting == null ? null : s.portraitReady, () => _sit(price), () => _sitting = null),
+      ]);
 
   /// What the link costs with all that has been added to it.
-  int _total(Account? a) => [
-        a?.price, //
-        if (_bouquet.isNotEmpty) a?.bouquet,
-        if (_roses.isNotEmpty) a?.roses,
-        if (_sitting != null) a?.portrait,
-      ].fold(0, (sum, price) => sum + (price ?? 0));
+  int _total(Account? a) => (a?.price ?? 0) + (_bouquet.isEmpty && _roses.isEmpty && _sitting == null ? 0 : a?.extras ?? 0);
 
   void _preview() {
     FocusScope.of(context).unfocus();
@@ -206,17 +191,10 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   ValueListenableBuilder(
                     valueListenable: Server.account,
                     builder: (_, account, _) {
-                      final price = account == null ? 0 : account.bouquet;
-                      if (price == null) return const SizedBox(); // not sold for now
-                      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        _label(s.bouquet, price == 0 ? s.optional : s.allFlowers(price)),
-                        _flowers(price),
-                      ]);
+                      final price = account == null ? 0 : account.extras;
+                      return price == null ? const SizedBox() : _extras(price); // not sold for now
                     },
                   ),
-                  _extra((a) => a.roses, s.roses, s.rosesHint, Icons.spa_outlined, _roses.isEmpty ? null : s.describeRoses(tonesOfRoses(_roses).$1, tonesOfRoses(_roses).$2),
-                      _chooseRoses, () => _roses = ''),
-                  _extra((a) => a.portrait, s.portrait, s.portraitHint, Icons.face_outlined, _sitting == null ? null : s.portraitReady, _sit, () => _sitting = null),
                   if (widget.birthday) ...[
                     _label(t.relation, s.optional),
                     Wrap(spacing: 10, runSpacing: 10, children: [

@@ -26,7 +26,7 @@ class Refused(Exception):
     """The request makes no sense right now; the message says why, as a code."""
 
 
-# What a greeting may have on top, each for a price of its own, and how it is written:
+# What a greeting may have on top, all opened by one payment, and how it is written:
 # flowers, the two colours of a hundred and one roses, the light of each point of a portrait.
 EXTRAS = {"bouquet": BOUQUET, "roses": re.compile("[a-h]{1,2}"), "portrait": re.compile("[A-Za-z0-9_-]{12288}")}
 
@@ -78,9 +78,9 @@ class Shop:
         value = await self.setting("price")
         return int(value) if value else None
 
-    async def extra_price(self, extra):
-        """What one of the EXTRAS costs, paid once together with a link. None: customers are not offered it."""
-        value = await self.setting(extra)
+    async def extras_price(self):
+        """What all the EXTRAS cost together, paid once with a link. None: customers are not offered any."""
+        value = await self.setting("bouquet")  # named when flowers were all there was
         return int(value) if value else None
 
     async def card(self):
@@ -101,9 +101,9 @@ class Shop:
         return bool(await self.db.run("SELECT 1 AS yes FROM free_users WHERE user_id = $1", user_id))
 
     async def bought(self, user_id):
-        """What they have paid for: "link", and any of the EXTRAS. One pays for each once: after that it is always free."""
+        """Whether they have paid for links, and for the EXTRAS. One pays for each once: after that all links and all extras are free."""
         rows = await self.db.run(f"SELECT greeting FROM orders WHERE user_id = $1 AND {PAID}", user_id)
-        return {"link"}.union(*(extras_of(json.loads(r["greeting"])) for r in rows)) if rows else set()
+        return bool(rows), any(extras_of(json.loads(r["greeting"])) for r in rows)
 
     async def buyers(self):
         """Those who have bought something that still holds, and for how much, the latest first."""
@@ -163,18 +163,18 @@ class Shop:
         }
 
     async def account(self, user_id):
-        rows, free, bought = await asyncio.gather(self.db.run(
+        rows, free, (links, extras) = await asyncio.gather(self.db.run(
             "SELECT * FROM orders WHERE user_id = $1 AND (status <> 'done' OR expires IS NULL OR expires > $2) ORDER BY id DESC LIMIT 1", user_id, int(time.time())),
             self.is_free(user_id), self.bought(user_id))
         price, order = await self.price(), rows[0] if rows else None
-        free_link = free or "link" in bought or price == 0
-        costs = {extra: 0 if free or extra in bought else await self.extra_price(extra) for extra in EXTRAS}
-        if order and order["status"] in ("unpaid", "rejected") and free_link and not any(costs[extra] != 0 for extra in extras_of(json.loads(order["greeting"]))):
+        free_link = free or links or price == 0
+        extras_price = 0 if free or extras else await self.extras_price()
+        if order and order["status"] in ("unpaid", "rejected") and free_link and (extras_price == 0 or not extras_of(json.loads(order["greeting"]))):
             order = None  # a bill from before they stopped having to pay
         return {
             "free": free_link,
             "price": price,
-            **costs,
+            "bouquet": extras_price,
             "order": await self.view(order) if order else None,
         }
 
@@ -185,14 +185,12 @@ class Shop:
     async def place(self, user_id, greeting):
         """Returns a finished order for those who need not pay, else one to pay for."""
         now, text = int(time.time()), json.dumps(greeting, ensure_ascii=False)
-        free, bought = await asyncio.gather(self.is_free(user_id), self.bought(user_id))
-        price, (card, _) = 0 if "link" in bought else await self.price(), await self.card()
-        for extra in extras_of(greeting):
-            if free or extra in bought:
-                continue
-            more = await self.extra_price(extra)
+        free, (links, extras) = await asyncio.gather(self.is_free(user_id), self.bought(user_id))
+        price, (card, _) = 0 if links else await self.price(), await self.card()
+        if extras_of(greeting) and not free and not extras:
+            more = await self.extras_price()
             if more is None:
-                raise Refused("no_" + extra)
+                raise Refused("no_bouquet")
             price = None if price is None else price + more
         if free or price == 0:
             order = (await self.db.run(

@@ -20,7 +20,7 @@ class RosesScreen extends StatefulWidget {
   final LovePalette palette;
   final bool birthday;
 
-  /// What they add to the price of the link.
+  /// What they cost, together with all else that is paid for once.
   final int price;
   @override
   State<RosesScreen> createState() => _RosesScreenState();
@@ -91,6 +91,11 @@ class _RosesScreenState extends State<RosesScreen> {
                 Expanded(child: Text(s.roses, textAlign: TextAlign.center, style: serifStyle(26, weight: 600).copyWith(fontFeatures: const [FontFeature.liningFigures()]))),
                 const SizedBox(width: 56),
               ]),
+              if (widget.price > 0)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Text(s.extrasOnce(widget.price), textAlign: TextAlign.center, style: TextStyle(color: p.pale, fontSize: 14, height: 1.3)),
+                ),
               Expanded(
                 child: WordField(
                   palette: p,
@@ -123,8 +128,7 @@ class _RosesScreenState extends State<RosesScreen> {
                           _tone(i, key: ValueKey('heart$i'), on: _heart == i, label: s.toneNames[i], onTap: () => setState(() => _heart = i)),
                     ]),
                     const SizedBox(height: 14),
-                    LoveButton(widget.price == 0 ? s.done : '${s.done} · +${s.money(widget.price)}',
-                        palette: p, onTap: () => Navigator.pop(context, _roses)),
+                    LoveButton(s.done, palette: p, onTap: () => Navigator.pop(context, _roses)),
                   ]),
                 ),
               ),

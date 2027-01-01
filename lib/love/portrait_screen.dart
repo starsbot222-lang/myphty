@@ -32,7 +32,7 @@ class PortraitScreen extends StatefulWidget {
   final S s;
   final LovePalette palette;
 
-  /// What it adds to the price of the link.
+  /// What it costs, together with all else that is paid for once.
   final int price;
   @override
   State<PortraitScreen> createState() => _PortraitScreenState();
@@ -191,6 +191,7 @@ class _PortraitScreenState extends State<PortraitScreen> {
         LoveButton(s.pickPhoto, palette: p, icon: Icons.photo_library_outlined, onTap: _pick),
         const SizedBox(height: 12),
         _note(s.photoStays),
+        if (widget.price > 0) ...[const SizedBox(height: 6), _note(s.extrasOnce(widget.price))],
       ];
 
   List<Widget> _controls() => [
@@ -225,7 +226,7 @@ class _PortraitScreenState extends State<PortraitScreen> {
           LoveChip(s.otherPhoto, palette: p, onTap: _pick),
         ]),
         const SizedBox(height: 14),
-        LoveButton(widget.price == 0 ? s.done : '${s.done} · +${s.money(widget.price)}', palette: p, onTap: _done),
+        LoveButton(s.done, palette: p, onTap: _done),
         const SizedBox(height: 10),
         _note(s.photoStays),
       ];

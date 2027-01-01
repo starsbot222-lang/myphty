@@ -34,15 +34,13 @@ class Order {
 class Account {
   Account.fromJson(Map<String, dynamic> j)
       : price = j['free'] == true ? 0 : j['price'] as int?,
-        bouquet = j['bouquet'] as int?,
-        roses = j['roses'] as int?,
-        portrait = j['portrait'] as int?,
+        extras = j['bouquet'] as int?,
         order = j['order'] == null ? null : Order.fromJson(j['order'] as Map<String, dynamic>);
   final int? price;
 
-  /// What a bouquet, a hundred and one roses or a portrait add to that; null
-  /// while none are sold.
-  final int? bouquet, roses, portrait;
+  /// What flowers, a hundred and one roses and a portrait add to that, all
+  /// together and only once; null while none are sold.
+  final int? extras;
   final Order? order;
 }
 

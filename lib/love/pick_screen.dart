@@ -76,7 +76,7 @@ class PickScreen extends StatelessWidget {
               if (price > 0)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
-                  child: Text(s.flowersOnce(price), textAlign: TextAlign.center, style: TextStyle(color: palette.pale, fontSize: 14, height: 1.3)),
+                  child: Text(s.extrasOnce(price), textAlign: TextAlign.center, style: TextStyle(color: palette.pale, fontSize: 14, height: 1.3)),
                 ),
               Expanded(
                 child: Center(
