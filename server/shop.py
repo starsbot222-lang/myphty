@@ -58,6 +58,7 @@ class Shop:
         self._settings = {}  # key: (value, when it was read)
         self._tasks = set()  # what goes on after the answer has been given
         self._checks = {}  # order id: the task that reads its receipt, until there is a verdict
+        self._sent = set()  # orders whose link has reached the chat, as far as is known since the start
         self._reading = asyncio.Lock()  # one at a time, as memory is scarce
 
     # Settings
@@ -159,6 +160,7 @@ class Shop:
             "card": card_text(card),
             "holder": holder,
             "link": self.link(order) if done else "",
+            "sent": done and order["id"] in self._sent,
             "invitation": invitation(json.loads(order["greeting"])) if done else "",
         }
 
@@ -230,10 +232,12 @@ class Shop:
     async def send_link(self, order):
         g = json.loads(order["greeting"])
         t, link = texts(g["lang"]), self.link(order)
-        return await self.tell(order["user_id"], t["done"].format(name=escape(g["name"]), link=link), [[
+        sent = await self.tell(order["user_id"], t["done"].format(name=escape(g["name"]), link=link), [[
             {"text": t["open_link"], "web_app": {"url": link}},  # tells who looks, so that the sender may at any time
             {"text": t["share"], "url": f"https://t.me/share/url?url={quote(link, safe='')}&text={quote(invitation(g), safe='')}"},
         ]])
+        (self._sent.add if sent else self._sent.discard)(order["id"])
+        return sent
 
     async def submit_receipt(self, user, order_id=None, photo=None, document=None, file=None):
         """Passes a receipt on to the admin. Without an id it is for the latest unpaid order."""

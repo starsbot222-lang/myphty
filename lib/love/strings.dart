@@ -60,8 +60,8 @@ class S {
   String get free => _('bepul', 'бесплатно');
   String get noPrice => _('narxi qo‘yilmagan', 'цена не указана');
   String payOnce({required bool gifts}) => gifts
-      ? _('Bir marta to‘laysiz, keyingi havolalar va sovg‘alar bepul.', 'Платите один раз, следующие ссылки и подарки бесплатны.')
-      : _('Bir marta to‘laysiz, keyingi havolalar bepul.', 'Платите один раз, следующие ссылки бесплатны.');
+      ? _('Bir marta to‘laysiz, keyin havolalar ham, sovg‘alar ham butunlay bepul.', 'Платите один раз, потом и ссылки, и подарки навсегда бесплатны.')
+      : _('Bir marta to‘laysiz, keyin havolalar butunlay bepul.', 'Платите один раз, потом ссылки навсегда бесплатны.');
   String billForAdmin({required bool priced}) => priced
       ? _('Mijoz shuni to‘laydi. Siz adminsiz, sizga bepul.', 'Это платит клиент. Вы админ, для вас бесплатно.')
       : _('Mijoz hozir havola ololmaydi: botda /admin ni ochib, narx qo‘ying.', 'Клиент пока не может получить ссылку: укажите цену в боте, /admin.');
@@ -113,6 +113,7 @@ class S {
   String get theme => _('Rang', 'Цвет');
   String get preview => _('Ko‘rib chiqish', 'Посмотреть');
   String get ready => _('Havola tayyor', 'Ссылка готова');
+  String get sentToChat => _('Havola bot chatiga yuborildi', 'Ссылка отправлена в чат бота');
   String get lasts => _('Xohlagan paytingiz yuboring. Havola birinchi marta ochilgandan keyin 1 kun ishlaydi.',
       'Отправьте, когда захотите. Ссылка проработает 1 день с первого открытия.');
   String get expired => _('Havola muddati tugagan', 'Срок действия ссылки истёк');

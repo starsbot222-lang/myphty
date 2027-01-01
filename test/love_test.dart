@@ -235,9 +235,9 @@ void main() {
     return asked;
   }
 
-  Map<String, Object?> order(String status) => {
+  Map<String, Object?> order(String status, {bool sent = true}) => {
         'id': 12, 'name': 'Bobur', 'status': status, 'price': 15000, 'card': '8600 1234 5678 9012', 'holder': 'Aliyev Vali', //
-        'link': status == 'done' ? 'https://morphy.example/?g=abc' : '', 'invitation': '', //
+        'link': status == 'done' ? 'https://morphy.example/?g=abc' : '', 'invitation': '', 'sent': status == 'done' && sent, //
       };
 
   Future<void> fill(WidgetTester t, String create) async {
@@ -263,8 +263,16 @@ void main() {
     await fill(t, 'Havola yaratish');
     expect(find.text('Havola tayyor'), findsOneWidget);
     expect(find.text('https://morphy.example/?g=abc'), findsOneWidget);
+    expect(find.text('Havola bot chatiga yuborildi'), findsOneWidget);
     expect(asked.singleWhere((a) => a.startsWith('POST')), contains('eng aziz insonsan'));
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('a link the bot could not send is not said to be in the chat', (t) async {
+    serve({'GET api/me': {'free': true, 'price': 15000, 'order': null}, 'POST api/orders': order('done', sent: false)});
+    await fill(t, 'Havola yaratish');
+    expect(find.text('Havola tayyor'), findsOneWidget);
+    expect(find.text('Havola bot chatiga yuborildi'), findsNothing);
   });
 
   testWidgets('others pay, send the receipt and wait for approval', (t) async {

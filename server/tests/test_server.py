@@ -180,7 +180,7 @@ async def test_paid_link_from_app_to_answer(world):
     await world.press(ADMIN, yes["callback_data"])
     done = await world.api("GET", path, 7)
     assert done["status"] == "done" and done["link"].startswith(URL + "/?g=")
-    assert done["link"] in world.sent(7)[-1]["text"]
+    assert done["link"] in world.sent(7)[-1]["text"] and done["sent"] and not review["sent"]
     assert world.sent(ADMIN, "editMessageCaption")[-1]["caption"] == "Chek\n\n✅ Tasdiqlandi"
     before = len(world.sent(7))
     await world.press(ADMIN, no["callback_data"])
@@ -276,6 +276,15 @@ async def test_free_for_life(world):
     assert button["text"] == "❌ 777777 Vali"
     await world.press(ADMIN, button["callback_data"])
     assert (await world.api("POST", "orders", 777777, json=GREETING))["status"] == "unpaid"
+
+
+async def test_says_whether_the_link_reached_the_chat(world):
+    await world.open_shop()
+    assert (await world.api("POST", "orders", ADMIN, json=GREETING))["sent"]
+    world.failing.add(("sendMessage", ADMIN))
+    order = await world.api("POST", "orders", ADMIN, json=GREETING)
+    assert order["status"] == "done" and order["link"] and not order["sent"]
+    assert not (await world.api("GET", f"orders/{order['id']}", ADMIN))["sent"]
 
 
 async def buy(world, user, greeting=GREETING, verdict="ok"):

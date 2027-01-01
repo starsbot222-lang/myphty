@@ -22,12 +22,16 @@ class Order {
         card = j['card'] as String,
         holder = j['holder'] as String,
         link = j['link'] as String,
-        invitation = j['invitation'] as String;
+        invitation = j['invitation'] as String,
+        sent = j['sent'] == true;
   final int id, price;
 
   /// `unpaid`, `review`, `rejected` or `done`. Only the last has a [link].
   /// The [invitation] is what it is sent with.
   final String name, status, card, holder, link, invitation;
+
+  /// Whether the [link] is known to have reached the chat with the bot too.
+  final bool sent;
 }
 
 /// For a link, and once for all that may be added to it; null where the admin has

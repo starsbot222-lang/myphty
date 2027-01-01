@@ -117,6 +117,16 @@ class _OrderSheetState extends State<_OrderSheet> {
         child: SelectableText(text, maxLines: maxLines, textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: size)),
       );
 
+  Widget _sentNote() => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(color: p.pale.withValues(alpha: .16), borderRadius: BorderRadius.circular(16)),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          const Icon(Icons.check_circle, color: Colors.white, size: 22),
+          const SizedBox(width: 10),
+          Flexible(child: Text(s.sentToChat, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600))),
+        ]),
+      );
+
   Widget _spinner() => Center(child: SizedBox.square(dimension: 44, child: CircularProgressIndicator(color: p.pale, strokeWidth: 3)));
 
   List<Widget> _content() {
@@ -133,6 +143,7 @@ class _OrderSheetState extends State<_OrderSheet> {
       case 'done':
         return [
           _title(s.ready),
+          if (order.sent) ...[const SizedBox(height: 14), _sentNote()],
           const SizedBox(height: 20),
           _box(order.link, maxLines: 2),
           const SizedBox(height: 10),
