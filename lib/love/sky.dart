@@ -300,7 +300,7 @@ class Sky {
 
     // The Milky Way, denser towards its middle.
     final milk = high * .78;
-    for (var i = 0; i < 2600 && out.length < 1300; i++) {
+    for (var i = 0; i < 1700 && out.length < 900; i++) {
       final along = rnd.nextDouble() * 2 * pi, wide = (rnd.nextDouble() + rnd.nextDouble() + rnd.nextDouble() - 1.5) * 15 * _deg;
       if (rnd.nextDouble() > .62 + .38 * cos(along)) continue;
       final ray = _galactic(along, wide);
@@ -468,7 +468,7 @@ class Sky {
       final twinkle = .8 + .2 * sin(t * (1.6 + i % 5 * .5) + i * 1.7), alpha = shown * twinkle * _sight(_y, _high, .4);
       final r = (.62 + .5 * (4.9 - mag)).clamp(.62, 3.3) * (size.shortestSide < 600 ? 1 : 1.2);
       _put(dot, r / 11, 0, x, y, alpha * (.45 + .2 * (4.9 - mag)), _inks[i]);
-      if (mag < 2.1) _shine(canvas, Offset(x, y), 7 + (2.6 - mag) * 5.5, Color(0xFF000000 | _inks[i]), alpha * .5);
+      if (mag < 1.9) _shine(canvas, Offset(x, y), 7 + (2.6 - mag) * 5.5, Color(0xFF000000 | _inks[i]), alpha * .5);
     }
 
     if (_moon != null) {
@@ -512,13 +512,17 @@ class Sky {
 
     canvas.drawRawAtlas(atlas, Float32List.sublistView(_tr, 0, _n * 4), Float32List.sublistView(_rc, 0, _n * 4), Int32List.sublistView(_cl, 0, _n), BlendMode.modulate, null,
         Paint()..filterQuality = FilterQuality.medium);
-    if (_calling > 0) _call(canvas, c, t - named, here, away);
+    if (_calling > 0) {
+      _call(canvas, c, t - named, _calling * here, here, away);
+    } else if (t > .2 && t < .5) {
+      _call(canvas, c, 1, .006, .006, away); // unseen, as its first time takes long enough to stumble
+    }
   }
 
-  /// The brightest star flares up, with the name under it.
-  void _call(Canvas canvas, Offset c, double t, double here, double away) {
+  /// The brightest star flares up, with the name under it. [k] is how far it has.
+  void _call(Canvas canvas, Offset c, double t, double k, double here, double away) {
     const gold = Color(0xFFFFE9B0);
-    final at = c + _starAt * away, k = _calling * here, beat = 1 + .1 * sin(t * 2.6), long = 30 * k * beat;
+    final at = c + _starAt * away, beat = 1 + .1 * sin(t * 2.6), long = 30 * k * beat;
     _shine(canvas, at, 58 * k * beat + 1, gold, .75 * k);
     if (t < 1.5) {
       canvas.drawCircle(at, 6 + 74 * _ease(t / 1.5), Paint()

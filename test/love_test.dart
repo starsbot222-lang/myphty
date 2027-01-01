@@ -516,7 +516,7 @@ void main() {
   });
 
   test('a scene takes ten seconds, a long letter as long as it needs', () {
-    expect(sceneTime, const Duration(seconds: 10));
+    expect((sceneTime, heartTime), (const Duration(seconds: 10), const Duration(seconds: 15)));
     expect(letterTime('Madina,\nSalom'), sceneTime);
     for (final n in [150, maxLetter]) {
       // Written out, and then left alone for a while.
@@ -550,7 +550,7 @@ void main() {
     await run(t, 20000); // far longer than the scene
     expect(find.text('Qaytish uchun yana bosing'), findsOneWidget);
     await t.tapAt(const Offset(195, 330));
-    await run(t, 11500);
+    await run(t, 16500);
     expect(find.text('mening sevgim'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
@@ -562,7 +562,7 @@ void main() {
     await run(t, 200);
     await t.tap(find.byKey(const ValueKey('seal')));
     await run(t, inside);
-    await run(t, 11400);
+    await run(t, 16400);
     expect(find.text('mening sevgim'), findsOneWidget);
     await run(t, 10000);
     expect(find.text('kun birgamiz'), findsNothing);
@@ -578,7 +578,9 @@ void main() {
     await run(t, 200);
     await t.tap(find.byKey(const ValueKey('seal')));
     await run(t, inside);
-    await run(t, 11400); // ten seconds for each scene, and some for one to make way for the next
+    await run(t, 14000);
+    expect(find.text('mening sevgim'), findsNothing); // the heart stays for fifteen seconds
+    await run(t, 2400); // ten for each of the others, and some for one to make way for the next
     expect(find.text('mening sevgim'), findsOneWidget);
     await run(t, 10000);
     expect(find.text('kun birgamiz'), findsOneWidget);
@@ -624,7 +626,7 @@ void main() {
     expect(find.byType(Rose), findsNothing);
     await t.tap(find.byKey(const ValueKey('seal')));
     await run(t, inside);
-    await run(t, 51400);
+    await run(t, 56400);
     await yes();
     expect(asked, hasLength(2)); // but only once
     await t.tap(find.text('Yopish'));
@@ -655,7 +657,7 @@ void main() {
       await run(t, 800);
       await t.tap(find.byKey(const ValueKey('seal')));
       await run(t, inside);
-      await run(t, 21400);
+      await run(t, 26400);
       await t.tap(find.text('Ha'));
       await run(t, 4500);
       await t.tap(find.text(way));

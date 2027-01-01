@@ -254,7 +254,7 @@ void main() {
     await t.pumpWidget(const MaterialApp(home: StoryScreen(greeting: g)));
     await run(t, 200);
     await t.tap(find.byKey(const ValueKey('seal')));
-    await run(t, revealTime.inMilliseconds + 50 + 11400);
+    await run(t, revealTime.inMilliseconds + 50 + 16400);
     expect(find.text('mening sevgim'), findsOneWidget);
     await run(t, 10000);
     expect(find.text('Yuragimda faqat sen'), findsOneWidget);
@@ -277,7 +277,7 @@ void main() {
     await t.pumpWidget(const MaterialApp(home: StoryScreen(greeting: love)));
     await run(t, 200);
     await t.tap(find.byKey(const ValueKey('seal')));
-    await run(t, revealTime.inMilliseconds + 50 + 11400 + 10000);
+    await run(t, revealTime.inMilliseconds + 50 + 16400 + 10000);
     expect(last(t).shape, FieldShape.bouquet);
     expect(find.text('Bu gul senga'), findsOneWidget);
     await run(t, 10000);

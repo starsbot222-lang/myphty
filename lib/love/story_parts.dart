@@ -7,6 +7,9 @@ import 'word_field.dart';
 /// How long a scene lasts if nobody taps.
 const sceneTime = Duration(seconds: 10);
 
+/// The same for the great heart the love story begins with, as there is the most to see.
+const heartTime = Duration(seconds: 15);
+
 /// The same for a letter: a long one takes longer, to write itself out and then
 /// to be read.
 Duration letterTime(String text) {

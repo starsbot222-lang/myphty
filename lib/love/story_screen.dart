@@ -103,6 +103,7 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
     if (step == _Step.cover || step == _Step.closed) playSong(false);
     if (!_scenes.contains(step)) return;
     _progress.duration = switch (step) {
+      _Step.heart => heartTime,
       _Step.letter => letterTime(_letterText),
       _Step.question => const Duration(milliseconds: 600), // it waits for an answer
       _ => sceneTime,
