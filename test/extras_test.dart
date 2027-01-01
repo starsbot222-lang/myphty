@@ -132,7 +132,8 @@ void main() {
     expect(find.text(create(35000)), findsOneWidget);
     // One or the other.
     await tap(t, field('flowers'));
-    await tap(t, find.textContaining('Tayyor · +10'));
+    await tap(t, find.text('Birgina atirgul'));
+    await tap(t, find.text('Shuni olaman'));
     expect(find.text('Qizil, yurakchasi sariq'), findsNothing);
     expect(find.text(create(25000)), findsOneWidget);
     await tap(t, field('101 ta atirgul'));
