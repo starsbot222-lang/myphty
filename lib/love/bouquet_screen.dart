@@ -87,14 +87,62 @@ class _BouquetScreenState extends State<BouquetScreen> {
         _stems = [for (var i = 0; i < _stems.length; i++) (kinds[i], flowers[kinds[i]].tone)];
       });
 
-  /// All in sight where there is room for them, or else a row to be pushed along.
-  Widget _row(List<Widget> children, {double gap = 8}) => MediaQuery.sizeOf(context).width > 700
-      ? Wrap(spacing: gap, runSpacing: 8, alignment: WrapAlignment.center, children: children)
-      : SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Row(spacing: gap, children: children),
-        );
+  /// Everything here fits the screen; only the flowers go on beyond its edge.
+  Widget _fitted(Widget child) => ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 440), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: child));
+
+  /// How many flowers: one bar with a light that slides to the number chosen.
+  Widget _counts() {
+    const high = 46.0, gap = 4.0;
+    final at = bouquetSizes.indexOf(_stems.length);
+    return Row(children: [
+      Expanded(
+        child: Container(
+          height: high,
+          padding: const EdgeInsets.all(gap),
+          decoration: BoxDecoration(color: p.pale.withValues(alpha: .12), borderRadius: BorderRadius.circular(high / 2)),
+          child: Stack(children: [
+            AnimatedAlign(
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment(-1 + 2 * at / (bouquetSizes.length - 1), 0),
+              child: FractionallySizedBox(
+                widthFactor: 1 / bouquetSizes.length,
+                heightFactor: 1,
+                child: DecoratedBox(decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(high / 2 - gap))),
+              ),
+            ),
+            Row(children: [
+              for (final n in bouquetSizes)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: n == _stems.length,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _count(n),
+                      child: Center(
+                          child: Text(s.pieces(n),
+                              style: TextStyle(color: n == _stems.length ? Colors.white : p.pale, fontSize: 15, fontWeight: FontWeight.w600))),
+                    ),
+                  ),
+                ),
+            ]),
+          ]),
+        ),
+      ),
+      const SizedBox(width: 10),
+      Tooltip(
+        message: s.mixed,
+        child: Material(
+          color: p.pale.withValues(alpha: .12),
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(onTap: _mix, child: const SizedBox(width: high, height: high, child: Icon(Icons.shuffle_rounded, color: Colors.white, size: 22))),
+        ),
+      ),
+    ]);
+  }
 
   /// All kinds of flowers, each with its picture.
   Widget _kinds() => SizedBox(
@@ -106,11 +154,19 @@ class _BouquetScreenState extends State<BouquetScreen> {
           },
           child: ScrollConfiguration(
             behavior: ScrollConfiguration.of(context).copyWith(dragDevices: PointerDeviceKind.values.toSet(), scrollbars: false),
-            child: SingleChildScrollView(
-              controller: _along,
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(children: [for (var i = 0; i < flowers.length; i++) _kind(i)]),
+            // Towards the edges they fade, instead of being cut off.
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (r) => LinearGradient(
+                colors: const [Color(0x00FFFFFF), Colors.white, Colors.white, Color(0x00FFFFFF)],
+                stops: [0, min(.5, 26 / r.width), max(.5, 1 - 26 / r.width), 1],
+              ).createShader(r),
+              child: SingleChildScrollView(
+                controller: _along,
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(children: [for (var i = 0; i < flowers.length; i++) _kind(i)]),
+              ),
             ),
           ),
         ),
@@ -228,14 +284,11 @@ class _BouquetScreenState extends State<BouquetScreen> {
                   maintainState: true,
                   maintainAnimation: true,
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  _row([
-                    for (final n in bouquetSizes) LoveChip(s.pieces(n), palette: p, on: n == _stems.length, onTap: () => _count(n)),
-                    LoveChip(s.mixed, palette: p, onTap: _mix),
-                  ]),
-                  const SizedBox(height: 8),
+                  _fitted(_counts()),
+                  const SizedBox(height: 10),
                   _kinds(),
                   const SizedBox(height: 4),
-                  _row([for (var i = 0; i < tones.length; i++) _tone(i)], gap: 3),
+                  _fitted(Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [for (var i = 0; i < tones.length; i++) Flexible(child: _tone(i))])),
                   _bottom(LoveButton(s.done, palette: p, onTap: () => Navigator.pop(context, _stems))),
                   ]),
                 ),
