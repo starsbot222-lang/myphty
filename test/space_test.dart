@@ -228,7 +228,7 @@ void main() {
     Server.send = (method, path, body) async {
       asked.add('$method $path ${body ?? ''}');
       final answer = path == 'api/me'
-          ? {'free': true, 'price': 0, 'bouquet': null, 'order': null}
+          ? {'free': true, 'price': 0, 'bouquet': 0, 'order': null}
           : {'id': 1, 'name': 'Madina', 'status': 'done', 'price': 0, 'card': '', 'holder': '', 'link': 'https://x/?g=a', 'invitation': 'Salom', 'sent': true};
       return '200\n${jsonEncode(answer)}';
     };
@@ -251,7 +251,7 @@ void main() {
       return shape;
     }
 
-    expect([find.text('Maktub va yurak'), find.text('Koinot bo‘ylab')], everyElement(findsOneWidget));
+    expect([find.text('Yurak maktubi'), find.text('Koinotdagi yagonam')], everyElement(findsOneWidget));
     expect(await previewed(), FieldShape.envelope);
     await tap(find.byKey(const ValueKey('story space')));
     expect(await previewed(), FieldShape.space);
@@ -263,6 +263,6 @@ void main() {
     // A birthday has but one.
     await t.pumpWidget(const MaterialApp(home: ComposeScreen(key: ValueKey(1), name: 'Madina', lang: 'uz', birthday: true)));
     await run(t, 300);
-    expect(find.text('Koinot bo‘ylab'), findsNothing);
+    expect(find.text('Koinotdagi yagonam'), findsNothing);
   });
 }

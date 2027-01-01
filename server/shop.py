@@ -35,7 +35,9 @@ EXTRAS = {"bouquet": BOUQUET, "roses": re.compile("[a-h]{1,2}"), "portrait": re.
 
 
 # Kinds of stories that belong to them too. The app sends the kind, and has to have the story.
-PRO_STORIES = {"paris"}
+PRO_STORIES = {"space", "paris"}
+# Until then the story in space cost nothing more, so whoever bought it has not bought Pro.
+SPACE_IN_PRO = 1798816071
 
 
 def clean_greeting(data):
@@ -115,8 +117,8 @@ class Shop:
 
     async def bought(self, user_id):
         """Whether they have paid for links, and for the EXTRAS. One pays for each once: after that all links and all extras are free."""
-        rows = await self.db.run(f"SELECT greeting FROM orders WHERE user_id = $1 AND {PAID}", user_id)
-        return bool(rows), any(extras_of(json.loads(r["greeting"])) for r in rows)
+        rows = await self.db.run(f"SELECT greeting, created FROM orders WHERE user_id = $1 AND {PAID}", user_id)
+        return bool(rows), any(pro_in(json.loads(r["greeting"]), r["created"]) for r in rows)
 
     async def buyers(self):
         """Those who have bought something that still holds, and for how much, the latest first."""
@@ -501,7 +503,7 @@ class Shop:
             return False
 
 
-WITH = {"bouquet": "💐 guldasta bilan", "roses": "🌹 katta guldasta bilan", "portrait": "🖼 portret bilan", "paris": "🗼 Parij hikoyasi bilan"}
+WITH = {"bouquet": "💐 guldasta bilan", "roses": "🌹 katta guldasta bilan", "portrait": "🖼 portret bilan", "space": "🪐 Koinot hikoyasi bilan", "paris": "🗼 Parij hikoyasi bilan"}
 
 
 def verdict_buttons(order_id):
@@ -511,6 +513,11 @@ def verdict_buttons(order_id):
 def extras_of(greeting):
     """Which of the EXTRAS it has, and its story if that is one of them."""
     return [extra for extra in EXTRAS if greeting.get(extra)] + [greeting["kind"]] * (greeting.get("kind") in PRO_STORIES)
+
+
+def pro_in(greeting, created):
+    """Whether one who paid for it has paid for Pro."""
+    return any(extra != "space" or created >= SPACE_IN_PRO for extra in extras_of(greeting))
 
 
 def invitation(greeting):

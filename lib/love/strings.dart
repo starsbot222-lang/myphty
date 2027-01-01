@@ -43,13 +43,13 @@ class S {
 
   String get addGifts => _('Sovg‘a qo‘shing', 'Добавьте подарок');
 
-  /// Flowers, the roses, the portrait and the story in Paris are never sold one by one.
-  String giftsPrice(int price) => _('Pro: uchala sovg‘a va Parij hikoyasi, hammasiga bitta narx: ${money(price)}',
-      'Pro: все три подарка и история в Париже, за всё одна цена: ${money(price)}');
+  /// Flowers, the roses, the portrait and the stories of Pro are never sold one by one.
+  String giftsPrice(int price) => _('Pro: uchala sovg‘a va PRO hikoyalar, hammasiga bitta narx: ${money(price)}',
+      'Pro: все три подарка и истории PRO, за всё одна цена: ${money(price)}');
 
   /// The same, where only one of them is in sight.
-  String extrasOnce(int price) => _('Pro: ikkala guldasta, portret va Parij hikoyasi, hammasiga bitta narx, ${money(price)}',
-      'Pro: оба букета, портрет и история в Париже, одна цена за всё, ${money(price)}');
+  String extrasOnce(int price) => _('Pro: ikkala guldasta, portret va PRO hikoyalar, hammasiga bitta narx, ${money(price)}',
+      'Pro: оба букета, портрет и истории PRO, одна цена за всё, ${money(price)}');
 
   /// For the admin, who sees them all the same.
   String get giftsHidden => _('Mijozlarga hozir ko‘rinmaydi: Pro narxi qo‘yilmagan. Botda /admin ni oching.',
@@ -133,9 +133,9 @@ class S {
   /// Said on the way there.
   String get toParis => _('Parij. Faqat sen va men', 'Париж. Только ты и я');
   String get whichStory => _('Hikoyani tanlang', 'Выберите историю');
-  String get letterStory => _('Maktub va yurak', 'Письмо и сердце');
-  String get spaceStory => _('Koinot bo‘ylab', 'Сквозь космос');
-  String get parisStory => _('Parijda', 'В Париже');
+  String get letterStory => _('Yurak maktubi', 'Письмо сердца');
+  String get spaceStory => _('Koinotdagi yagonam', 'Моя вселенная');
+  String get parisStory => _('Parijdagi “Ha”', '«Да» в Париже');
   String get tapBack => _('Qaytish uchun yana bosing', 'Нажмите ещё раз, чтобы вернуться');
   String get yes => _('Ha', 'Да');
   String get no => _('Yo‘q', 'Нет');

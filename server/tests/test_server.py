@@ -26,6 +26,7 @@ import news  # noqa: E402
 import ocr  # noqa: E402
 import receipt  # noqa: E402
 from db import clean_url  # noqa: E402
+from shop import SPACE_IN_PRO  # noqa: E402
 from telegram import TelegramError, check_init_data  # noqa: E402
 from texts import NEWS, texts  # noqa: E402
 from test_receipt import GOOD, drawn, packed  # noqa: E402
@@ -616,7 +617,7 @@ async def test_one_payment_opens_flowers_roses_and_portraits(world):
         await world.api("POST", "orders", ADMIN, json={**GREETING, **wrong}, status=409)
 
 
-async def test_the_story_in_paris_belongs_to_pro(world):
+async def test_the_stories_that_belong_to_pro(world):
     await world.open_shop()
     paris = {**GREETING, "kind": "paris"}
     assert await world.api("POST", "orders", 7, json=paris, status=409) == {"error": "no_bouquet"}
@@ -625,13 +626,22 @@ async def test_the_story_in_paris_belongs_to_pro(world):
     order = await buy(world, 7, paris)
     assert order["price"] == 25000 and "🗼 Parij hikoyasi bilan" in world.sent(ADMIN, "sendPhoto")[-1]["caption"]
     assert (await world.api("GET", "greetings/" + order["link"].partition("=")[2]))["kind"] == "paris"
-    # It opens the flowers, and they open it. The other stories cost nothing more.
+    # It opens the flowers and the other story, and they open it.
     await buy(world, 8, {**GREETING, "bouquet": "aa"})
     for user in 7, 8:
         for greeting in paris, {**paris, "bouquet": "aa"}, {**GREETING, "kind": "space"}:
             assert (await world.api("POST", "orders", user, json=greeting))["status"] == "done"
-    assert (await buy(world, 9, {**GREETING, "kind": "space"}))["price"] == 15000
-    assert (await world.api("POST", "orders", 9, json=paris))["price"] == 10000
+    space = {**GREETING, "kind": "space"}
+    order = await buy(world, 9, space)
+    assert order["price"] == 25000 and "🪐 Koinot hikoyasi bilan" in world.sent(ADMIN, "sendPhoto")[-1]["caption"]
+    assert (await world.api("POST", "orders", 9, json=paris))["status"] == "done"
+    # Who bought it while it cost nothing more keeps the link, and has not bought Pro.
+    await world.client.app[main.SHOP].db.run("UPDATE orders SET created = $1 WHERE user_id = 9", SPACE_IN_PRO - 1)
+    await world.client.app[main.SHOP].db.run("DELETE FROM orders WHERE user_id = 9 AND id <> $1", order["id"])
+    assert (await world.api("GET", "greetings/" + order["link"].partition("=")[2]))["kind"] == "space"
+    assert (await world.api("GET", "me", 9))["bouquet"] == 10000
+    assert (await world.api("POST", "orders", 9, json=space))["price"] == 10000
+    assert (await world.api("POST", "orders", 9, json=GREETING))["status"] == "done"
 
 
 async def test_admin_settings(world):

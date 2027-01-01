@@ -13,7 +13,7 @@ from texts import card_text, money, texts
 
 ASK = {
     "price": "💰 Havola necha so‘m? Mijoz buni bir marta to‘laydi, keyingi havolalari bepul. Raqam yozing, masalan: <code>15000</code>\n\n0 yozsangiz, hammaga bepul bo‘ladi.",
-    "bouquet": "⭐️ Pro necha so‘m? Guldasta, katta guldasta (101 ta atirgul), rasmdan portret va Parij hikoyasi: hammasiga bitta narx. Mijoz buni bir marta, havola bilan birga to‘laydi, keyin hammasi unga doim ochiq. Raqam yozing, masalan: <code>10000</code>\n\n0 yozsangiz, bepul bo‘ladi. <code>-</code> yozsangiz, mijozlarga ko‘rinmaydi.",
+    "bouquet": "⭐️ Pro necha so‘m? Guldasta, katta guldasta (101 ta atirgul), rasmdan portret, koinot va Parij hikoyalari: hammasiga bitta narx. Mijoz buni bir marta, havola bilan birga to‘laydi, keyin hammasi unga doim ochiq. Raqam yozing, masalan: <code>10000</code>\n\n0 yozsangiz, bepul bo‘ladi. <code>-</code> yozsangiz, mijozlarga ko‘rinmaydi.",
     "card": "💳 Karta raqami va egasining ismini bitta xabarda yozing, masalan:\n<code>8600 1234 5678 9012 Aliyev Vali</code>",
     "buyer": "🔎 Mijozning Telegram ID raqamini yozing. U har bir chek ostida 🆔 yonida turadi.",
     "free": "🎁 Kimga bepul qilamiz? Uning Telegram ID raqamini yozing.\n\nU ID raqamini botga /id deb yozib bilib oladi.",

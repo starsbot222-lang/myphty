@@ -163,7 +163,8 @@ void main() {
       await run(t, 700);
     }
 
-    expect([find.text('Parijda'), find.text('PRO')], everyElement(findsOneWidget));
+    expect([find.text('Parijdagi “Ha”'), find.text('Koinotdagi yagonam')], everyElement(findsOneWidget));
+    expect(find.text('PRO'), findsNWidgets(2));
     expect(find.textContaining('25\u00A0000'), findsNothing);
     await tap(find.byKey(const ValueKey('story paris')));
     expect(find.text('Havola yaratish · 25\u00A0000\u00A0so‘m'), findsOneWidget);
@@ -179,8 +180,9 @@ void main() {
     await Server.loadAccount();
     await t.pumpWidget(const MaterialApp(home: ComposeScreen(key: ValueKey(1), name: 'Madina', lang: 'uz')));
     await run(t, 300);
-    expect(find.text('Parijda'), findsNothing);
-    expect(find.text('Koinot bo‘ylab'), findsOneWidget);
+    expect(find.text('Parijdagi “Ha”'), findsNothing);
+    expect(find.text('Koinotdagi yagonam'), findsNothing);
+    expect(find.text('Yurak maktubi'), findsOneWidget);
     Server.account.value = null;
     expect(t.takeException(), isNull);
   });

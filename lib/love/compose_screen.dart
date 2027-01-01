@@ -105,7 +105,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
   }
 
   /// Whether it has anything that belongs to Pro.
-  bool get _pro => _bouquet.isNotEmpty || _roses.isNotEmpty || _sitting != null || !widget.birthday && _story == 'paris';
+  bool get _pro => _bouquet.isNotEmpty || _roses.isNotEmpty || _sitting != null || !widget.birthday && _proStories.contains(_story);
 
   /// What may be given along with the greeting. One payment of [price] opens
   /// all of it.
@@ -197,19 +197,9 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   TextField(controller: _name, maxLength: maxName, cursorColor: Colors.white, style: serifStyle(24), decoration: loveInput(p, s.nameHint)),
                   if (!widget.birthday) ...[
                     _label(s.whichStory),
-                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      _tile(s.letterStory, 'letter'),
-                      const SizedBox(width: 12),
-                      _tile(s.spaceStory, 'space'),
-                    ]),
                     ValueListenableBuilder(
                       valueListenable: Server.account,
-                      builder: (_, account, _) => account != null && account.extras == null
-                          ? const SizedBox() // not sold for now
-                          : Padding(
-                              padding: const EdgeInsets.only(top: 12),
-                              child: Row(children: [_tile(s.parisStory, 'paris', pro: true), const SizedBox(width: 12), const Spacer()]),
-                            ),
+                      builder: (_, account, _) => _stories(sold: account == null || account.extras != null),
                     ),
                   ],
                   if (widget.birthday) ...[
@@ -290,6 +280,27 @@ class _ComposeScreenState extends State<ComposeScreen> {
     );
   }
 
+  static const _proStories = {'space', 'paris'};
+
+  /// All the stories, two in a row; those of Pro only while it is [sold].
+  Widget _stories({required bool sold}) {
+    final tiles = [
+      for (final (title, story) in [(s.letterStory, 'letter'), (s.spaceStory, 'space'), (s.parisStory, 'paris')])
+        if (sold || !_proStories.contains(story)) _tile(title, story, pro: _proStories.contains(story)),
+    ];
+    return Column(children: [
+      for (var i = 0; i < tiles.length; i += 2)
+        Padding(
+          padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            tiles[i],
+            const SizedBox(width: 12),
+            i + 1 < tiles.length ? tiles[i + 1] : const Spacer(),
+          ]),
+        ),
+    ]);
+  }
+
   /// One of the ways to declare one's love.
   Widget _tile(String title, String story, {bool pro = false}) {
     final on = _story == story;
@@ -325,7 +336,11 @@ class _ComposeScreenState extends State<ComposeScreen> {
                     ),
                 ]),
                 const SizedBox(height: 9),
-                Text(title, textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: on ? FontWeight.w600 : FontWeight.w400)),
+                // On one line, however narrow the phone.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(title, textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: on ? FontWeight.w600 : FontWeight.w400)),
+                ),
                 const SizedBox(height: 3),
               ]),
             ),

@@ -170,7 +170,7 @@ void main() {
 
     String sum(int price) => const S(false).money(price);
     await open(5000, 10000);
-    expect(find.text('Pro: uchala sovg‘a va Parij hikoyasi, hammasiga bitta narx: ${sum(10000)}'), findsOneWidget);
+    expect(find.text('Pro: uchala sovg‘a va PRO hikoyalar, hammasiga bitta narx: ${sum(10000)}'), findsOneWidget);
     for (final price in [5000, 10000, 15000]) {
       expect(find.text(sum(price)), findsOneWidget);
     }
