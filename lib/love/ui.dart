@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'greeting.dart';
@@ -107,6 +109,50 @@ class _TurnButtonState extends State<TurnButton> with SingleTickerProviderStateM
       ),
     );
   }
+}
+
+/// A picture of the app. It comes over the network, which may fail on a phone:
+/// then it is asked for again a few times.
+class Picture extends StatefulWidget {
+  const Picture(this.asset, {super.key, this.width, this.height, this.missing = const SizedBox()});
+  final String asset;
+  final double? width, height;
+
+  /// Stands there while it cannot be had.
+  final Widget missing;
+  @override
+  State<Picture> createState() => _PictureState();
+}
+
+class _PictureState extends State<Picture> {
+  int _tries = 0;
+  Timer? _again;
+
+  @override
+  void dispose() {
+    _again?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+        widget.asset,
+        key: ValueKey(_tries),
+        width: widget.width,
+        height: widget.height,
+        excludeFromSemantics: true,
+        filterQuality: FilterQuality.medium,
+        frameBuilder: (_, child, frame, now) =>
+            now ? child : AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: const Duration(milliseconds: 350), child: child),
+        errorBuilder: (_, _, _) {
+          if (_tries < 6 && !(_again?.isActive ?? false)) {
+            _again = Timer(Duration(milliseconds: 700 * (_tries + 1)), () {
+              if (mounted) setState(() => _tries++);
+            });
+          }
+          return widget.missing;
+        },
+      );
 }
 
 class LoveChip extends StatelessWidget {

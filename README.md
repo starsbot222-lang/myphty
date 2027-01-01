@@ -54,3 +54,5 @@ After changing the app, rebuild and refresh `public/`:
 flutter build web --release
 rm -rf public && cp -r build/web public
 ```
+
+The pictures of flowers in `assets/flowers/` are taken from the app itself. After changing `lib/love/flowers.dart` or `lib/love/ready.dart`, run `python tool/pictures.py` first (it needs Pillow).

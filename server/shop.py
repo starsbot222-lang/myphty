@@ -18,7 +18,7 @@ REMEMBER = 60  # seconds for which settings are not asked of the database again
 MAX_ANSWERS = 5  # so that nobody can flood a sender through an open link
 MAX_IN_REVIEW = 3  # nor the admin with receipts
 UNREACHED = "(mijozga xabar bormadi, u botni bloklagan bo‘lishi mumkin)"
-BOUQUET = re.compile("([a-j][a-h]){1}|([a-j][a-h]){3}|([a-j][a-h]){5}|([a-j][a-h]){7}")  # kind and colour of each flower
+BOUQUET = re.compile("|".join(f"([a-zA-D][a-h]){{{n}}}" for n in (1, 3, 5, 7)))  # kind and colour of each flower
 
 
 class Refused(Exception):

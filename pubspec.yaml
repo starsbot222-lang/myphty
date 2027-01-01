@@ -65,6 +65,7 @@ flutter:
 
   assets:
     - assets/fonts/OFL.txt
+    - assets/flowers/
   fonts:
     - family: Cormorant
       fonts:

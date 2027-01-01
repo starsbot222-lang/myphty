@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -12,6 +13,7 @@ import 'package:sayt/love/greeting.dart';
 import 'package:sayt/love/link_screen.dart';
 import 'package:sayt/love/party_strings.dart';
 import 'package:sayt/love/phrases.dart';
+import 'package:sayt/love/ready.dart';
 import 'package:sayt/love/server.dart';
 import 'package:sayt/love/story_screen.dart';
 import 'package:sayt/love/typesetter.dart';
@@ -90,9 +92,24 @@ void main() {
     final f = Greeting(name: 'A', bouquet: [for (var i = 0; i < 7; i++) (i + 3, i)]);
     expect(f.toJson()['bouquet'], 'daebfcgdheifjg');
     expect(Greeting.fromJson(f.toJson()).bouquet, f.bouquet);
-    for (final wrong in ['aa1', 'ka', 'ai', 'aaaa', 'aa' * 9]) {
+    for (final wrong in ['aa1', 'Ea', 'ai', 'aA', '-a', 'aaaa', 'aa' * 9]) {
       expect(readBouquet(wrong), isEmpty, reason: wrong);
     }
+    // No two kinds share a letter.
+    expect({for (var i = 0; i < flowers.length; i++) writeBouquet([(i, 0)])}.length, flowers.length);
+    for (var i = 0; i < flowers.length; i++) {
+      expect(readBouquet(writeBouquet([(i, 7)])), [(i, 7)]);
+    }
+  });
+
+  test('ready-made bouquets are as good as those of one’s own', () {
+    expect(readyBouquets.length, greaterThan(20));
+    for (final r in readyBouquets) {
+      expect(readBouquet(writeBouquet(r.stems)), r.stems, reason: r.uz);
+      expect(readyOf(r.stems), r, reason: r.uz); // no two are the same
+      expect(File(r.picture).existsSync(), isTrue, reason: r.picture);
+    }
+    expect(File('assets/flowers/kinds.webp').existsSync(), isTrue);
   });
 
   test('the age is the one turned on this birthday', () {
@@ -156,6 +173,30 @@ void main() {
         }
       }
     }
+  });
+
+  test('flowers come to be in many ways, and all in time', () {
+    for (var i = 0; i < flowers.length; i++) {
+      final f = flowers[i], b = Bouquet.on(List.filled(7, (i, f.tone)), const Size(390, 780), 1), words = laid(b).where((w) => w.place >= 0).toList();
+      var most = 0.0;
+      for (var t = 0.0; t < Bouquet.bloomed; t += .1) {
+        b.pose(t);
+        for (final w in words) {
+          b.move(w, t);
+          expect(w.nowX.isFinite && w.nowY.isFinite && w.nowTurn.isFinite && w.nowSize >= 0 && w.seen >= 0 && w.seen <= 1, isTrue, reason: '${f.uz} $t');
+          most = max(most, (Offset(w.nowX, w.nowY) - Offset(w.x, w.y)).distance);
+        }
+      }
+      expect(most, greaterThan(5), reason: f.uz);
+      // By then nothing is missing any more, and nothing jumps into its place.
+      b.pose(Bouquet.bloomed);
+      for (final w in words) {
+        b.move(w, Bouquet.bloomed);
+        expect((w.seen, w.led), (1, false), reason: f.uz);
+        expect((Offset(w.nowX, w.nowY) - Offset(w.x, w.y)).distance, lessThan(24), reason: f.uz);
+      }
+    }
+    expect({for (final f in flowers) f.way}, Way.values.toSet());
   });
 
   test('changing one flower leaves those far from it as they are', () {
@@ -269,7 +310,17 @@ void main() {
     await t.enterText(find.byType(TextField), 'Madina');
     await tap(find.text('Havola yaratish'));
     expect(find.text('Havola yaratish · 15\u00A0000\u00A0so‘m'), findsOneWidget);
+    // First a ready-made one, which is shown before it is taken.
     await tap(find.byKey(const ValueKey('flowers')));
+    await tap(find.text('Birgina atirgul'));
+    expect(find.text('3 ta').hitTestable(), findsNothing);
+    await tap(find.text('Shuni olaman · +10\u00A0000\u00A0so‘m'));
+    expect(find.text('Birgina atirgul'), findsOneWidget);
+    expect(find.text('Havola yaratish · 25\u00A0000\u00A0so‘m'), findsOneWidget);
+    await tap(find.descendant(of: find.byKey(const ValueKey('flowers')), matching: find.byIcon(Icons.close)));
+    // Then one's own.
+    await tap(find.byKey(const ValueKey('flowers')));
+    await tap(find.text('O‘zim yasayman'));
     List<Stem> stems() => t.widget<WordField>(find.byType(WordField).last).bouquet;
     expect(stems(), List.filled(5, (0, 0)));
     await tap(find.text('3 ta'));

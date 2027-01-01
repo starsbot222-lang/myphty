@@ -350,7 +350,7 @@ async def test_an_old_bill_is_forgotten_once_links_are_free(world):
 
 async def test_a_bouquet_costs_extra(world):
     await world.open_shop()
-    flowers = {**GREETING, "bouquet": "aaaabhaaaa"}
+    flowers = {**GREETING, "bouquet": "aaDabhzaaa"}
     # Not offered before it has a price, though the admin may make one.
     assert (await world.api("GET", "me", 7))["bouquet"] is None and (await world.api("GET", "me", ADMIN))["bouquet"] == 0
     assert await world.api("POST", "orders", 7, json=flowers, status=409) == {"error": "no_bouquet"}
@@ -370,7 +370,7 @@ async def test_a_bouquet_costs_extra(world):
     assert "25 000" in receipt["caption"] and "guldasta bilan" in receipt["caption"]
     await world.press(ADMIN, receipt["reply_markup"]["inline_keyboard"][0][0]["callback_data"])
     link = (await world.api("GET", f"orders/{order['id']}", 7))["link"]
-    assert (await world.api("GET", "greetings/" + link.partition("=")[2]))["bouquet"] == "aaaabhaaaa"
+    assert (await world.api("GET", "greetings/" + link.partition("=")[2]))["bouquet"] == "aaDabhzaaa"
     # Free links do not make bouquets free.
     await world.press(ADMIN, "ask:price")
     await world.write(ADMIN, "0")
@@ -380,7 +380,7 @@ async def test_a_bouquet_costs_extra(world):
     await world.press(ADMIN, "ask:bouquet")
     await world.write(ADMIN, "-")
     assert (await world.api("GET", "me", 8))["bouquet"] is None
-    for wrong in "aa1", "az", "aaaa", "kaaaaa", "aa" * 7 + "a":
+    for wrong in "aa1", "az", "aA", "aaaa", "Eaaaaa", "aa" * 7 + "a":
         await world.api("POST", "orders", ADMIN, json={**GREETING, "bouquet": wrong}, status=409)
 
 

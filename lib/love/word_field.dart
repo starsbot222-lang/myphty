@@ -1012,6 +1012,16 @@ class _WordFieldState extends State<WordField> with SingleTickerProviderStateMix
             ty = slot.nowY;
             ts = slot.nowSize;
             turn = slot.nowTurn;
+            if (slot.led) {
+              // Gone from where it was, and then wherever its way leads it.
+              rate = slot.seen > 0 ? 40 : w.alpha > .03 ? 7 : 900;
+              if (slot.seen <= 0 && w.alpha > .03) {
+                tx = w.x;
+                ty = w.y;
+                ts = w.size;
+                turn = w.turn;
+              }
+            }
             ta = (.86 + .14 * w.shade) * (.6 + .4 * slot.tone) * slot.seen * (slot.place == widget.chosen ? 1 : 1 - .66 * _choice);
             w.depth = slot.place + slot.tone;
           }

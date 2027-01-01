@@ -39,8 +39,11 @@ class S {
   String get runaway => _('«Yo‘q» tugmasi qochib ketadi. «Ha» desa, javobi sizga botda keladi.',
       'Кнопка «Нет» будет убегать. Ответ «Да» придёт вам в чат бота.');
   String get bouquet => _('Guldasta', 'Букет');
-  String get makeBouquet => _('Guldasta yasang', 'Соберите букет');
-  String get someFlowers => _('Atirgul, lola, pion', 'Розы, тюльпаны, пионы');
+  String get bouquetHint => _('Tanlang yoki yasang', 'Выберите или соберите');
+  String get pickBouquet => _('Guldasta tanlang', 'Выберите букет');
+  String get makeBouquet => _('O‘zim yasayman', 'Собрать самому');
+  String get takeBouquet => _('Shuni olaman', 'Беру этот');
+  String get changeBouquet => _('O‘zgartirish', 'Изменить');
   String get tapFlower => _('Gulni bosib, alohida o‘zgartiring', 'Нажмите на цветок, чтобы изменить его');
   String get thisFlower => _('Shu gulning turi va rangini tanlang', 'Выберите вид и цвет этого цветка');
   String get mixed => _('Aralash', 'Разные');

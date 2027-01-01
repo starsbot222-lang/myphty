@@ -4,9 +4,45 @@ import 'dart:ui';
 
 import 'typesetter.dart';
 
+/// The ways in which a flower comes to be.
+enum Way {
+  /// A bud opens.
+  bloom,
+
+  /// The bud comes up with its stalk, and opens there.
+  grow,
+
+  /// One petal after another opens.
+  petals,
+
+  /// Drawn all round, as by the hand of a clock.
+  sweep,
+
+  /// Whole petals come flying and join.
+  drift,
+
+  /// The words burst out of its middle, and settle.
+  burst,
+
+  /// They whirl in from all around.
+  whirl,
+
+  /// They light up one by one, like stars.
+  sparkle,
+
+  /// A gust of wind brings them.
+  wind,
+
+  /// They come down like rain, and fill it from below.
+  rain;
+
+  /// Whether the petals are open from the start, and only the words arrive.
+  bool get ready => index >= sweep.index;
+}
+
 /// A kind of flower one can put into a bouquet.
 class Flower {
-  const Flower(this.uz, this.ru, this.tone, this._tilt, this._scale, this._bloom);
+  const Flower(this.uz, this.ru, this.tone, this._tilt, this._scale, this.way, this._bloom);
   final String uz, ru;
 
   /// The colour it has unless one picks another: an index into [tones].
@@ -14,20 +50,43 @@ class Flower {
 
   /// How far its face is turned up to the viewer, and how large it is.
   final double _tilt, _scale;
+
+  /// How it comes to be.
+  final Way way;
   final void Function(_Garden, _Head, List<int> tone) _bloom;
 }
 
 const flowers = [
-  Flower('Atirgul', 'Роза', 0, .95, 1, _rose),
-  Flower('Lola', 'Тюльпан', 4, .32, .84, _tulip),
-  Flower('Moychechak', 'Ромашка', 2, 1.02, .98, _daisy),
-  Flower('Kungaboqar', 'Подсолнух', 3, 1.08, 1.06, _sunflower),
-  Flower('Nilufar', 'Лотос', 1, .62, 1, _lotus),
-  Flower('Sakura', 'Сакура', 1, 1.2, 1, _sakura),
-  Flower('Liliya', 'Лилия', 2, .85, .9, _lily),
-  Flower('Pion', 'Пион', 7, .9, 1.04, _peony),
-  Flower('Orxideya', 'Орхидея', 5, 1.3, 1, _orchid),
-  Flower('Bo‘tako‘z', 'Василёк', 6, .95, .96, _cornflower),
+  Flower('Atirgul', 'Роза', 0, .95, 1, Way.bloom, _rose),
+  Flower('Lola', 'Тюльпан', 4, .32, .84, Way.grow, _tulip),
+  Flower('Moychechak', 'Ромашка', 2, 1.02, .98, Way.petals, _daisy),
+  Flower('Kungaboqar', 'Подсолнух', 3, 1.08, 1.06, Way.sweep, _sunflower),
+  Flower('Nilufar', 'Лотос', 1, .62, 1, Way.grow, _lotus),
+  Flower('Sakura', 'Сакура', 1, 1.2, 1, Way.drift, _sakura),
+  Flower('Liliya', 'Лилия', 2, .85, .9, Way.burst, _lily),
+  Flower('Pion', 'Пион', 7, .9, 1.04, Way.whirl, _peony),
+  Flower('Orxideya', 'Орхидея', 5, 1.3, 1, Way.drift, _orchid),
+  Flower('Bo‘tako‘z', 'Василёк', 6, .95, .96, Way.burst, _cornflower),
+  Flower('Gortenziya', 'Гортензия', 6, 1, 1, Way.sparkle, _hydrangea),
+  Flower('Lavanda', 'Лаванда', 5, .2, 1, Way.wind, _lavender),
+  Flower('Boychechak', 'Подснежник', 2, .2, 1, Way.bloom, _snowdrop),
+  Flower('Qizg‘aldoq', 'Мак', 0, .9, 1, Way.wind, _poppy),
+  Flower('Chinnigul', 'Гвоздика', 1, .62, 1, Way.bloom, _carnation),
+  Flower('Kartoshkagul', 'Георгин', 4, 1.12, 1, Way.whirl, _dahlia),
+  Flower('Gerbera', 'Гербера', 1, 1.12, 1, Way.petals, _gerbera),
+  Flower('Xrizantema', 'Хризантема', 3, 1.0, 1, Way.burst, _chrysanthemum),
+  Flower('Nargis', 'Нарцисс', 2, .95, 1, Way.sweep, _narcissus),
+  Flower('Gulsafsar', 'Ирис', 5, .42, .86, Way.rain, _iris),
+  Flower('Magnoliya', 'Магнолия', 1, .55, .98, Way.drift, _magnolia),
+  Flower('Kapalakgul', 'Анютины глазки', 5, 1.32, .98, Way.drift, _pansy),
+  Flower('Sumbul', 'Гиацинт', 6, .2, 1, Way.rain, _hyacinth),
+  Flower('Kalla', 'Калла', 2, .62, .9, Way.grow, _calla),
+  Flower('Gibiskus', 'Гибискус', 0, 1.0, .98, Way.bloom, _hibiscus),
+  Flower('Plumeriya', 'Плюмерия', 2, 1.15, 1, Way.sweep, _plumeria),
+  Flower('Momaqaymoq', 'Одуванчик', 2, .3, .95, Way.wind, _dandelion),
+  Flower('Qo‘ng‘iroqgul', 'Колокольчик', 5, .2, 1, Way.sparkle, _bellflower),
+  Flower('Strelitsiya', 'Стрелиция', 4, 0, .95, Way.burst, _strelitzia),
+  Flower('Paxta', 'Хлопок', 2, 1.1, .95, Way.rain, _cotton),
 ];
 
 /// The colours a flower comes in, each from the foot of a petal to its tip.
@@ -51,14 +110,17 @@ typedef Stem = (int flower, int tone);
 /// How many flowers a bouquet may have.
 const bouquetSizes = [1, 3, 5, 7];
 
+/// The letter of each kind, and that of each colour. Links already given out
+/// rely on them: kinds may only be added at the end.
+const _letters = 'abcdefghijklmnopqrstuvwxyzABCD';
+
 /// A bouquet as two letters for each flower, as greetings are kept.
-String writeBouquet(List<Stem> stems) =>
-    [for (final (f, t) in stems) String.fromCharCodes([97 + f, 97 + t])].join();
+String writeBouquet(List<Stem> stems) => [for (final (f, t) in stems) _letters[f] + _letters[t]].join();
 
 /// Nothing if the text makes no bouquet.
 List<Stem> readBouquet(String text) {
   final stems = [
-    for (var i = 0; i + 1 < text.length; i += 2) (text.codeUnitAt(i) - 97, text.codeUnitAt(i + 1) - 97),
+    for (var i = 0; i + 1 < text.length; i += 2) (_letters.indexOf(text[i]), _letters.indexOf(text[i + 1])),
   ];
   final good = text.length.isEven && bouquetSizes.contains(stems.length) &&
       stems.every((s) => s.$1 >= 0 && s.$1 < flowers.length && s.$2 >= 0 && s.$2 < tones.length);
@@ -79,11 +141,25 @@ bool _notched(double s, double t) => s < 1 - .2 * max(0, 1 - t.abs() * 3);
 bool _toothed(double s, double t) => s < 1 - .3 * sin(t * pi * 1.5).abs();
 bool _open(double s, double t) => s < .28 || s > .84 || t.abs() > .56;
 const _Shape _loopLike = (_oval, _open);
+bool _fringed(double s, double t) => s < 1 - .17 * sin(t * pi * 3.5).abs();
+const _Shape _fringedLike = (_trumpet, _fringed);
 const _Shape _cherryLike = (_broad, _notched), _toothedLike = (_trumpet, _toothed);
 
 /// Where a blossom or leaf sits and how it is held.
 class _Head {
   _Head(this.x, this.y, this.size, {this.tilt = 0, this.lean = 0, this.near = 0, this.delay = 0, this.place = -1});
+
+  /// A small one that is part of [parent]: moved from it by [dx], [up] and, towards
+  /// the viewer, [out], in sizes of it.
+  _Head.on(_Head this.parent, double dx, double up, double out, double size, {this.tilt = 0, this.lean = 0, double later = 0})
+      : x = parent.x + parent.size * dx, y = parent.y - parent.size * up, size = parent.size * size, near = parent.near + parent.size * out,
+        delay = parent.delay + later, place = parent.place;
+
+  /// The same, on a ball [r] in radius, looking away from its middle.
+  _Head.round(_Head parent, double nx, double ny, double nz, double r, double size, {double later = 0})
+      : this.on(parent, nx * r, ny * r, nz * r, size, tilt: asin(nz), lean: atan2(nx, ny), later: later);
+
+  _Head? parent;
   final double x, y, size;
 
   /// How far its face is turned up to the viewer: at 0 it is seen from the side.
@@ -102,7 +178,8 @@ class _Head {
   final int place;
   late final double _ct = cos(tilt), _st = sin(tilt), _cl = cos(lean), _sl = sin(lean);
 
-  double _yaw = 0, _grown = 1, _time = 0;
+  double _yaw = 0, _grown = 1, _time = 0, _glow = 1;
+  late double _x = x, _y = y; // these move as the parent grows
 }
 
 /// A petal, or a leaf, or a thread: a strip that leaves the head at the angle
@@ -145,12 +222,15 @@ class _Petal {
   final double dome;
 
   /// Tells it from all others.
-  int get seed => Object.hash(head.place, az, a0, long).abs() % 1000003;
+  int get seed => Object.hash(head.place, head.x - (head.parent?.x ?? head.x), head.y - (head.parent?.y ?? head.y), az, a0, long).abs() % 1000003;
 
   double _saz = 0, _caz = 1, _b0 = 0, _db = 0, _sb0 = 0, _cb0 = 1;
 
   /// The angle it is seen at in full bloom, and how far it is from that now.
   double _rest = 0, _swung = 0;
+
+  /// Its turn among the petals of its flower, 0..1; and the middle of its words.
+  double _turn = 0, _mx = 0, _my = 0;
 
   /// Folds it by how far it is [open], 0..1.
   void _pose(double open, double yaw) {
@@ -193,6 +273,14 @@ class Floret extends Slot {
   /// Which flower of the bouquet it is on, or -1.
   int get place => _petal?.head.place ?? -1;
 
+  /// Its way, when it sets out on it and how long that takes; where it is from
+  /// the middle of its flower, and something of its own, 0..1.
+  Way way = Way.bloom;
+  double _from = 0, _lasts = 1, _ox = 0, _oy = 0, _lot = 0;
+
+  /// Whether it is still being led to its place by [way].
+  bool get led => way.index >= Way.petals.index && _petal!.head._time < _from + _lasts;
+
   /// For how long that has been there.
   double age(double t) => _petal?.head._time ?? t;
 
@@ -208,8 +296,15 @@ class Floret extends Slot {
 /// Collects what a bouquet is made of. It is about 100 wide to either side of
 /// the middle, y downwards.
 class _Garden {
+  _Garden(this.many);
+
+  /// How many flowers there are in all: the more, the simpler each is.
+  final int many;
   final petals = <_Petal>[], threads = <_Petal>[];
   final stalks = <(List<Offset>, double, List<int>)>[];
+
+  /// The line each flower's stalk follows, and the number of that stalk.
+  final lines = <(List<Offset>, int)>[];
 
   void ring(_Head h, int n, List<int> inks, {double turn = 0, double long = 1, double wide = .3, double a0 = 1, double a1 = 1, double cup = 0, double from = 0, double rise = 0,
       _Shape shape = _roseLike, double wave = 0, int parts = 1, double late = 0, double bud = .12, double vary = 0}) {
@@ -230,6 +325,11 @@ class _Garden {
     }
   }
 
+  /// A petal in the plane of the picture that leaves the head in the direction [lean].
+  void flat(_Head h, double lean, List<int> inks, {double long = 1, double wide = .2, double bend = .2, _Shape shape = _lilyLike, double late = 0, double rise = 0, double face = 1.35}) =>
+      petals.add(_Petal(h, inks, az: lean > 0 ? pi / 2 : -pi / 2, a0: lean.abs(), a1: lean.abs() + bend, roll: (lean > 0 ? -1 : 1) * face, long: long, wide: wide,
+          shape: shape, cup: 1, late: late, rise: rise, bud: .05));
+
   /// A leaf that leaves the point in the direction [lean] and droops by [bend].
   void leaf(double x, double y, double size, double lean, {double bend = .6, double wide = .22, List<int> inks = _green, double near = -60, double delay = .7, double face = 1.15, _Shape shape = _lilyLike}) =>
       petals.add(_Petal(_Head(x, y, size, near: near, delay: delay), inks,
@@ -248,6 +348,15 @@ const _lx = -.46, _ly = .62, _lz = .64;
 class Bouquet {
   Bouquet(this.stems, this.k) {
     _plant(_plants, stems);
+    final each = <int, List<_Petal>>{};
+    for (final p in _plants.petals) {
+      (each[p.head.place] ??= []).add(p);
+    }
+    for (final mine in each.values) {
+      for (final (i, p) in mine.indexed) {
+        p._turn = i / mine.length;
+      }
+    }
   }
 
   /// Leaves room for the text below.
@@ -257,7 +366,7 @@ class Bouquet {
 
   /// Pixels to a hundredth of its half width.
   final double k;
-  final _plants = _Garden();
+  late final _plants = _Garden(stems.length);
 
   /// Until it is in full bloom, in seconds.
   static const bloomed = 4.6;
@@ -269,7 +378,7 @@ class Bouquet {
   /// Where each flower is, how large by now, and in what colour.
   Iterable<(Offset, double, Color)> get lights sync* {
     for (final h in _heads) {
-      if (h.place >= 0) yield (Offset(h.x, h.y) * k, h.size * h._grown * k, Color(tones[stems[h.place].$2][1]));
+      if (h.place >= 0 && h.parent == null) yield (Offset(h._x, h._y) * k, h.size * h._glow * k, Color(tones[stems[h.place].$2][1]));
     }
   }
 
@@ -300,15 +409,35 @@ class Bouquet {
       if (t == null) {
         h
           .._yaw = 0
-          .._grown = 1;
+          .._grown = 1
+          .._x = h.x
+          .._y = h.y;
       } else {
+        final way = _wayOf(h.place), since = h._time - h.delay - (way == Way.grow ? .9 : .3);
         h
           .._yaw = .13 * sin(t * .7 + h.x * .02)
-          .._grown = .3 + .7 * _ease((h._time - h.delay - .3) / 2.1);
+          .._glow = .2 + .8 * _ease(since / 2.1)
+          .._grown = way.ready ? 1 : .3 + .7 * _ease(since / 2.1);
+        if (way == Way.grow && h.parent == null) {
+          final line = _plants.lines[h.place].$1, at = _risen(h._time, h.place) * (line.length - 1), i = min(at.floor(), line.length - 2);
+          final on = Offset.lerp(line[i], line[i + 1], at - i)!;
+          h
+            .._x = on.dx
+            .._y = on.dy;
+        }
+      }
+      if (h.parent case final on?) {
+        h
+          .._x = on._x + (h.x - on.x) * on._grown
+          .._y = on._y + (h.y - on.y) * on._grown;
       }
     }
     for (final p in _all) {
-      final open = t == null ? 1.0 : _ease((p.head._time - p.head.delay - .5 - p.late) / 2.2) * (1 + .025 * sin(t * 1.1 + p.az));
+      final way = _wayOf(p.head.place), since = p.head._time - p.head.delay;
+      final open = t == null
+          ? 1.0
+          : (1 + .025 * sin(t * 1.1 + p.az)) *
+              (way.ready ? 1 : way == Way.petals ? _ease((since - .2 - 2 * p._turn) / 1.3) : _ease((since - .5 - p.late - (way == Way.grow ? .6 : 0)) / 2.2));
       p._pose(open, p.head._yaw);
       final (x1, y1, _) = _place(p, .2, 0, 0);
       final (x2, y2, _) = _place(p, .85, 0, 0);
@@ -319,10 +448,115 @@ class Bouquet {
     }
   }
 
+  Way _wayOf(int place) => place < 0 ? Way.bloom : flowers[stems[place].$1].way;
+
+  /// How far up its stalk a flower has come that grows with it.
+  double _risen(double t, int place) => _ease((t - .1 - .5 * _places[stems.length]![place].$6) / 1.9);
+
+  /// Every word of a flower learns what its way to it is.
+  void _send(List<Floret> words) {
+    final roots = {
+      for (final h in _heads)
+        if (h.parent == null && h.place >= 0) h.place: h,
+    };
+    final counts = <_Petal, int>{};
+    for (final f in words) {
+      final p = f._petal;
+      if (p == null) continue;
+      if (counts.update(p, (n) => n + 1, ifAbsent: () => 1) == 1) p._mx = p._my = 0;
+      p
+        .._mx += f.x
+        .._my += f.y;
+    }
+    counts.forEach((p, n) => p
+      .._mx /= n
+      .._my /= n);
+    for (final f in words) {
+      final p = f._petal, root = roots[f.place];
+      if (p == null || root == null) continue;
+      final size = root.size * k, x = f.x - root.x * k, y = f.y - root.y * k, r = min(1.0, sqrt(x * x + y * y) / size);
+      final lot = (sin(f.x * 12.9898 + f.y * 78.233) * 43758.5453) % 1;
+      final (from, lasts) = switch (_wayOf(f.place)) {
+        Way.petals => (.1 + 2 * p._turn, .3),
+        Way.sweep => (1.9 * ((atan2(x, -y) / (2 * pi)) % 1) + .1 * lot, .55),
+        Way.drift => (1.5 * p._turn, 1.5),
+        Way.burst => (.25 + .15 * lot, 1.9),
+        Way.whirl => (.5 * lot + .8 * r, 1.7),
+        Way.sparkle => (2.2 * lot, .6),
+        Way.wind => (.5 * lot + .5 * (1 - x / size).clamp(0, 2), 1.5),
+        Way.rain => (.5 * lot + .7 * (1 - y / size).clamp(0, 2), 1.0),
+        _ => (0.0, 0.0),
+      };
+      f
+        ..way = _wayOf(f.place)
+        .._from = root.delay + from
+        .._lasts = lasts
+        .._ox = x
+        .._oy = y
+        .._lot = lot;
+    }
+  }
+
+  /// Puts a word where its way has led it by now, before it has arrived.
+  void _lead(Floret f) {
+    final q = (f._petal!.head._time - f._from) / f._lasts;
+    if (q >= 1) return;
+    if (q <= 0) {
+      f.seen = 0;
+      if (f.way == Way.petals) return;
+    } else {
+      f.seen = min(1, q * 2.5);
+    }
+    final v = q <= 0 ? 0.0 : 1 - pow(1 - q, 3).toDouble(), left = 1 - v, own = f._lot * 2 - 1;
+    switch (f.way) {
+      case Way.sweep:
+        f
+          ..nowX -= f._ox * .55 * left
+          ..nowY -= f._oy * .55 * left
+          ..nowSize *= 1 + .9 * left;
+      case Way.drift:
+        final p = f._petal, a = left * (p.seed.isEven ? 1.9 : -1.9), c = cos(a), s = sin(a), dx = f.nowX - p._mx, dy = f.nowY - p._my;
+        final mx = p._mx - (f.x - f._ox), my = p._my - (f.y - f._oy), far = left * k * 95 / (sqrt(mx * mx + my * my) + 1);
+        f
+          ..nowX = p._mx + dx * c - dy * s + mx * far + sin(q * 6 + p.seed) * 9 * k * left
+          ..nowY = p._my + dx * s + dy * c + my * far - 46 * k * left
+          ..nowTurn += a;
+      case Way.burst:
+        // Out fast and too far, then back to its place.
+        final wide = q <= 0 ? 0.0 : q < .35 ? 1.75 * (1 - pow(1 - q / .35, 3)) : 1 + .75 * (1 - _ease((q - .35) / .65));
+        final a = (1 - _ease(q)) * .9 * own;
+        f
+          ..nowX += f._ox * (wide * cos(a) - 1) - f._oy * wide * sin(a)
+          ..nowY += f._oy * (wide * cos(a) - 1) + f._ox * wide * sin(a)
+          ..nowTurn += a * 2;
+      case Way.whirl:
+        final a = -left * 5, wide = 1 + left * (.5 + .8 * f._lot), c = cos(a) * wide, s = sin(a) * wide;
+        f
+          ..nowX += f._ox * (c - 1) - f._oy * s
+          ..nowY += f._oy * (c - 1) + f._ox * s
+          ..nowTurn += a;
+      case Way.sparkle:
+        f.nowSize *= q <= 0 ? .1 : q < .4 ? .1 + 2.3 * q / .4 : 2.4 - 1.4 * _ease((q - .4) / .6);
+      case Way.wind:
+        f
+          ..nowX -= left * (130 + 60 * f._lot) * k
+          ..nowY += sin(q * 5 + own * 2) * 26 * k * left
+          ..nowTurn += sin(q * 7 + own * 3) * left;
+      case Way.rain:
+        f
+          ..nowY -= left * (120 + 50 * f._lot) * k
+          ..nowX += sin(q * 6 + own * 6) * 7 * k * left
+          ..nowTurn += own * left;
+      default:
+    }
+  }
+
   static double _ease(double v) => v <= 0 ? 0 : v >= 1 ? 1 : v * v * v * (v * (v * 6 - 15) + 10);
 
   late final _all = [..._plants.petals, ..._plants.threads];
-  late final _heads = {for (final p in _all) p.head};
+  late final _heads = {
+    for (final p in _all) ...[?p.head.parent, p.head],
+  };
 
   /// A point of a petal on the screen, and how near it is.
   (double, double, double) _place(_Petal p, double s, double u, double v) {
@@ -340,7 +574,7 @@ class Bouquet {
       z = r * p._caz - u * p._saz;
     }
     final up = y * h._ct - z * h._st, near = y * h._st + z * h._ct, size = h.size * h._grown;
-    return ((h.x + size * (x * h._cl + up * h._sl)) * k, (h.y - size * (up * h._cl - x * h._sl)) * k, h.near + near * h.size);
+    return ((h._x + size * (x * h._cl + up * h._sl)) * k, (h._y - size * (up * h._cl - x * h._sl)) * k, h.near + near * h.size);
   }
 
   /// Moves a word to where it is [t] seconds after they began to gather. Call
@@ -374,10 +608,12 @@ class Bouquet {
     }
     final up = y * h._ct - z * h._st;
     f
-      ..nowX = (h.x + size * (x * h._cl + up * h._sl)) * k + f._dx * grown + wind
-      ..nowY = (h.y - size * (up * h._cl - x * h._sl)) * k + f._dy * grown
+      ..nowX = (h._x + size * (x * h._cl + up * h._sl)) * k + f._dx * grown + wind
+      ..nowY = (h._y - size * (up * h._cl - x * h._sl)) * k + f._dy * grown
       ..nowTurn = f.turn + p._swung
-      ..nowSize = f.size * (.25 + .75 * grown);
+      ..nowSize = f.size * (.25 + .75 * grown)
+      ..seen = 1;
+    if (h._time < bloomed && f.way.index >= Way.petals.index) _lead(f);
   }
 
   double _gust = 0, _gust2 = 0, _gust3 = 0;
@@ -420,6 +656,7 @@ class Bouquet {
         yield null;
       }
       if (out.length <= most) {
+        _send(out);
         words = out;
         return;
       }
@@ -457,10 +694,10 @@ class Bouquet {
             if (sx < 0 || sy < 0 || sx >= w || sy >= h) break;
             final o = sy * w + sx, j = owner[o];
             if (j < 0 || j == i || deep[o] <= deep[c]) continue;
-            if (!identical(heads[j], heads[i])) {
+            if (heads[j].place != heads[i].place) {
               shade = min(shade, far == 2 ? .38 : far == 4 ? .58 : .78);
             } else if (far == 2) {
-              shade = min(shade, .74);
+              shade = min(shade, identical(heads[j], heads[i]) ? .74 : .66);
             }
           }
         }
@@ -529,7 +766,7 @@ class Bouquet {
           at = s;
           (u, v) = p._bent(s, side * p.wide * p.shape.$1(s), side);
         }
-        final (red, green, blue) = _ink(p.inks, s, lit[c]);
+        final (red, green, blue) = _ink(p.inks, s, piece[c] == id ? lit[c] : light[c] * .74);
         final f = Floret._(slot.phrase, x, y, slot.size, Part.text, p, at, u, v, red, green, blue, tone: slot.tone, turn: angle);
         final (fx, fy, _) = _place(p, at, u, v);
         f
@@ -550,15 +787,17 @@ class Bouquet {
       out.add(Floret._(word, x, y, high, Part.berry, p, .55, 0, 0, r, g, b, turn: p._rest + (flip ? pi : 0)));
     }
     for (final (i, (through, thick, inks)) in _plants.stalks.indexed) {
-      _stalk(out, setter(i), through, thick * k, inks, size, (x, y) {
+      final of = _plants.lines.indexWhere((l) => l.$2 == i);
+      _stalk(out, setter(i), through, thick * k, inks, size, of >= 0 && _wayOf(of) == Way.grow ? of : -1, (x, y) {
         final cx = ((x - ox) / step).floor(), cy = ((y - oy) / step).floor();
         return cx < 0 || cy < 0 || cx >= w || cy >= h || owner[cy * w + cx] < 0;
       });
     }
   }
 
-  /// Words in a row or two along a curve, wherever nothing lies before it.
-  void _stalk(List<Floret> out, Typesetter t, List<Offset> through, double thick, List<int> inks, double size, bool Function(double, double) free) {
+  /// Words in a row or two along a curve, wherever nothing lies before it. It
+  /// may be the stalk that the flower [lifts] comes up with.
+  void _stalk(List<Floret> out, Typesetter t, List<Offset> through, double thick, List<int> inks, double size, int lifts, bool Function(double, double) free) {
     final line = _curve(through), rows = max(1, (thick / (size * .74)).round()), high = min(size * 1.15, thick / rows * 1.3);
     final total = [for (var i = 1; i < line.length; i++) (line[i] - line[i - 1]).distance].fold(0.0, (a, b) => a + b) * k;
     for (var row = 0; row < rows; row++) {
@@ -579,9 +818,19 @@ class Bouquet {
         if (turn.abs() > pi / 2) turn += turn > 0 ? -pi : pi;
         final up = middle / total;
         final (r, g, b) = _ink(inks, .25 + .6 * up, rows == 1 ? .85 : 1 - .45 * row / (rows - 1));
-        out.add(Floret._(word, x, y, high, Part.plate, null, 0, 0, 0, r, g, b, turn: turn, tone: min(1, up * 5 + .1), appears: .3 + 1.3 * up));
+        out.add(Floret._(word, x, y, high, Part.plate, null, 0, 0, 0, r, g, b, turn: turn, tone: min(1, up * 5 + .1), appears: lifts < 0 ? .3 + 1.3 * up : _when(up, lifts)));
       }
     }
+  }
+
+  /// When a flower that grows with its stalk has come [up] that far.
+  double _when(double up, int place) {
+    var a = 0.0, b = 4.0;
+    for (var i = 0; i < 12; i++) {
+      final m = (a + b) / 2;
+      _risen(m, place) < up ? a = m : b = m;
+    }
+    return b;
   }
 
   /// A smooth line through all the points.
@@ -735,6 +984,222 @@ void _cornflower(_Garden g, _Head h, List<int> tone) {
   g.thread(h, 7, const [0xFF8A4BE8, 0xFFE58CFF], long: .34, a0: .15, a1: .4, rise: .16);
 }
 
+/// The colours of the [i]th of many little flowers: they take turns in being
+/// pale, or one could not tell them from each other.
+List<int> _among(List<int> tone, int i) {
+  final full = Color.lerp(Color(tone[1]), Color(tone[2]), i % 3 * .48)!.toARGB32();
+  return [Color.lerp(Color(tone[0]), Color(full), .5)!.toARGB32(), full, full];
+}
+
+void _hydrangea(_Garden g, _Head h, List<int> tone) {
+  // Many little flowers on a ball.
+  final n = g.many > 3 ? 11 : 15;
+  for (var i = 0; i < n; i++) {
+    final z = 1 - .95 * (i + .4) / n, a = i * 2.39996, side = sqrt(1 - z * z);
+    final one = _Head.round(h, side * cos(a), side * sin(a) * .96, z, .76, g.many > 3 ? .42 : .37, later: .9 * (1 - z));
+    g.ring(one, 4, _among(tone, i), turn: a, long: .92, wide: .4, a0: 1.3, a1: 1.5, from: .12, shape: _ovalLike);
+    g.middle(one, .17, .12, const [0xFFFFF6C4, 0xFFFFE07A], rise: .06);
+  }
+}
+
+/// A spike of small petals along the axis of the head.
+void _spike(_Garden g, _Head h, List<int> tone, double from, double to, int rows, {int n = 5, double long = .3, double wide = .1}) {
+  for (var i = 0; i < rows; i++) {
+    final k = i / (rows - 1), slim = 1 - .55 * k * k;
+    g.ring(h, n, tone, turn: i * .63, long: long * slim, wide: wide * slim, a0: .75 - .35 * k, a1: 1.15 - .6 * k, from: .03, rise: from + (to - from) * k, shape: _ovalLike, late: .5 * k);
+  }
+}
+
+void _lavender(_Garden g, _Head h, List<int> tone) {
+  for (final (dx, up, lean) in const [(0.0, .12, 0.0), (-.44, -.14, -.24), (.44, -.18, .24)]) {
+    final one = _Head.on(h, dx, up, dx == 0 ? .3 : 0, 1, tilt: .3, lean: h.lean * .5 + lean, later: dx == 0 ? 0 : .3);
+    _spike(g, one, [tone[1], tone[1], tone[2]], -.7, .9, g.many > 3 ? 8 : 11, long: .34, wide: .125);
+    if (dx != 0) g.stalk([Offset(h.x + h.size * dx * .2, h.y + h.size * 1.35), Offset(h.x + h.size * dx * .62, h.y + h.size * .8), Offset(h.x + h.size * dx * .82, h.y + h.size * .45)], thick: 4);
+  }
+}
+
+void _snowdrop(_Garden g, _Head h, List<int> tone) {
+  for (final (dx, up, side, size) in const [(.3, .78, 1.0, 1.0), (-.52, .42, -1.0, .88), (.62, -.12, 1.0, .74)]) {
+    final bell = _Head.on(h, dx, up, size * .2, size * .86, tilt: -.25, lean: pi - side * .22, later: (1 - size) * 2);
+    g.ring(bell, 3, [tone[1], tone[2], tone[2]], turn: pi / 3, long: 1.05, wide: .3, a0: .78, a1: .22, cup: 1.1, shape: _ovalLike, from: .03);
+    g.ring(bell, 3, [tone[2], tone[2], 0xFF58C46E, tone[2]], long: .72, wide: .25, a0: .3, a1: .12, cup: 2, shape: _ovalLike, from: .03);
+    g.middle(_Head.on(h, dx, up + .07 * size, size * .2, size * .15, tilt: .3), 1, .9, _green);
+    // The stalk bends over under its weight.
+    final x = h.x + h.size * dx, y = h.y - h.size * up;
+    g.stalk([Offset(h.x, h.y + h.size * 1.3), Offset(h.x + h.size * dx * .15, h.y + h.size * (.5 - up)), Offset(x - side * h.size * .2, y - h.size * .24), Offset(x, y - h.size * .1)], thick: 4);
+  }
+}
+
+void _poppy(_Garden g, _Head h, List<int> tone) {
+  final inks = [0xFF5A2140, tone[0], tone[1], tone[1], tone[2]];
+  g.ring(h, 3, inks, turn: pi / 3, long: 1.05, wide: .72, a0: 1.0, a1: 1.5, cup: .8, from: .05, wave: .07, parts: 2);
+  g.ring(h, 3, inks, long: .98, wide: .7, a0: .78, a1: 1.3, cup: .9, from: .05, wave: .07, parts: 2, late: .25);
+  g.middle(h, .17, .2, const [0xFFD5F0A0, 0xFF7FBF5F, 0xFF4F9A4A], rise: .12);
+  g.thread(h, 16, const [0xFF8D7BC0, 0xFFD9CBFF], long: .42, a0: .85, a1: 1.2, from: .08, rise: .05);
+}
+
+void _carnation(_Garden g, _Head h, List<int> tone) {
+  final inks = _rimmed(tone);
+  // The green cup it comes out of.
+  g.ring(h, 4, _green, long: .62, wide: .2, a0: -.35, a1: .1, cup: 3, from: .2, rise: -.95, shape: _ovalLike);
+  g.ring(h, 5, inks, long: .62, wide: .32, a0: .1, a1: .35, cup: 2.2, from: .05, rise: .1, shape: _fringedLike, wave: .1, late: .8);
+  g.ring(h, 7, inks, turn: .4, long: .74, wide: .36, a0: .35, a1: .75, cup: 1.8, from: .08, rise: .05, shape: _fringedLike, wave: .11, late: .5);
+  g.ring(h, 8, inks, turn: .1, long: .88, wide: .4, a0: .65, a1: 1.2, cup: 1.3, from: .08, shape: _fringedLike, wave: .1, late: .25);
+  g.ring(h, 9, inks, turn: .5, long: 1.0, wide: .42, a0: .95, a1: 1.65, cup: 1, from: .08, rise: -.05, shape: _fringedLike, wave: .09);
+}
+
+void _dahlia(_Garden g, _Head h, List<int> tone) {
+  for (final (i, (n, long, wide, a)) in const [(14, .78, .17, 1.5), (14, .7, .16, 1.22), (12, .6, .145, .95), (10, .48, .125, .68), (7, .36, .11, .4)].indexed) {
+    g.ring(h, n, tone, turn: i * .225, long: long, wide: wide, a0: a - .1, a1: a + .1, cup: 2.4, from: .26 - i * .04, rise: i * .05, shape: _ovalLike, late: i * .18);
+  }
+  g.middle(h, .1, .1, [tone[2], tone[1], tone[0]], rise: .34);
+}
+
+void _gerbera(_Garden g, _Head h, List<int> tone) {
+  g.ring(h, 17, tone, long: .74, wide: .12, a0: 1.38, a1: 1.68, from: .27, shape: _daisyLike, cup: 1.4);
+  g.ring(h, 17, tone, turn: pi / 17, long: .58, wide: .11, a0: 1.12, a1: 1.4, from: .25, shape: _daisyLike, cup: 1.4, late: .2);
+  g.ring(h, 16, [tone[2], tone[2], tone[2]], long: .2, wide: .05, a0: .7, a1: 1, from: .2, rise: .06, shape: _daisyLike, late: .4);
+  g.middle(h, .21, .1, const [0xFFD7E87A, 0xFF9A5A2A, 0xFF7E3F22], rise: .06);
+}
+
+void _chrysanthemum(_Garden g, _Head h, List<int> tone) {
+  for (final (i, (n, long, a0, a1)) in const [(17, .92, 1.5, 1.95), (16, .86, 1.25, 1.6), (15, .78, 1.0, 1.1), (13, .68, .78, .55), (10, .56, .55, .05), (6, .42, .32, -.3)].indexed) {
+    g.ring(h, n, tone, turn: i * .21, long: long, wide: .085, a0: a0, a1: a1, cup: 3, from: .1, rise: i * .03, shape: _daisyLike, late: i * .15, vary: .07);
+  }
+}
+
+void _narcissus(_Garden g, _Head h, List<int> tone) {
+  const cup = [0xFFFFB21E, 0xFFFF9A1A, 0xFFFF6A1F];
+  g.ring(h, 3, [tone[0], tone[1], tone[2]], turn: pi / 3, long: 1.0, wide: .33, a0: 1.3, a1: 1.6, from: .08, shape: _ovalLike, cup: .5);
+  g.ring(h, 3, [tone[0], tone[1], tone[2]], long: 1.0, wide: .35, a0: 1.2, a1: 1.5, from: .08, shape: _ovalLike, cup: .5, late: .15);
+  g.ring(h, 7, cup, turn: .2, long: .5, wide: .2, a0: .12, a1: .75, from: .18, rise: .02, cup: 3, shape: _toothedLike, late: .35, wave: .02);
+  g.ring(h, 7, cup, turn: .65, long: .47, wide: .2, a0: .12, a1: .7, from: .17, rise: .02, cup: 3, late: .35);
+  g.thread(h, 5, const [0xFFFFE98C, 0xFFFFF3B8], long: .36, a0: .1, a1: .3, rise: .1);
+}
+
+void _iris(_Garden g, _Head h, List<int> tone) {
+  final fall = [0xFFFFC83A, 0xFFFFE27A, tone[1], tone[1], tone[2]];
+  g.petals.add(_Petal(h, fall, long: 1.35, wide: .46, a0: .95, a1: 2.75, cup: .7, from: .04, wave: .04));
+  for (final side in const [-1, 1]) {
+    g.petals.add(_Petal(h, fall, az: side * 1.72, long: 1.35, wide: .42, a0: .9, a1: 2.6, roll: side * -.85, cup: .6, from: .04, wave: .05));
+  }
+  g.ring(h, 3, [tone[0], tone[1], tone[2]], turn: pi / 3, long: 1.3, wide: .48, a0: .5, a1: -.55, cup: 1.5, from: .04, rise: .05, wave: .04, late: .3);
+  g.ring(h, 3, [tone[2], tone[1]], long: .5, wide: .12, a0: .7, a1: 1.5, cup: 2, rise: .1, shape: _ovalLike, late: .4);
+}
+
+void _magnolia(_Garden g, _Head h, List<int> tone) {
+  final inks = [tone[0], tone[1], tone[2], tone[2]];
+  g.ring(h, 3, inks, turn: .4, long: 1.12, wide: .46, a0: .2, a1: .3, cup: 1.7, from: .08, shape: _ovalLike, late: .6, rise: .05);
+  g.ring(h, 4, inks, turn: .1, long: 1.15, wide: .48, a0: .68, a1: .6, cup: 1.4, from: .08, shape: _ovalLike, late: .3);
+  g.ring(h, 5, inks, turn: .7, long: 1.15, wide: .46, a0: 1.2, a1: 1.45, cup: 1.1, from: .06, shape: _ovalLike);
+  g.middle(h, .13, .34, const [0xFFFFE98C, 0xFFE5B04A, 0xFFC97B3A], rise: .05);
+}
+
+void _pansy(_Garden g, _Head h, List<int> tone) {
+  final dark = Color.lerp(Color(tone[0]), const Color(0xFF2A0A4A), .55)!.toARGB32(), plain = [tone[0], tone[1], tone[1]], face = [0xFFFFD23F, dark, dark, tone[1], tone[2]];
+  for (final side in const [-1, 1]) {
+    g.petals.add(_Petal(h, plain, az: pi - side * .48, long: 1.05, wide: .6, a0: 1.3, a1: 1.6, from: .03, rise: side * .015, cup: .4, parts: 1));
+    g.petals.add(_Petal(h, face, az: side * 1.32, long: .9, wide: .52, a0: 1.2, a1: 1.5, from: .03, rise: .08 + side * .01, cup: .4, late: .2));
+  }
+  g.petals.add(_Petal(h, face, long: .98, wide: .72, a0: 1.15, a1: 1.6, from: .02, rise: .14, cup: .4, late: .35, parts: 2));
+  g.middle(h, .09, .08, _gold, rise: .2);
+}
+
+void _hyacinth(_Garden g, _Head h, List<int> tone) {
+  for (var row = 0; row < 6; row++) {
+    final k = row / 5, r = .42 * (1 - .5 * k * k), n = row == 5 ? 1 : 3;
+    for (var i = 0; i < n; i++) {
+      final a = n == 1 ? 0.0 : (i - 1) * .95 + (row.isEven ? .2 : -.2);
+      final up = .12 + .5 * k * k, flat = sqrt(1 - up * up);
+      final one = _Head.on(h, sin(a) * r, -.82 + 1.72 * k, cos(a) * r, .33 - .05 * k, tilt: asin(flat * cos(a)), lean: atan2(flat * sin(a), up), later: .7 * k);
+      g.ring(one, 5, _among(tone, row + i * 2), turn: row * .5 + i, long: .98, wide: .25, a0: .9, a1: 1.8, from: .1, shape: _ovalLike, cup: 1);
+      g.middle(one, .17, .1, const [0xFFFFF6C4, 0xFFFFE9A0], rise: .1);
+    }
+  }
+}
+
+void _calla(_Garden g, _Head h, List<int> tone) {
+  // One leaf rolled into a funnel, highest behind, where it ends in a point.
+  final inks = [0xFF8FCB72, tone[1], tone[1], tone[2], tone[2]];
+  g.petals.add(_Petal(h, inks, az: pi, long: 1.9, wide: .62, a0: .2, a1: .95, cup: 1.1, from: .1, rise: -.8, shape: _spatheLike, parts: 2));
+  for (final side in const [-1, 1]) {
+    g.petals.add(_Petal(h, inks, az: side * 2.05, long: 1.62, wide: .66, a0: .17, a1: 1.0, cup: 1.2, from: .1, rise: -.8, shape: _spatheLike, late: .15));
+    g.petals.add(_Petal(h, inks, az: side * .85, long: 1.2, wide: .6, a0: .15, a1: 1.0, cup: 1.6, from: .1, rise: -.8, shape: _spatheLike, late: .3));
+  }
+  g.petals.add(_Petal(h, _gold, long: 1.5, wide: .085, a0: .02, a1: .1, cup: 6, rise: -.45, shape: _daisyLike, late: .5));
+}
+
+double _spathe(double s) => (.3 + .9 * s) * pow(max(0, 1 - pow(s, 4)), .75);
+const _Shape _spatheLike = (_spathe, null);
+
+void _hibiscus(_Garden g, _Head h, List<int> tone) {
+  final inks = [0xFF7A0F3A, tone[0], tone[1], tone[1], tone[2]];
+  g.ring(h, 5, inks, turn: .3, long: 1.06, wide: .58, a0: .95, a1: 1.6, cup: .6, from: .05, wave: .07, parts: 1);
+  const pollen = [0xFFFFF3B0, 0xFFFFE169];
+  g.petals.add(_Petal(h, const [0xFFFFC9B0, 0xFFFFE0A0, 0xFFFFF3B0], az: -1.2, long: 1.0, wide: .07, a0: .75, a1: .95, rise: .05, cup: 4, shape: _daisyLike, late: .5));
+  // Pollen round its end.
+  final tip = _Head.on(h, -.72, .1, .8, .26, tilt: 1.2, later: .7);
+  g.middle(tip, .5, .4, pollen);
+  g.thread(tip, 9, pollen, long: .95, a0: 1.2, a1: 1.5, from: .35);
+}
+
+void _plumeria(_Garden g, _Head h, List<int> tone) {
+  for (var i = 0; i < 5; i++) {
+    g.petals.add(_Petal(h, [0xFFFFA81E, 0xFFFFD34F, tone[1], tone[2], tone[2]], az: 2 * pi * i / 5 + pi, long: 1.05, wide: .42, a0: 1.05, a1: 1.5, from: .02, roll: .42, cup: .5, shape: _ovalLike, late: i * .06));
+  }
+}
+
+void _dandelion(_Garden g, _Head h, List<int> tone) {
+  // A ball of little parachutes, each on its own hair.
+  final n = g.many > 3 ? 15 : g.many > 1 ? 24 : 34;
+  for (var i = 0; i < n; i++) {
+    final z = 1 - 1.02 * (i + .3) / n, a = i * 2.39996, side = sqrt(1 - z * z), x = side * cos(a), y = side * sin(a);
+    final tuft = _Head.round(h, x, y, max(0, z), .84, g.many > 3 ? .26 : .2, later: .5 * (i % 5) / 5);
+    g.thread(tuft, g.many > 3 ? 6 : 7, [tone[1], tone[2]], long: .95, a0: 1.25, a1: 1.35, from: .1, turn: a);
+    if (side > .62) g.threads.add(_Petal(h, [tone[0], tone[0]], az: atan2(x, -y * sin(h.tilt) + z * cos(h.tilt)), long: .5, a0: acos((y * cos(h.tilt) + z * sin(h.tilt)).clamp(-1, 1)), a1: acos((y * cos(h.tilt) + z * sin(h.tilt)).clamp(-1, 1)) + .02, from: 0, rise: 0));
+  }
+  g.middle(_Head.on(h, 0, 0, .1, .17, tilt: pi / 2), 1, 1, const [0xFFE9D79A, 0xFFB08A4A, 0xFF8A6A3A]);
+}
+
+void _bellflower(_Garden g, _Head h, List<int> tone) {
+  final inks = [tone[0], tone[1], tone[1]];
+  for (final (i, (dx, up, side)) in const [(-.04, .78, 0.0), (-.5, .42, -1.0), (.5, .28, 1.0), (-.54, -.34, -1.0), (.54, -.48, 1.0)].indexed) {
+    final bell = _Head.on(h, dx, up, .1 + i * .05, .62, tilt: -.3, lean: pi - side * .42, later: .3 * i);
+    // A round body, and its rim turned out in five points.
+    g.ring(bell, 5, inks, turn: .2, long: .92, wide: .36, a0: 1.05, a1: -.08, cup: 2.1, from: .06, shape: _bellLike);
+    g.ring(bell, 5, [tone[1], tone[2], tone[2]], turn: .2, long: .5, wide: .27, a0: .25, a1: 1.75, cup: 1.2, from: .47, rise: .68, shape: _tipLike, late: .5);
+    g.ring(bell, 5, _green, long: .34, wide: .09, a0: 1.1, a1: 1.5, from: .05, rise: -.04, shape: _lilyLike);
+    final x = h.x + h.size * dx, y = h.y - h.size * up;
+    if (side != 0) g.stalk([Offset(h.x, y + h.size * .3), Offset(h.x + h.size * dx * .5, y - h.size * .06), Offset(x, y - h.size * .03)], thick: 3.5);
+  }
+  g.stalk([Offset(h.x, h.y + h.size), Offset(h.x + h.size * .03, h.y), Offset(h.x + h.size * .02, h.y - h.size * .86), Offset(h.x - h.size * .04, h.y - h.size * .84)], thick: 4);
+}
+
+double _bell(double s) => .35 + .65 * sqrt(s);
+double _tip(double s) => sqrt(1 - s) * (1.1 - .1 * s);
+const _Shape _bellLike = (_bell, null), _tipLike = (_tip, null);
+
+void _strelitzia(_Garden g, _Head h, List<int> tone) {
+  final base = _Head.on(h, -.42, -.42, 0, 1, lean: 0);
+  const blue = [0xFF2438B8, 0xFF3D6BFF, 0xFF8FB4FF];
+  // The beak lies flat, the flames rise out of it.
+  for (final (i, (lean, long)) in const [(-.42, 1.15), (-.08, 1.45), (.27, 1.5), (.62, 1.35)].indexed) {
+    g.flat(base, lean, [tone[0], tone[1], tone[1], tone[2]], long: long, wide: .17, bend: lean < 0 ? -.05 : .1, late: .15 * i);
+  }
+  g.flat(_Head.on(h, -.36, -.4, .2, 1), .98, blue, long: 1.3, wide: .1, bend: .1, late: .5);
+  g.flat(_Head.on(h, -.6, -.52, .4, 1), 1.42, const [0xFF3E9A5A, 0xFF6CBF6A, 0xFFE2585A, 0xFFFF9A7A], long: 1.75, wide: .15, bend: .16);
+}
+
+void _cotton(_Garden g, _Head h, List<int> tone) {
+  // Brown, dry leaves behind the down.
+  g.ring(h, 4, const [0xFF8A5A3A, 0xFFC98F5E, 0xFFF0C79A], turn: 0, long: 1.1, wide: .2, a0: 1.3, a1: 1.5, from: .08, rise: -.2, shape: _lilyLike);
+  final down = [tone[2], tone[2], tone[1], Color.lerp(Color(tone[0]), Color(tone[1]), .6)!.toARGB32(), Color.lerp(Color(tone[0]), const Color(0xFF3A2440), .2)!.toARGB32()];
+  for (var i = 0; i < 4; i++) {
+    final a = pi / 2 * i + pi / 4;
+    g.middle(_Head.on(h, sin(a) * .56, cos(a) * .54, .1 + .02 * i, .43, tilt: pi / 2, later: .2 * i), 1, 1, down);
+  }
+}
+
 /// Where the flowers stand: x, y, size, lean, how near, and when they open.
 const _places = {
   1: [(0.0, -34.0, 74.0, 0.0, 40.0, .3)],
@@ -757,7 +1222,9 @@ void _plant(_Garden g, List<Stem> stems) {
     final kind = flowers[flower];
     kind._bloom(g, _Head(x, y, size * kind._scale, tilt: kind._tilt, lean: lean, near: near, delay: delay, place: i), tones[tone]);
     // From under the ribbon up to the flower.
-    g.stalk([Offset(-x * .34 - 2 + 5.0 * (i % 3 - 1), 131), _tie + Offset(-x * .05, 0), Offset(x * .55, 40 + y * .35), Offset(x, y)], thick: stems.length == 1 ? 8 : 5);
+    final through = [Offset(-x * .34 - 2 + 5.0 * (i % 3 - 1), 131), _tie + Offset(-x * .05, 0), Offset(x * .55, 40 + y * .35), Offset(x, y)];
+    g.lines.add((Bouquet._curve(through), g.stalks.length));
+    g.stalk(through, thick: stems.length == 1 ? 8 : 5);
   }
   final far = stems.length == 1 ? .8 : 1.0;
   for (final side in const [-1.0, 1.0]) {
