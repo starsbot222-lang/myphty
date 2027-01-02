@@ -10,7 +10,7 @@ from urllib.parse import quote
 from weakref import WeakValueDictionary
 
 from ocr import read_text
-from receipt import doubts_and_marks, may_be_receipt, read_well
+from receipt import doubts_and_marks, is_receipt, mark_of, may_be_receipt, not_paid, read_well
 from telegram import TelegramError
 from texts import card_text, money, texts
 
@@ -21,7 +21,7 @@ MAX_ANSWERS = 5  # so that nobody can flood a sender through an open link
 MAX_IN_REVIEW = 3  # nor the admin with receipts
 MAX_WRONG = 3  # pictures in a row that the bot refuses by itself
 PAUSE = 3  # seconds before a file that could not be fetched is asked for again
-CHECKING = "⏳ <b>Bot tekshiryapti</b>, bir-ikki daqiqa kuting. Mos kelsa, o‘zi tasdiqlaydi, tugmani bosish shart emas."
+CHECKING = "⏳ <b>Bot tekshiryapti</b>, bir-ikki daqiqa kuting. Chek bo‘lsa, o‘zi tasdiqlaydi, tugmani bosish shart emas."
 UNREACHED = "(mijozga xabar bormadi, u botni bloklagan bo‘lishi mumkin)"
 PAID = "status = 'done' AND price > 0 AND id NOT IN (SELECT order_id FROM ended)"  # orders that give their customer something for good
 BOUQUET = re.compile("|".join(f"([a-zA-D][a-h]){{{n}}}" for n in (1, 3, 5, 7)))  # kind and colour of each flower
@@ -361,16 +361,20 @@ class Shop:
         return await self.telegram.call("sendDocument", ("document", f"chek.{kind}", data, mime), **common)
 
     async def read(self, receipt, price):
-        """What a receipt says, None if it cannot be read, and what doubts and marks that leaves. It is given as bytes, or as Telegram's id of a file."""
+        """What a receipt says, None if it cannot be read; why it cannot be approved unseen, if so; what does not fit the
+        payment; and its marks. It is given as bytes, or as Telegram's id of a file."""
         data = receipt if isinstance(receipt, bytes) else await self._fetch(receipt)
         card = await self.card()
         async with self._reading:
             text = await read_text(data) if file_kind(data) else None
-            doubts, marks = doubts_and_marks(text or "", price, *card)
-            if text is not None and not read_well(text, doubts) and (more := await read_text(data, "thorough")):
-                text += "\n" + more  # what the one misreads the other may get right
-                doubts, marks = doubts_and_marks(text, price, *card)
-        return text, doubts, marks
+            if (text is None or not read_well(text, price, *card)) and file_kind(data) and (more := await read_text(data, "thorough")):
+                text = (text or "") + "\n" + more  # what the one misreads the other may get right
+        if text is None:
+            return None, ["chekni o‘qib bo‘lmadi"], [], []
+        doubts, marks = doubts_and_marks(text, price, *card)
+        against = (["to‘lov tugallanmagan yoki bekor qilingan"] if not_paid(text)
+                   else [] if is_receipt(text, price, *card) else ["bu chekmi, aniq emas"])
+        return text, against, doubts, marks or [mark_of(text)]
 
     async def _fetch(self, file_id):
         try:
@@ -395,38 +399,39 @@ class Shop:
         await self.db.run("DELETE FROM unread WHERE order_id = $1", order["id"])
 
     async def _judge(self, order, receipt, message_id, caption, again):
-        """Approves a receipt in the admin's place if nothing about it is in doubt, and refuses what is no receipt. Otherwise says what is in doubt.
+        """Approves a receipt in the admin's place, and says what does not fit the payment. Refuses what is no receipt.
+        Leaves to the admin what cannot be told, was sent before, or comes from somebody whose money once failed to come.
 
         Reads it to the end even if the admin is faster, to know it again."""
         other = False
         try:
-            text, doubts, marks = await self.read(receipt, order["price"])
+            text, against, doubts, marks = await self.read(receipt, order["price"])
             other = await self.is_other_picture(text, order["price"])
             if not other:
-                doubts += await self._history(order, marks, again)
+                against = against + await self._history(order, marks, again)
         except Exception as e:  # whatever it is, the admin has the receipt
             print("receipt not checked:", type(e).__name__, e, flush=True)
-            doubts = ["chekni o‘qib bo‘lmadi"]
+            against, doubts = ["chekni o‘qib bo‘lmadi"], []
         if self._checks.get(order["id"]) is not asyncio.current_task():
             return  # the admin was faster
         if other:
             self._wrong[order["user_id"]] = self._wrong.get(order["user_id"], 0) + 1
             if self._wrong[order["user_id"]] > MAX_WRONG:  # or it may go on for ever, and somebody who did pay may need help
-                other, doubts = False, ["ketma-ket chekka o‘xshamagan rasmlar keldi"]
+                other, against = False, ["ketma-ket chekka o‘xshamagan rasmlar keldi"]
         if other:
             done = await self.decide(order["id"], False, "not_receipt")
             if not done:
                 return
             note = "🤖 Bot o‘zi rad etdi: bu chekka o‘xshamaydi." + ("" if done["reached"] else " " + UNREACHED) + "\nPul baribir tushgan bo‘lsa, tugmani bosing."
             buttons = {"inline_keyboard": [[{"text": "✅ Pul tushgan", "callback_data": f"paid:{order['id']}"}]]}
-        elif doubts:
+        elif against:
             del self._checks[order["id"]]
-            note, buttons = "🤖 Bot o‘zi tasdiqlamadi: " + escape("; ".join(doubts)) + ".\nPul tushgan bo‘lsa, tasdiqlang.", verdict_buttons(order["id"])
+            note, buttons = "🤖 Bot o‘zi tasdiqlamadi: " + escape("; ".join(against)) + ".\nPul tushgan bo‘lsa, tasdiqlang.", verdict_buttons(order["id"])
         else:
             done = await self.decide(order["id"], True)
             if not done:
                 return
-            note = ("✅ <b>Bot o‘zi tasdiqladi</b>: summa, karta va sana mos.\n" + ("Havola mijozga yuborildi." if done["reached"] else UNREACHED)
+            note = ("✅ <b>Bot o‘zi tasdiqladi</b>: " + ("bu chek.\n⚠️ Lekin: " + escape("; ".join(doubts)) + "." if doubts else "summa, karta va sana mos.") + "\n" + ("Havola mijozga yuborildi." if done["reached"] else UNREACHED)
                     + " Sizdan hech narsa kerak emas.\nFaqat pul kartangizga tushmagan bo‘lsa, pastdagi tugma havolani o‘chiradi.")
             buttons = {"inline_keyboard": [[{"text": "🗑 Pul tushmadi, havolani o‘chirish", "callback_data": f"undo:{order['id']}"}]]}
         try:

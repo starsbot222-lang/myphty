@@ -112,8 +112,10 @@ def test_what_tells_receipts_apart():
 
 
 def test_when_one_reading_is_enough():
-    russian = "Перевод выполнен\n5 000 сум\n"
-    assert receipt.read_well(GOOD, []) and not receipt.read_well(GOOD, ["x"]) and not receipt.read_well(russian, [])
+    def well(text):
+        return receipt.read_well(text, 5000, CARD, HOLDER)
+    russian = "Перевод выполнен\n5 000 сум\n*9012\n01.01.2027 12:45\n"
+    assert well(GOOD) and well(GOOD.replace("5 000", "7 000")) and not well("To'lov\n5 000 so'm") and not well(russian)
 
 
 def drawn(ink, paper, width=1080, text=GOOD):
@@ -142,17 +144,17 @@ async def test_reading_russian():
     # The quick reading knows Latin letters only, but must not take a refusal for a payment.
     text = "Платеж отклонен\n5 000 сум\n9012\n01.01.2027 12:45\nALIYEV VALI\n"
     data = packed(written(text), "PNG")
-    assert not receipt.read_well(await read_text(data), [])
+    assert not receipt.read_well(await read_text(data), 5000, CARD, HOLDER)
     assert "tugallanmagan" in judge(await read_text(data, "thorough"))[0][0]
 
 
-def written(text):
+def written(text, ink="black", paper="white"):
     fonts = [f for f in ("arial.ttf", "DejaVuSans.ttf") if _there(f)]
     if not fonts:
         pytest.skip("no font with Russian letters")
-    image = Image.new("RGB", (1080, 1000), "white")
+    image = Image.new("RGB", (1080, 1200), paper)
     for i, line in enumerate(text.splitlines()):
-        ImageDraw.Draw(image).text((60, 60 + i * 130), line, "black", ImageFont.truetype(fonts[0], 44))
+        ImageDraw.Draw(image).text((60, 60 + i * 130), line, ink, ImageFont.truetype(fonts[0], 44))
     return image
 
 
@@ -189,6 +191,54 @@ def test_receipts_are_known_even_if_most_is_misread():
         assert may_be("~~ |, x3\n" + line), line
     for line in ("Платеж выполнен", "Получатель", "ALIYEV VALI", "*9012", "5000", "12 500 сум", "Payment successful", "Payme", "Chek №", "To`lov", "Оплачено"):
         assert may_be(line), line
+
+
+RECEIPTS = {
+    "another sum, card and day": GOOD.replace("5 000", "1 000").replace("9012", "4455").replace("01.01.2027", "12.11.2026"),
+    "only that it went through": "To'lov muvaffaqiyatli amalga oshirildi\n5 000 so'm\nYopish\n",
+    "a button to cancel": "O'tkazma muvaffaqiyatli\n5 000 so'm\n01.01.2027 12:45\nBekor qilish\n",
+    "nothing on success": "Chek\nSumma 5 000 UZS\nSana 01.01.2027 12:45\nTranzaksiya ID 2841059377\n",
+    "russian": "Перевод выполнен\n5 000,00 сум\nПолучатель\nVALI K.\nДата операции\n3 декабря 2026 г.\n",
+    "russian without a word on success": "1 января 2027, 10:30\nПеревод\n5 000 сум\nVali A.\nна карту *9012\nКомиссия 55 сум\n",
+    "english": "Payment successful\n5,000.00 UZS\nCard 860012******4455\nJan 1, 2027 12:45\n",
+    "badly read": "O'tkazrna muvaffaqiyatii\n5 00O so'm\nKimga 86OO 12** **** 9012\nSana O1.01.2027 12:45\n",
+}
+NOT_RECEIPTS = {
+    "the app": "To'lov\n5 000 so'm\n1 Shu kartaga pul o'tkazing\n8600 1234 5678 9012\nAliyev Vali\nKarta raqamini nusxalash\n2 Chekni shu yerga yuklang\nChek rasmini yuklash\n",
+    "the chat": "1 yanvar\nMadina uchun tabrik tayyor.\nHavolani olish uchun 5 000 so'm o'tkazing:\n8600 1234 5678 9012\nAliyev Vali\nKeyin chek rasmini (skrinshot yoki PDF) shu yerga yuboring. 12:45\n",
+    "the chat in russian": "1 января\nЧтобы получить ссылку, переведите 5 000 сум:\n8600 1234 5678 9012\nAliyev Vali\nЗатем отправьте сюда чек (скриншот или PDF). 12:45\n",
+    "a price": "Non 5 000 so'm\nSut 12 000 so'm\n",
+    "a bank's card": "UZCARD\n8600 1234 5678 9012\n05/28\nALIYEV VALI\n",
+    "a talk": "Salom! Kartaga to'lov qildingmi?\nHa, 5 000 so'm\nRahmat 01.01.2027\n",
+    "before paying": "Kartaga o'tkazma\n8600 12** **** 9012\nSumma 5 000 so'm\nDavom etish\n",
+}
+
+
+@pytest.mark.parametrize("kind", RECEIPTS)
+def test_what_is_a_receipt(kind):
+    assert receipt.is_receipt(RECEIPTS[kind], 5000, CARD, HOLDER) and not receipt.not_paid(RECEIPTS[kind]) and may_be(RECEIPTS[kind])
+
+
+@pytest.mark.parametrize("kind", NOT_RECEIPTS)
+def test_what_is_not_enough_of_a_receipt(kind):
+    assert not receipt.is_receipt(NOT_RECEIPTS[kind], 5000, CARD, HOLDER)
+    if kind.startswith("the "):  # where one is asked to pay
+        assert not may_be(NOT_RECEIPTS[kind])
+
+
+def test_payments_that_were_not_made():
+    for bad in "O'tkazma muvaffaqiyatsiz", "To'lov bekor qilindi", "To'lov amalga oshirilmadi", "To'lanmagan", "Платеж отклонен", "Платеж не выполнен", "Операция неуспешна", "Payment failed", "Payment unsuccessful, error":
+        assert receipt.not_paid(GOOD.replace("O'tkazma muvaffaqiyatli", bad)), bad
+
+
+@pytest.mark.parametrize("dark", [False, True])
+@pytest.mark.parametrize("kind", [*RECEIPTS][:-1])
+async def test_receipts_as_they_are_read(kind, dark):
+    data = packed(written(RECEIPTS[kind], *(("white", "#14161c") if dark else ())), "JPEG")
+    text = await read_text(data)
+    if not receipt.read_well(text, 5000, CARD, HOLDER):
+        text += "\n" + await read_text(data, "thorough")
+    assert receipt.is_receipt(text, 5000, CARD, HOLDER) and not receipt.not_paid(text), text
 
 
 def test_other_pictures_are_no_receipts():

@@ -97,14 +97,15 @@ class Bot:
         await say("⏳ O‘qiyapman…")
         began = time.monotonic()
         try:
-            text, doubts, _ = await self.shop.read(file_id, price)
+            text, against, doubts, _ = await self.shop.read(file_id, price)
             other = await self.shop.is_other_picture(text, price)
         except TelegramError as e:
             print("receipt not read:", e, flush=True)
             return await say(texts("uz")["failed"])
         await say(f"🤖 <b>Sinov</b> ({time.monotonic() - began:.0f} soniyada o‘qidim). Mijoz shu chekni yuborsa, "
                   + ("bot darrov rad etadi: bu chekka o‘xshamaydi ❌" if other
-                     else "bot o‘zi tasdiqlamaydi va sizga qoldiradi:\n• " + escape("\n• ".join(doubts)) if doubts else "bot o‘zi tasdiqlaydi ✅")
+                     else "bot o‘zi tasdiqlamaydi va sizga qoldiradi:\n• " + escape("\n• ".join(against)) if against
+                     else "bot o‘zi tasdiqlaydi ✅" + ("\n\nSizga shuni ham aytadi:\n• " + escape("\n• ".join(doubts)) if doubts else ""))
                   + (f"\n\nO‘qigani:\n<pre>{escape(text[:2500])}</pre>" if text and text.strip() else ""))
 
     async def _panel(self):
@@ -118,7 +119,7 @@ class Bot:
             "💳 Karta: " + (f"<code>{card_text(card)}</code> {escape(holder)}" if card else "<b>kiritilmagan</b>"),
             f"👥 Sotib olganlar: <b>{len(buyers)}</b>",
             f"🎁 Bepul foydalanuvchilar: <b>{len(free)}</b>",
-            "🤖 Cheklar: " + ("mos kelganini <b>bot o‘zi tasdiqlaydi</b>, qolganini siz" if auto else "hammasini <b>siz tasdiqlaysiz</b>"),
+            "🤖 Cheklar: " + ("chek bo‘lsa, <b>bot o‘zi tasdiqlaydi</b>" if auto else "hammasini <b>siz tasdiqlaysiz</b>"),
             "\nBot chekni qanday o‘qishini ko‘rish uchun shu yerga chek yuboring.",
         ]
         if not shop.db.lasting:

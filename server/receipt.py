@@ -1,10 +1,12 @@
 """Compares what is written on a receipt with what had to be paid.
 
-No receipt proves that money has arrived: a good forgery passes. What is checked
-is whether it speaks of this payment, and [marks] tell one receipt from another,
-so that none counts twice. Whatever is in doubt is left to the admin, except for
-pictures that [may_be_receipt] finds to have nothing to do with a payment.
+No receipt proves that money has arrived: a good forgery passes. Whatever
+[is_receipt] is good enough to be approved; what about it does not fit this payment
+the admin only reads of. Its [marks] tell one receipt from another, so that none
+counts twice. A picture that is not clearly a receipt is left to the admin, except
+for those that [may_be_receipt] finds to have nothing to do with a payment.
 """
+import hashlib
 import re
 from datetime import date, datetime, timedelta, timezone
 
@@ -36,6 +38,15 @@ NOT_DONE = re.compile(
     r"muvaffaqiyatsiz|osh(?:iril)?ma[dg]|bajarilma|tugallanma|tasdiqlanma|to.{0,2}lanma[dg]|bekor|rad et|xato|kutilmoqda|jarayonda|qaytaril|неусп|не выполн|отмен|отклон|ошибк|ожида|обработк|возврат"
     r"|fail|declin|cancel|pending|refund|reject|error", re.I)
 
+DONE = re.compile(
+    r"muvaffaq(?!\w*s[il1]z)|amalga osh(?:iril)?di|\bo.{0,2}tkaz(?:il)?di\b|to.{0,2}landi\b|(?<!не)(?<!не )(?:успешн|выполнен|исполнен|оплачен)|вы перевели"
+    r"|(?<!un)success|completed|\bpaid\b", re.I)
+
+# What the app and the bot say while they wait for the money. Some send a picture of that.
+OURS = re.compile(
+    r"chek rasmini|chekni (?:shu|botning)|havolani olish uchun|kartaga pul o.{0,2}tkazing|raqamini nusxalash"
+    r"|скриншот чека|загрузите чек|чтобы получить ссылку|переведите деньги|скопировать номер", re.I)
+
 NUMBERED = re.compile(
     r"tran[zs]|транз|chek|чек|check|receipt|rrn|operat|операц|amaliyot|to.{0,2}lov|плат[её]ж|payment|kvitan|квитан|\bid\b|№|номер|raqam", re.I)
 OTHER_NUMBER = re.compile(r"[ck]ard|kart|карт|\binn\b|\bинн\b|stir|стир|terminal|терминал|merchant|мерчант|telefon|телефон|phone|hisob|сч[её]т|mfo|мфо", re.I)
@@ -50,6 +61,8 @@ OF_PAYMENT = re.compile(
 
 # What any receipt in Uzbek or English says, so that its other words have been read as well.
 IN_LATIN = re.compile(r"tkaz|muvaffaq|amalga osh|to.{0,2}lov|qabul qil|success|paid|payment|transfer", re.I)
+
+HIDDEN_CARD = re.compile(r"[*•]{2,} ?\d{4}(?!\d)|(?<!\d)\d{4} ?\d{0,4}[*•]{2,}")
 
 ALIKE = str.maketrans("АВЕКМНОРСТУХІ$", "ABEKMHOPCTYXIS")  # Cyrillic letters that Latin ones are taken for
 
@@ -68,20 +81,54 @@ def lines_of(text):
     return [line for line in lines if line]
 
 
-def read_well(text, doubts):
+def read_well(text, price, card, holder):
     """Whether there is no need to read it once more, in Russian too."""
-    return not doubts and bool(IN_LATIN.search(text))
+    return bool(IN_LATIN.search(text)) and is_receipt(text, price, card, holder) and bool(doubts_and_marks(text, price, card, holder)[1])
+
+
+def is_receipt(text, price, card, holder):
+    """Whether it has enough of what receipts have: some of that may be misread, and not every bank writes all of it.
+
+    The sum, the card and the day need not be the right ones."""
+    _, marks = doubts_and_marks(text, price, card, holder)
+    lines, done = lines_of(text), bool(DONE.search(text))
+    signs = [
+        bool(OF_PAYMENT.search(text)),
+        done,
+        any(is_money or n == price for n, is_money in amounts(lines)),
+        any(True for line in lines for _ in dates(line)) or any(not m.startswith("#") for m in marks),
+        any(m.startswith("#") for m in marks),
+        bool(HIDDEN_CARD.search(text)) or has_card(lines, card, price) or has_name(text, holder),
+    ]
+    return sum(signs) >= (3 if done else 4) and not is_ours(text)
+
+
+def is_ours(text):
+    """Whether it shows the app or the chat with the bot, where one is asked to pay."""
+    return bool(OURS.search(text)) and not DONE.search(text)
+
+
+def not_paid(text):
+    """Whether it says that the payment did not go through, and nothing to the contrary."""
+    return bool(NOT_DONE.search(text)) and not DONE.search(text)
+
+
+def mark_of(text):
+    """Tells a receipt from others if neither its number nor its time can be read: the same file reads the same."""
+    return "=" + hashlib.sha256(re.sub(r"\W", "", text).encode()).hexdigest()[:32]
 
 
 def may_be_receipt(text, price, card, holder):
     """Whether anything on it speaks of a payment. If not, it is some other picture."""
+    if is_ours(text):
+        return False
     lines = lines_of(text)
     return bool(OF_PAYMENT.search(text) or has_card(lines, card, price) or has_name(text, holder)
                 or any(is_money or n == price for n, is_money in amounts(lines)))
 
 
 def doubts_and_marks(text, price, card, holder):
-    """(what is not as it should be, for the admin to read; what tells this receipt from others)."""
+    """(what does not fit this payment, for the admin to read; what tells this receipt from others)."""
     lines = lines_of(text)
     if sum(c.isalnum() for c in text) < 20:
         return ["chekni o‘qib bo‘lmadi"], []

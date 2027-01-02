@@ -889,7 +889,7 @@ async def test_a_receipt_is_read_to_the_end_by_the_next_server(world, monkeypatc
     await shop.recover(int(time.time()) + 1)
     await world.settle()
     orders = {user: (await world.api("GET", "me", user))["order"] for user in (7, 8, 9)}
-    assert [o["status"] for o in orders.values()] == ["done", "review", "rejected"]
+    assert [o["status"] for o in orders.values()] == ["done", "done", "rejected"]
     assert orders[7]["link"] in world.sent(7)[-1]["text"]
     [note] = [m["caption"] for m in world.sent(ADMIN, "editMessageCaption") if f"#{orders[8]['id']}" in m["caption"]]
     assert "chekda 5 000 so‘m bor" in note
@@ -907,7 +907,7 @@ async def test_a_second_look_finds_what_the_first_missed(world, monkeypatch):
     async def read_text(data, way="quick"):
         looks.append(way)
         whole = world.written[data]
-        return whole if way == "thorough" else whole.replace("8600 12** **** 9012", "86").replace("VALI ALIYEV", "VA") if data == hazy else whole
+        return whole if way == "thorough" else "Kimga 86\n" if data == hazy else whole
     monkeypatch.setattr("shop.read_text", read_text)
     hazy = good_receipt(world)
     assert (await order_with(world, 7, hazy))["status"] == "done" and looks == ["quick", "thorough"]
@@ -928,12 +928,28 @@ async def test_with_a_real_receipt(world, monkeypatch):
     assert (await world.api("GET", "me", 7))["order"]["status"] == "done"
 
 
-async def test_a_doubtful_receipt_is_left_to_the_admin(world):
+async def test_any_receipt_is_approved_and_the_admin_reads_what_does_not_fit(world):
     await world.open_shop()
     order = await order_with(world, 7, good_receipt(world, price="5 000"))
+    assert order["status"] == "done"
+    [edit] = world.sent(ADMIN, "editMessageCaption")
+    assert "o‘zi tasdiqladi" in edit["caption"] and "15 000 so‘m topilmadi, chekda 5 000 so‘m bor" in edit["caption"]
+    assert [b["callback_data"] for [b] in edit["reply_markup"]["inline_keyboard"]] == [f"undo:{order['id']}"]
+    # One that has neither number nor time is known by all that is on it.
+    bare = PNG + b"bare"
+    world.written[bare] = "To‘lov muvaffaqiyatli\n15 000 so‘m\nYopish\n"
+    assert [(await order_with(world, user, bare))["status"] for user in (8, 9)] == ["done", "review"]
+    assert "oldin ham yuborilgan" in world.sent(ADMIN, "editMessageCaption")[-1]["caption"]
+
+
+async def test_a_doubtful_receipt_is_left_to_the_admin(world):
+    await world.open_shop()
+    data = good_receipt(world, price="5 000")
+    world.written[data] = world.written[data].replace("O‘tkazma muvaffaqiyatli", "O‘tkazma bekor qilindi")
+    order = await order_with(world, 7, data)
     assert order["status"] == "review"
     [edit] = world.sent(ADMIN, "editMessageCaption")
-    assert "15 000 so‘m topilmadi, chekda 5 000 so‘m bor" in edit["caption"]
+    assert "tugallanmagan yoki bekor qilingan" in edit["caption"]
     assert [b["callback_data"] for b in edit["reply_markup"]["inline_keyboard"][0]] == [f"ok:{order['id']}", f"no:{order['id']}"]
     # Once refused it stays so, however often it is sent. But whoever then sends the right one need not wait.
     await world.press(ADMIN, f"no:{order['id']}")
